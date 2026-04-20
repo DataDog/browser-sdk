@@ -593,6 +593,14 @@ __metadata:
     react-router-dom: "npm:7.18.5"
     typescript: "npm:6.0.3"
     vite: "npm:8.3.8"
+  peerDependencies:
+    "@datadog/browser-rum": "*"
+    "@datadog/browser-rum-react": "*"
+  peerDependenciesMeta:
+    "@datadog/browser-rum":
+      optional: true
+    "@datadog/browser-rum-react":
+      optional: true
   languageName: unknown
   linkType: soft
 

@@ -12,6 +12,18 @@
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.5"
   },
+  "peerDependencies": {
+    "@datadog/browser-rum": "*",
+    "@datadog/browser-rum-react": "*"
+  },
+  "peerDependenciesMeta": {
+    "@datadog/browser-rum": {
+      "optional": true
+    },
+    "@datadog/browser-rum-react": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
@@ -19,5 +31,17 @@
     "globals": "17.14.0",
     "typescript": "6.0.3",
     "vite": "8.3.8"
+  },
+  "resolutions": {
+    "@datadog/browser-rum-core": "file:../../../packages/browser-rum-core/package.tgz",
+    "@datadog/browser-core": "file:../../../packages/browser-core/package.tgz",
+    "@datadog/js-core": "file:../../../packages/js-core/package.tgz",
+    "@datadog/browser-rum": "file:../../../packages/browser-rum/package.tgz",
+    "@datadog/browser-rum-react": "file:../../../packages/browser-rum-react/package.tgz",
+    "@datadog/browser-rum-slim": "file:../../../packages/browser-rum-slim/package.tgz",
+    "@datadog/browser-worker": "file:../../../packages/browser-worker/package.tgz"
+  },
+  "volta": {
+    "extends": "../../../package.json"
   }
 }
