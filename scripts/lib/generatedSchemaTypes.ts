@@ -37,4 +37,12 @@ export const SCHEMAS: SchemaConfig[] = [
     typesPath: 'packages/browser-rum-core/src/domain/configuration/remoteConfiguration.types.ts',
     schemaPath: path.join(rootDir, 'remote-configuration/rum-sdk-config.json'),
   },
+  {
+    typesPath: 'packages/browser-rum-react/src/types/reactProfiling.ts',
+    schemaPath: path.join(schemasDir, 'react-profiling-browser-schema.json'),
+  },
+  {
+    typesPath: 'packages/browser-rum-react/src/types/reactProfileTrace.ts',
+    schemaPath: path.join(schemasDir, 'profiling/react/react-profile-trace-schema.json'),
+  },
 ]

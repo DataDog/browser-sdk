@@ -1,6 +1,8 @@
 import { version as reactVersion } from 'react'
-import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
+import { isSampled, toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
 import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
+import type { ReactProfilingController } from './createReactProfiler'
+import { createReactProfiler } from './createReactProfiler'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
@@ -10,6 +12,7 @@ let globalPublicApi: RumPublicApi | undefined
 let globalConfiguration: ReactPluginConfiguration | undefined
 let globalAddError: StartRumResult['addError'] | undefined
 let routerType: ReactRouterType | undefined
+let globalReactProfiler: ReactProfilingController | undefined
 
 const onRumInitSubscribers: InitSubscriber[] = []
 const onRumStartSubscribers: StartSubscriber[] = []
@@ -70,8 +73,18 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
         initConfiguration.trackViewsManually = true
       }
     },
-    onRumStart({ addError }) {
+    onRumStart({ addError, configuration: rumConfiguration, lifeCycle, session, viewHistory, createEncoder }) {
       globalAddError = addError
+
+      if (rumConfiguration && lifeCycle && session && viewHistory && createEncoder) {
+        const sessionData = session.findTrackedSession()
+        if (sessionData && isSampled(sessionData.id, rumConfiguration.profilingSampleRate)) {
+          const profiler = createReactProfiler(rumConfiguration, lifeCycle, session, createEncoder, viewHistory)
+          globalReactProfiler = profiler
+          profiler.start()
+        }
+      }
+
       for (const subscriber of onRumStartSubscribers) {
         if (addError) {
           subscriber(addError)
@@ -108,11 +121,21 @@ export function onRumStart(callback: StartSubscriber) {
   }
 }
 
+export function isReactProfilingRunning() {
+  return globalReactProfiler?.isRunning() ?? false
+}
+
+export function getRunningReactProfiler(): ReactProfilingController | undefined {
+  return globalReactProfiler?.isRunning() ? globalReactProfiler : undefined
+}
+
 export function resetReactPlugin() {
   globalPublicApi = undefined
   globalConfiguration = undefined
   globalAddError = undefined
   routerType = undefined
+  globalReactProfiler?.stop()
+  globalReactProfiler = undefined
   onRumInitSubscribers.length = 0
   onRumStartSubscribers.length = 0
 }
