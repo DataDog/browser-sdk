@@ -110,8 +110,6 @@ export function createPreStartStrategy(
   const addedPluginsAwaitingRumStart: RumPlugin[] = []
   let startedRum: StartRumResult | undefined
 
-  const trackingConsentStateSubscription = trackingConsentState.observable.subscribe(tryStartRum)
-
   const emptyContext: Context = {}
 
   let started = false
@@ -143,8 +141,6 @@ export function createPreStartStrategy(
     ) {
       return
     }
-
-    trackingConsentStateSubscription.unsubscribe()
 
     let initialViewOptions: ViewOptions | undefined
 
