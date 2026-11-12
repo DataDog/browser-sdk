@@ -74,7 +74,7 @@ step-6_publish-npm:
   allow_failure: false
   script:
     - yarn
-    - node ./scripts/deploy/publish-npm.ts
+    - node ./scripts/deploy/publish-npm-on-github.ts
 
 step-7_publish-developer-extension:
   stage: deploy
