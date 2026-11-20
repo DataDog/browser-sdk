@@ -1,7 +1,7 @@
 import type { SessionManager } from '@datadog/browser-core'
 import { isThenable } from '@datadog/browser-core'
 import type { BufferedObservable } from '@datadog/js-core/util'
-import type { addCrossPlatformTelemetryDebug, addCrossPlatformTelemetryError } from '@datadog/browser-core'
+import type { addPluginTelemetry } from '@datadog/browser-core'
 import type { RumPublicApi } from '../boot/rumPublicApi'
 import type { StartRumResult } from '../boot/startRum'
 import type { RumInitConfiguration } from './configuration'
@@ -67,15 +67,12 @@ export interface OnRumStartOptions {
    */
   sessionManager: Pick<SessionManager, 'findSession' | 'findTrackedSession'>
   /**
-   * Send a debug telemetry event on behalf of a cross-platform SDK (Flutter, Unity). The event is
-   * attributed to the `source` and `sdkVersion` init options.
+   * Send a telemetry event from a plugin. Pass `crossPlatformSdk` to attribute the event to a
+   * cross-platform SDK (Flutter, Unity) via the `source` and `sdkVersion` init options; otherwise
+   * it is attributed to the browser SDK. Event kinds unknown to this SDK version are silently
+   * dropped, so plugins can rely on newer kinds than the browser SDK they run on.
    */
-  addTelemetryDebug?: typeof addCrossPlatformTelemetryDebug
-  /**
-   * Send an error telemetry event on behalf of a cross-platform SDK (Flutter, Unity). The event is
-   * attributed to the `source` and `sdkVersion` init options. The stack is sent as is.
-   */
-  addTelemetryError?: typeof addCrossPlatformTelemetryError
+  addTelemetry?: typeof addPluginTelemetry
 }
 
 /**

@@ -22,8 +22,7 @@ import type { Context } from '@datadog/js-core/util'
 import {
   ContextManagerMethod,
   addTelemetryUsage,
-  addCrossPlatformTelemetryDebug,
-  addCrossPlatformTelemetryError,
+  addPluginTelemetry,
   makePublicApi,
   createHandlingStack,
   sanitize,
@@ -784,8 +783,7 @@ export function makeRumPublicApi(
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
         sessionManager,
-        addTelemetryDebug: addCrossPlatformTelemetryDebug,
-        addTelemetryError: addCrossPlatformTelemetryError,
+        addTelemetry: addPluginTelemetry,
       })
 
       return startRumResult
