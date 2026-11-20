@@ -245,9 +245,11 @@ describe('profiler', () => {
 
   it('should not retry startup on session renewal when startup fails', () => {
     const { profiler, profilingContextManager } = setupProfiler()
-    const constructorSpy = spyOn(globalObject as { Profiler: ProfilerConstructor }, 'Profiler').and.throwError(
-      'Profiler constructor failed'
-    )
+    const constructorSpy = vi
+      .spyOn(globalObject as { Profiler: ProfilerConstructor }, 'Profiler')
+      .mockImplementation(function () {
+        throw new Error('Profiler constructor failed')
+      })
 
     profiler.start()
     expect(profilingContextManager.get()?.error_reason).toBe('unexpected-exception')
@@ -1090,7 +1092,7 @@ describe('profiler', () => {
 
     lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
     expect(profiler.isRunning()).toBe(true)
-    expect(checkProfilingQuotaSpy.calls.count()).toBe(3)
+    expect(checkProfilingQuotaSpy.mock.calls.length).toBe(3)
   })
 
   it('should not restart profiling on session renewal when new session is not sampled for profiling', async () => {

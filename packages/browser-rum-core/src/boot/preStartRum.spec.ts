@@ -193,8 +193,8 @@ describe('preStartRum', () => {
   })
 
   it('forwards the createSessionStore option to the session manager', async () => {
-    const createSessionStore = jasmine.createSpy<SessionStoreFactory>().and.returnValue(Promise.resolve(undefined))
-    const startSessionManagerSpy = jasmine.createSpy().and.callFake(createStartSessionManagerMock())
+    const createSessionStore = vi.fn<SessionStoreFactory>().mockReturnValue(Promise.resolve(undefined))
+    const startSessionManagerSpy = vi.fn().mockImplementation(createStartSessionManagerMock())
     const { strategy } = createPreStartStrategyWithDefaults({
       rumPublicApiOptions: { createSessionStore },
       startSessionManagerMock: startSessionManagerSpy as unknown as typeof startSessionManager,
@@ -203,7 +203,11 @@ describe('preStartRum', () => {
     strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
     await collectAsyncCalls(startSessionManagerSpy, 1)
 
-    expect(startSessionManagerSpy).toHaveBeenCalledOnceWith(jasmine.anything(), jasmine.anything(), createSessionStore)
+    expect(startSessionManagerSpy).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.anything(),
+      createSessionStore
+    )
   })
 
   describe('init', () => {
@@ -634,17 +638,17 @@ describe('preStartRum', () => {
 
     describe('plugins', () => {
       it('tells plugins whether tracking consent is granted, including when it was set before init()', () => {
-        const plugin = { name: 'a', onInit: jasmine.createSpy() }
+        const plugin = { name: 'a', onInit: vi.fn() }
         const trackingConsentState = createTrackingConsentState()
         const { strategy } = createPreStartStrategyWithDefaults({ trackingConsentState })
 
         trackingConsentState.update(TrackingConsent.NOT_GRANTED)
         strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
-        const { isTrackingConsentGranted } = plugin.onInit.calls.mostRecent().args[0] as RumPluginOnInitOptions
-        expect(isTrackingConsentGranted()).toBeFalse()
+        const { isTrackingConsentGranted } = plugin.onInit.mock.lastCall![0] as RumPluginOnInitOptions
+        expect(isTrackingConsentGranted()).toBe(false)
 
         trackingConsentState.update(TrackingConsent.GRANTED)
-        expect(isTrackingConsentGranted()).toBeTrue()
+        expect(isTrackingConsentGranted()).toBe(true)
       })
 
       it('calls the onInit method on provided plugins', () => {
@@ -657,8 +661,8 @@ describe('preStartRum', () => {
           expect.objectContaining({
             initConfiguration,
             publicApi: PUBLIC_API,
-            registerAssembleEventHook: jasmine.any(Function),
-            registerEventCollectedHook: jasmine.any(Function),
+            registerAssembleEventHook: expect.any(Function),
+            registerEventCollectedHook: expect.any(Function),
           })
         )
       })
@@ -727,18 +731,18 @@ describe('preStartRum', () => {
 
   describe('addPlugin', () => {
     it('calls onInit with the options given to the init plugins', () => {
-      const initPlugin = { name: 'init', onInit: jasmine.createSpy() }
-      const addedPlugin = { name: 'added', onInit: jasmine.createSpy() }
+      const initPlugin = { name: 'init', onInit: vi.fn() }
+      const addedPlugin = { name: 'added', onInit: vi.fn() }
       const { strategy } = createPreStartStrategyWithDefaults()
 
       strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [initPlugin] }, PUBLIC_API)
       strategy.addPlugin(addedPlugin)
 
-      expect(addedPlugin.onInit).toHaveBeenCalledOnceWith(initPlugin.onInit.calls.mostRecent().args[0])
+      expect(addedPlugin.onInit).toHaveBeenCalledExactlyOnceWith(initPlugin.onInit.mock.lastCall![0])
     })
 
     it('waits for init() when the plugin is added before it', () => {
-      const plugin = { name: 'a', onInit: jasmine.createSpy() }
+      const plugin = { name: 'a', onInit: vi.fn() }
       const { strategy } = createPreStartStrategyWithDefaults()
 
       strategy.addPlugin(plugin)
@@ -759,10 +763,10 @@ describe('preStartRum', () => {
     })
 
     it('does not call onRumStart when the onInit of an added plugin returns false', async () => {
-      const syncPlugin = { name: 'a', onInit: () => false as const, onRumStart: jasmine.createSpy() }
-      const asyncPlugin = { name: 'b', onInit: () => Promise.resolve(false as const), onRumStart: jasmine.createSpy() }
+      const syncPlugin = { name: 'a', onInit: () => false as const, onRumStart: vi.fn() }
+      const asyncPlugin = { name: 'b', onInit: () => Promise.resolve(false as const), onRumStart: vi.fn() }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
-      doStartRumSpy.and.returnValue({} as StartRumResult)
+      doStartRumSpy.mockReturnValue({} as StartRumResult)
 
       strategy.addPlugin(syncPlugin)
       strategy.addPlugin(asyncPlugin)
@@ -775,7 +779,7 @@ describe('preStartRum', () => {
     })
 
     it('starts a plugin added before an aborted init() at the next init()', () => {
-      const plugin = { name: 'a', onInit: jasmine.createSpy() }
+      const plugin = { name: 'a', onInit: vi.fn() }
       const { strategy } = createPreStartStrategyWithDefaults()
 
       strategy.addPlugin(plugin)
@@ -787,8 +791,8 @@ describe('preStartRum', () => {
     })
 
     it('starts a plugin added before an init() with an invalid configuration at the next init()', () => {
-      spyOn(display, 'error')
-      const plugin = { name: 'a', onInit: jasmine.createSpy() }
+      vi.spyOn(display, 'error').mockReturnValue(undefined)
+      const plugin = { name: 'a', onInit: vi.fn() }
       const { strategy } = createPreStartStrategyWithDefaults()
 
       strategy.addPlugin(plugin)
@@ -796,14 +800,14 @@ describe('preStartRum', () => {
       expect(plugin.onInit).not.toHaveBeenCalled()
 
       strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
-      expect(plugin.onInit).toHaveBeenCalledOnceWith(
-        jasmine.objectContaining({ initConfiguration: DEFAULT_INIT_CONFIGURATION })
+      expect(plugin.onInit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ initConfiguration: DEFAULT_INIT_CONFIGURATION })
       )
     })
 
     it('starts a plugin added while the init() plugins run once they let init() continue', async () => {
       let resolveInitPlugin!: () => void
-      const plugin = { name: 'a', onInit: jasmine.createSpy() }
+      const plugin = { name: 'a', onInit: vi.fn() }
       const { strategy } = createPreStartStrategyWithDefaults()
 
       strategy.init(
@@ -834,15 +838,15 @@ describe('preStartRum', () => {
         onInit: () => {
           throw new Error('boom')
         },
-        onRumStart: jasmine.createSpy(),
+        onRumStart: vi.fn(),
       }
       const rejectingPlugin = {
         name: 'b',
         onInit: () => Promise.reject(new Error('boom')),
-        onRumStart: jasmine.createSpy(),
+        onRumStart: vi.fn(),
       }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
-      doStartRumSpy.and.returnValue({} as StartRumResult)
+      doStartRumSpy.mockReturnValue({} as StartRumResult)
 
       strategy.addPlugin(throwingPlugin)
       strategy.addPlugin(rejectingPlugin)
@@ -881,10 +885,10 @@ describe('preStartRum', () => {
           new Promise<void>((resolve) => {
             resolveOnInit = resolve
           }),
-        onRumStart: jasmine.createSpy(),
+        onRumStart: vi.fn(),
       }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
-      doStartRumSpy.and.returnValue({ sessionManager: createSessionManagerMock() } as unknown as StartRumResult)
+      doStartRumSpy.mockReturnValue({ sessionManager: createSessionManagerMock() } as unknown as StartRumResult)
 
       strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
       strategy.addPlugin(plugin)
@@ -897,9 +901,9 @@ describe('preStartRum', () => {
     })
 
     it('calls onRumStart even when the API calls made before RUM starts overflow their buffer', async () => {
-      const plugin = { name: 'a', onRumStart: jasmine.createSpy() }
+      const plugin = { name: 'a', onRumStart: vi.fn() }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
-      doStartRumSpy.and.returnValue({
+      doStartRumSpy.mockReturnValue({
         addTiming: noop,
         sessionManager: createSessionManagerMock(),
       } as unknown as StartRumResult)
@@ -915,14 +919,14 @@ describe('preStartRum', () => {
     })
 
     it('calls onRumStart once RUM starts', async () => {
-      const plugin = { name: 'a', onRumStart: jasmine.createSpy() }
+      const plugin = { name: 'a', onRumStart: vi.fn() }
       const startRumResult = {
         addEvent: noop,
         addError: noop,
         sessionManager: createSessionManagerMock(),
       } as unknown as StartRumResult
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
-      doStartRumSpy.and.returnValue(startRumResult)
+      doStartRumSpy.mockReturnValue(startRumResult)
 
       strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
       strategy.addPlugin(plugin)
@@ -930,7 +934,7 @@ describe('preStartRum', () => {
 
       await collectAsyncCalls(plugin.onRumStart, 1)
       expect(doStartRumSpy).toHaveBeenCalled()
-      expect(plugin.onRumStart).toHaveBeenCalledOnceWith({
+      expect(plugin.onRumStart).toHaveBeenCalledExactlyOnceWith({
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
         sessionManager: {
@@ -941,9 +945,9 @@ describe('preStartRum', () => {
     })
 
     it('starts the plugin when RUM has already started', async () => {
-      const plugin = { name: 'a', onInit: jasmine.createSpy(), onRumStart: jasmine.createSpy() }
+      const plugin = { name: 'a', onInit: vi.fn(), onRumStart: vi.fn() }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
-      doStartRumSpy.and.returnValue({ sessionManager: createSessionManagerMock() } as unknown as StartRumResult)
+      doStartRumSpy.mockReturnValue({ sessionManager: createSessionManagerMock() } as unknown as StartRumResult)
 
       strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
       await collectAsyncCalls(doStartRumSpy, 1)
@@ -954,9 +958,9 @@ describe('preStartRum', () => {
     })
 
     it('registers assemble hooks on the hooks RUM uses', async () => {
-      const assembleCallback = jasmine.createSpy()
+      const assembleCallback = vi.fn()
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
-      doStartRumSpy.and.returnValue({} as StartRumResult)
+      doStartRumSpy.mockReturnValue({} as StartRumResult)
 
       strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
       await collectAsyncCalls(doStartRumSpy, 1)
@@ -967,15 +971,15 @@ describe('preStartRum', () => {
         },
       })
 
-      const hooks = doStartRumSpy.calls.mostRecent().args[5]
+      const hooks = doStartRumSpy.mock.lastCall![5]
       hooks.assembleEvent.trigger({ eventType: 'error' } as AssembleHookParams)
       expect(assembleCallback).toHaveBeenCalledTimes(1)
     })
 
     it('ignores a plugin with the name of a plugin already added', () => {
-      const displayWarnSpy = spyOn(display, 'warn')
-      const plugin = { name: 'a', onInit: jasmine.createSpy() }
-      const duplicatePlugin = { name: 'a', onInit: jasmine.createSpy() }
+      const displayWarnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
+      const plugin = { name: 'a', onInit: vi.fn() }
+      const duplicatePlugin = { name: 'a', onInit: vi.fn() }
       const { strategy } = createPreStartStrategyWithDefaults()
 
       strategy.addPlugin(plugin)
@@ -984,13 +988,13 @@ describe('preStartRum', () => {
 
       expect(plugin.onInit).toHaveBeenCalledTimes(1)
       expect(duplicatePlugin.onInit).not.toHaveBeenCalled()
-      expect(displayWarnSpy).toHaveBeenCalledOnceWith('The "a" plugin is already added, so it\'s ignored.')
+      expect(displayWarnSpy).toHaveBeenCalledExactlyOnceWith('The "a" plugin is already added, so it\'s ignored.')
     })
 
     it('ignores a plugin added before init() with the name of a plugin passed to init()', () => {
-      const displayWarnSpy = spyOn(display, 'warn')
-      const initPlugin = { name: 'a', onInit: jasmine.createSpy() }
-      const addedPlugin = { name: 'a', onInit: jasmine.createSpy() }
+      const displayWarnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
+      const initPlugin = { name: 'a', onInit: vi.fn() }
+      const addedPlugin = { name: 'a', onInit: vi.fn() }
       const { strategy } = createPreStartStrategyWithDefaults()
 
       strategy.addPlugin(addedPlugin)
@@ -1002,9 +1006,9 @@ describe('preStartRum', () => {
     })
 
     it('ignores a plugin added after init() with the name of a plugin passed to init()', () => {
-      const displayWarnSpy = spyOn(display, 'warn')
-      const initPlugin = { name: 'a', onInit: jasmine.createSpy() }
-      const addedPlugin = { name: 'a', onInit: jasmine.createSpy() }
+      const displayWarnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
+      const initPlugin = { name: 'a', onInit: vi.fn() }
+      const addedPlugin = { name: 'a', onInit: vi.fn() }
       const { strategy } = createPreStartStrategyWithDefaults()
 
       strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [initPlugin] }, PUBLIC_API)
@@ -1359,21 +1363,21 @@ describe('preStartRum', () => {
     })
 
     it('runs plugin calls after the API calls made before start', async () => {
-      const addActionSpy = jasmine.createSpy()
-      const pluginCallSpy = jasmine.createSpy()
+      const addActionSpy = vi.fn()
+      const pluginCallSpy = vi.fn()
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
-      doStartRumSpy.and.returnValue({ addAction: addActionSpy } as unknown as StartRumResult)
+      doStartRumSpy.mockReturnValue({ addAction: addActionSpy } as unknown as StartRumResult)
 
       queue.notify(pluginCallSpy)
       strategy.addAction(MANUAL_ACTION)
       strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
       await collectAsyncCalls(pluginCallSpy, 1)
 
-      expect(addActionSpy).toHaveBeenCalledBefore(pluginCallSpy)
+      expect(addActionSpy.mock.invocationCallOrder[0]).toBeLessThan(pluginCallSpy.mock.invocationCallOrder[0])
     })
 
     it('does not run plugin calls before RUM starts', async () => {
-      const pluginCallSpy = jasmine.createSpy()
+      const pluginCallSpy = vi.fn()
       const { strategy } = createPreStartStrategyWithDefaults()
 
       queue.notify(pluginCallSpy)
@@ -1387,7 +1391,7 @@ describe('preStartRum', () => {
     })
 
     it('runs plugin calls made after RUM has started right away', async () => {
-      const pluginCallSpy = jasmine.createSpy()
+      const pluginCallSpy = vi.fn()
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
 
       strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
@@ -1399,10 +1403,10 @@ describe('preStartRum', () => {
     })
 
     it('runs a plugin call made while RUM starts after the calls queued before it', async () => {
-      const queuedCallSpy = jasmine.createSpy()
-      const startCallSpy = jasmine.createSpy()
+      const queuedCallSpy = vi.fn()
+      const startCallSpy = vi.fn()
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
-      doStartRumSpy.and.callFake(() => {
+      doStartRumSpy.mockImplementation(() => {
         queue.notify(startCallSpy)
         return {} as StartRumResult
       })
@@ -1411,14 +1415,14 @@ describe('preStartRum', () => {
       strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
       await collectAsyncCalls(startCallSpy, 1)
 
-      expect(queuedCallSpy).toHaveBeenCalledBefore(startCallSpy)
+      expect(queuedCallSpy.mock.invocationCallOrder[0]).toBeLessThan(startCallSpy.mock.invocationCallOrder[0])
       expect(queuedCallSpy).toHaveBeenCalledTimes(1)
     })
 
     it('does not drop RUM API calls when a plugin queue is full', async () => {
-      const addActionSpy = jasmine.createSpy()
+      const addActionSpy = vi.fn()
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
-      doStartRumSpy.and.returnValue({ addAction: addActionSpy } as unknown as StartRumResult)
+      doStartRumSpy.mockReturnValue({ addAction: addActionSpy } as unknown as StartRumResult)
 
       strategy.addAction(MANUAL_ACTION)
       for (let i = 0; i < 501; i += 1) {
@@ -1427,11 +1431,11 @@ describe('preStartRum', () => {
       strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
       await collectAsyncCalls(addActionSpy, 1)
 
-      expect(addActionSpy).toHaveBeenCalledOnceWith(MANUAL_ACTION)
+      expect(addActionSpy).toHaveBeenCalledExactlyOnceWith(MANUAL_ACTION)
     })
 
     it('runs the calls of a queue registered again by a later init() once', async () => {
-      const pluginCallSpy = jasmine.createSpy()
+      const pluginCallSpy = vi.fn()
       const { strategy } = createPreStartStrategyWithDefaults()
       const initConfiguration = { ...DEFAULT_INIT_CONFIGURATION, silentMultipleInit: true, plugins: [plugin] }
 
@@ -1445,14 +1449,14 @@ describe('preStartRum', () => {
     })
 
     it('runs the calls of a queue registered after RUM has started', async () => {
-      const pluginCallSpy = jasmine.createSpy()
-      const latePlugin = { name: 'a', onInit: jasmine.createSpy<NonNullable<RumPlugin['onInit']>>() }
+      const pluginCallSpy = vi.fn()
+      const latePlugin = { name: 'a', onInit: vi.fn<NonNullable<RumPlugin['onInit']>>() }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
 
       strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [latePlugin] }, PUBLIC_API)
       await collectAsyncCalls(doStartRumSpy, 1)
       queue.notify(pluginCallSpy)
-      latePlugin.onInit.calls.mostRecent().args[0].registerCallQueue(queue)
+      latePlugin.onInit.mock.lastCall![0].registerCallQueue(queue)
 
       await collectAsyncCalls(pluginCallSpy, 1)
 
@@ -1460,8 +1464,8 @@ describe('preStartRum', () => {
     })
 
     it('should run the calls of a queue registered by an added plugin whose onInit returns false or throws', async () => {
-      const falseCallSpy = jasmine.createSpy()
-      const throwCallSpy = jasmine.createSpy()
+      const falseCallSpy = vi.fn()
+      const throwCallSpy = vi.fn()
       const falseQueue = new BufferedObservable<() => void>(500)
       const throwQueue = new BufferedObservable<() => void>(500)
       const falsePlugin = {
@@ -1470,7 +1474,7 @@ describe('preStartRum', () => {
           registerCallQueue(falseQueue)
           return false as const
         },
-        onRumStart: jasmine.createSpy(),
+        onRumStart: vi.fn(),
       }
       const throwPlugin = {
         name: 'b',
@@ -1478,7 +1482,7 @@ describe('preStartRum', () => {
           registerCallQueue(throwQueue)
           throw new Error('boom')
         },
-        onRumStart: jasmine.createSpy(),
+        onRumStart: vi.fn(),
       }
       const { strategy } = createPreStartStrategyWithDefaults()
 
@@ -1495,9 +1499,9 @@ describe('preStartRum', () => {
     })
 
     it('should run the calls of a queue registered at onRumStart by an added plugin once', async () => {
-      const addActionSpy = jasmine.createSpy()
-      const pluginCallSpy = jasmine.createSpy()
-      const laterCallSpy = jasmine.createSpy()
+      const addActionSpy = vi.fn()
+      const pluginCallSpy = vi.fn()
+      const laterCallSpy = vi.fn()
       const trackingConsentState = createTrackingConsentState()
       let registerCallQueue: RumPluginOnInitOptions['registerCallQueue'] | undefined
       const addedPlugin: RumPlugin = {
@@ -1508,7 +1512,7 @@ describe('preStartRum', () => {
         onRumStart: () => registerCallQueue?.(queue),
       }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults({ trackingConsentState })
-      doStartRumSpy.and.returnValue({ addAction: addActionSpy, sessionManager: {} } as unknown as StartRumResult)
+      doStartRumSpy.mockReturnValue({ addAction: addActionSpy, sessionManager: {} } as unknown as StartRumResult)
 
       strategy.addPlugin(addedPlugin)
       strategy.addAction(MANUAL_ACTION)
@@ -1520,12 +1524,12 @@ describe('preStartRum', () => {
       queue.notify(laterCallSpy)
 
       expect(laterCallSpy).toHaveBeenCalledTimes(1)
-      expect(addActionSpy).toHaveBeenCalledBefore(pluginCallSpy)
+      expect(addActionSpy.mock.invocationCallOrder[0]).toBeLessThan(pluginCallSpy.mock.invocationCallOrder[0])
     })
 
     it('keeps running plugin calls after one throws', async () => {
-      const queuedCallSpy = jasmine.createSpy()
-      const laterCallSpy = jasmine.createSpy()
+      const queuedCallSpy = vi.fn()
+      const laterCallSpy = vi.fn()
       const { strategy } = createPreStartStrategyWithDefaults()
 
       queue.notify(() => {

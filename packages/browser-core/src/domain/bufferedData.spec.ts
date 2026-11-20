@@ -256,7 +256,7 @@ describe('startBufferingData', () => {
       const telemetry = startMockTelemetry()
       mockFetch()
       mockXhr()
-      spyOn(console, 'log')
+      vi.spyOn(console, 'log').mockReturnValue(undefined)
       const runtimeErrorObservable = new Observable<RawError>()
       replaceMockable(trackRuntimeError, () => runtimeErrorObservable)
       const { observable, stop } = startBufferingData([ConsoleApiName.log])
@@ -290,7 +290,7 @@ describe('startBufferingData', () => {
       await waitNextMicrotask()
 
       expect(await telemetry.getEvents()).toEqual([
-        jasmine.objectContaining({
+        expect.objectContaining({
           message: 'Early data collection dropped data on unbuffer',
           count: 6,
           dropped: { runtimeError: 3, fetch: 1, xhr: 2, console: 0 },
@@ -301,7 +301,7 @@ describe('startBufferingData', () => {
 
     it('counts the values notified between unbuffer and the drop report', async () => {
       const telemetry = startMockTelemetry()
-      spyOn(console, 'log')
+      vi.spyOn(console, 'log').mockReturnValue(undefined)
       const runtimeErrorObservable = new Observable<RawError>()
       replaceMockable(trackRuntimeError, () => runtimeErrorObservable)
       const { observable, stop } = startBufferingData([ConsoleApiName.log])
@@ -319,7 +319,7 @@ describe('startBufferingData', () => {
       await waitNextMicrotask()
 
       expect(await telemetry.getEvents()).toEqual([
-        jasmine.objectContaining({
+        expect.objectContaining({
           count: 2,
           dropped: { runtimeError: 0, fetch: 0, xhr: 0, console: 2 },
           notified: { runtimeError: 1, fetch: 0, xhr: 0, console: 501 },
@@ -335,7 +335,7 @@ describe('startBufferingData', () => {
       observable.unbuffer()
       await waitNextMicrotask()
 
-      expect(await telemetry.hasEvents()).toBeFalse()
+      expect(await telemetry.hasEvents()).toBe(false)
     })
   })
 })

@@ -100,7 +100,7 @@ describe('startSessionManager', () => {
 
   describe('initialization', () => {
     it('should not start if no session store strategy type is configured', async () => {
-      const displayWarnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined as never)
+      const displayWarnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
       currentStoreType = undefined
 
       const sessionManager = await startSessionManager(
@@ -131,7 +131,7 @@ describe('startSessionManager', () => {
     })
 
     it('does not fall back to browser storage when the injected store is unavailable', async () => {
-      vi.spyOn(display, 'warn').mockReturnValue(undefined as never)
+      vi.spyOn(display, 'warn').mockReturnValue(undefined)
 
       const manager = await startSessionManager(
         {} as Configuration,
