@@ -61,7 +61,7 @@ describe('vuePlugin', () => {
   })
 
   it('warns and does not start views when router is not enabled', async () => {
-    const warnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined as never)
+    const warnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
     startVueViewWhenReady('/a')
     const startView = initPlugin({})
     await waitNextMicrotask()

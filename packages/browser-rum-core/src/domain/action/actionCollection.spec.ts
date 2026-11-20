@@ -67,7 +67,7 @@ describe('actionCollection', () => {
       clickButton()
 
       expect(rawRumEvents.length).toBe(1)
-      expect(rawRumEvents[0].domainContext).toEqual(jasmine.objectContaining({ elementStack: 'mfe-stack' }))
+      expect(rawRumEvents[0].domainContext).toEqual(expect.objectContaining({ elementStack: 'mfe-stack' }))
     })
 
     it('replaces the registered stack for subsequent clicks', () => {
@@ -77,8 +77,8 @@ describe('actionCollection', () => {
       clickButton()
 
       expect(rawRumEvents.length).toBe(2)
-      expect(rawRumEvents[0].domainContext).toEqual(jasmine.objectContaining({ elementStack: 'first-stack' }))
-      expect(rawRumEvents[1].domainContext).toEqual(jasmine.objectContaining({ elementStack: 'second-stack' }))
+      expect(rawRumEvents[0].domainContext).toEqual(expect.objectContaining({ elementStack: 'first-stack' }))
+      expect(rawRumEvents[1].domainContext).toEqual(expect.objectContaining({ elementStack: 'second-stack' }))
     })
   })
 
