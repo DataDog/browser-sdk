@@ -785,7 +785,7 @@ export function makeRumPublicApi(
         addError: startRumResult.addError,
         sessionManager,
         addTelemetryDebug,
-        addTelemetryError,
+        addTelemetryError: (error, context) => addTelemetryError(error, context, { skipScrubbing: true }),
       })
 
       return startRumResult
