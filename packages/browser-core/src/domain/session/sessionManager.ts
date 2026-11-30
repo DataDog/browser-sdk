@@ -3,7 +3,6 @@ import {
   ONE_MINUTE,
   ONE_SECOND,
   dateNow,
-  elapsed,
   timeStampNow,
   clocksOrigin,
   relativeNow,
@@ -28,7 +27,6 @@ import type { Configuration } from '../configuration'
 import type { TrackingConsentState } from '../trackingConsent'
 import { display } from '../../tools/display'
 import { isSampled } from '../sampler'
-import { TelemetryMetrics, addTelemetryMetrics } from '../telemetry'
 import type { SessionState } from './sessionState'
 import {
   expandOnly,
@@ -84,7 +82,6 @@ export async function startSessionManager(
   configuration: Configuration,
   trackingConsentState: TrackingConsentState
 ): Promise<SessionManager | undefined> {
-  const startTime = relativeNow()
   const renewObservable = new Observable<void>()
   const expireObservable = new Observable<void>()
 
@@ -146,11 +143,6 @@ export async function startSessionManager(
   scheduleExpirationTimeout(initialState)
   subscribeToSessionChanges()
   setupSessionTracking()
-
-  // monitor-until: 2026-10-15
-  addTelemetryMetrics(TelemetryMetrics.SESSION_MANAGER_INIT_METRICS_TELEMETRY_NAME, {
-    metrics: { duration: elapsed(startTime, relativeNow()) },
-  })
 
   return buildSessionManager()
 

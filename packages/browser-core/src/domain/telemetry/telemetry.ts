@@ -71,7 +71,6 @@ export const enum TelemetryMetrics {
   REMOTE_CONFIGURATION_METRIC_NAME = 'remote configuration metrics',
   RECORDER_INIT_METRICS_TELEMETRY_NAME = 'Recorder init metrics',
   SEGMENT_METRICS_TELEMETRY_NAME = 'Segment network request metrics',
-  SESSION_MANAGER_INIT_METRICS_TELEMETRY_NAME = 'Session manager init metrics',
 }
 
 const METRIC_SAMPLE_RATE = 1
