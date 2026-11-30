@@ -23,7 +23,7 @@ The lint output of the failing job gives each `Expired: monitor-until: <date>` w
 grep -rn "monitor-until: 20" packages --include='*.ts' | grep -v node_modules
 ```
 
-Keep the entries with a date before today. Also note the entries that expire in the next 30 days, and ask the user if they want to include them.
+Keep the entries with a date on or before today (UTC): the lint rule compares `new Date('YYYY-MM-DD') < now`, so a date expires at 00:00 UTC on that day. Also note the entries that expire in the next 30 days, and ask the user if they want to include them.
 
 For each entry, read the code around the comment: the message or metric name (for metrics, the `TelemetryMetrics` enum value in `packages/browser-core/src/domain/telemetry/telemetry.ts`), the context fields, when it is sent (once per page, per event, per failure) and its sampling. Debug events use the telemetry sample rate. Metrics also use `METRIC_SAMPLE_RATE` (1%).
 
@@ -47,7 +47,7 @@ Use the Datadog MCP. Prefer `execute_code` with `v2.LogsApi.aggregateLogs` (one 
 - **The values**: for a metric, the percentiles of its measure (`median`, `pc90`, `pc95`, `pc99`; the logs API has no `pc50`). For a debug event with a counter, the sum and percentiles of that counter.
 - **Breakdowns**: `@sdk_name`, `@sdk_version.minor`, `@org_id` (one or two orgs, or many?), browser (`@http.useragent_details.browser.family`), device category.
 - **Latest release**: does it still happen on the latest minor? If it stopped, find the fix with `git log -S`/`--grep`.
-- **Rates**: to turn a count into a share of page loads, compare it to a telemetry that is sent once per init (for example `Session manager init metrics`, × 100 for its 1% metric sample rate). Say that it is an estimate.
+- **Rates**: to turn a count into a share of page loads, compare it to a telemetry that is sent once per init, for example `Session manager init metrics` (a metric, so sampled at 1% of the telemetry sessions). For a debug event, divide by the init count × 100. For a metric, divide by the init count as it is: both have the same 1% draw, so it cancels. Say that it is an estimate.
 - **Usage**: search dashboards, notebooks and monitors for the message (`search_datadog_dashboards`, `search_datadog_notebooks`, `search_datadog_monitors`).
 
 If the index quota was reached, counts are 0 for every query: say so instead of concluding the telemetry stopped.
@@ -98,7 +98,7 @@ Read the `writing-commits-and-prs` skill first. Make one branch per topic from `
 - Title: `chore(<package scopes>): <what changes>` (for example `chore(core): Remove the session manager init telemetry metric`). Telemetry changes do not change the SDK behavior for customers.
 - Description, in the Motivation section: the expiry, the question (quote from the PR that added it), the link to the topic notebook, the answer with the key numbers, and the decision with its reason, for each telemetry of the topic. Add `Refs:` lines for the related tickets, and link the PRs of the other topics of the same alert.
 - For a change, add or update the unit tests of the telemetry.
-- Check: `MONITOR_UNTIL_COMMENT_EXPIRED_LEVEL=error yarn eslint <changed packages>`, `yarn typecheck`, and the unit tests of the changed files. To be sure the alert is fixed, merge all the topic branches in a local temporary branch and run the expired-comment lint on it.
+- Check `yarn typecheck` and the unit tests of the changed files. On a topic branch, `MONITOR_UNTIL_COMMENT_EXPIRED_LEVEL=error yarn eslint <changed packages>` can still fail on the comments of the other topics: check that only those are reported. To be sure the alert is fixed, merge all the topic branches in a local temporary branch and check that the same command passes on it.
 - Watch CI until it is green.
 
 ### 8. Report
