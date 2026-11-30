@@ -1,5 +1,6 @@
 import { addTelemetryDebug, PageExitReason, SESSION_EXPIRATION_DELAY } from '@datadog/browser-core'
-import { generateUUID } from '@datadog/js-core/util'
+import type { Observable } from '@datadog/js-core/util'
+import { generateUUID, setTimeout, clearTimeout } from '@datadog/js-core/util'
 import { addEventListener, DOM_EVENT } from '@datadog/js-core/dom'
 import type { TimeStamp } from '@datadog/js-core/time'
 import { timeStampNow } from '@datadog/js-core/time'
@@ -9,6 +10,13 @@ import { onBFCacheRestore } from '../view/bfCacheSupport'
 
 export const MAX_TRACKED_OPEN_OPERATIONS = 100
 export const OPEN_OPERATIONS_STORAGE_KEY = '_dd_open_operations'
+// Longest wait for the app to set the user before reporting the operations left by another page
+export const LEFT_OPERATIONS_MAX_DELAY = 10_000
+
+interface UserContextSource {
+  getContext: () => { id?: unknown }
+  changeObservable: Observable<void>
+}
 
 interface OpenOperation {
   name: string
@@ -37,20 +45,23 @@ export interface LeftPageAbandonContext {
  * A page kept in the back/forward cache can be dropped from it later without any event. To not lose
  * its open operations, they are also kept in sessionStorage, and the next page loaded in the same tab
  * reports the ones left by another page as abandoned, with the time that page was last seen.
+ * Those are sent once the app has set the user (or after LEFT_OPERATIONS_MAX_DELAY, or at the next
+ * page exit), so they carry the same user as the rest of the session.
  *
  * Each start is tracked separately, because two starts with the same name and operationKey open
  * two operations, each one needing its own end.
  */
 export function trackOpenOperations(
   lifeCycle: LifeCycle,
-  abandonOperation: (name: string, operationKey: string | undefined, context?: LeftPageAbandonContext) => void
+  abandonOperation: (name: string, operationKey: string | undefined, context?: LeftPageAbandonContext) => void,
+  userContext?: UserContextSource
 ) {
   const pageId = generateUUID()
   let openOperations: OpenOperation[] = []
   let lastSeen: TimeStamp | undefined
   let limitReported = false
 
-  abandonOperationsLeftByOtherPages()
+  const stopLeftOperationsReport = reportOperationsLeftByOtherPages()
 
   function forgetAll() {
     openOperations = []
@@ -59,6 +70,7 @@ export function trackOpenOperations(
 
   const subscriptions = [
     lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
+      stopLeftOperationsReport.flush()
       if (reason !== PageExitReason.PAGE_TERMINATED) {
         return
       }
@@ -86,18 +98,50 @@ export function trackOpenOperations(
     persist()
   })
 
-  function abandonOperationsLeftByOtherPages() {
+  function reportOperationsLeftByOtherPages() {
     const now = timeStampNow()
-    readStoredOperations()
+    const leftOperations = readStoredOperations()
       .filter((operation) => operation.pageId !== pageId)
-      .forEach(({ name, operationKey, startTime, lastSeen: leftAt = startTime }) => {
-        // Older than the session inactivity delay: the session already ended, and the backend
-        // closed the operation with it.
-        if (now - leftAt <= SESSION_EXPIRATION_DELAY) {
-          abandonOperation(name, operationKey, { abandon_cause: 'page_left', left_at: leftAt })
-        }
-      })
+      // Older than the session inactivity delay: the session already ended, and the backend
+      // closed the operation with it.
+      .filter(({ startTime, lastSeen: leftAt = startTime }) => now - leftAt <= SESSION_EXPIRATION_DELAY)
     writeStoredOperations([])
+
+    let reported = leftOperations.length === 0
+    function flush() {
+      if (reported) {
+        return
+      }
+      reported = true
+      clearTimeout(timeoutId)
+      userSubscription?.unsubscribe()
+      leftOperations.forEach(({ name, operationKey, startTime, lastSeen: leftAt = startTime }) =>
+        abandonOperation(name, operationKey, { abandon_cause: 'page_left', left_at: leftAt })
+      )
+    }
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    let userSubscription: { unsubscribe: () => void } | undefined
+    if (!reported) {
+      if (!userContext || userContext.getContext().id !== undefined) {
+        flush()
+      } else {
+        userSubscription = userContext.changeObservable.subscribe(() => {
+          if (userContext.getContext().id !== undefined) {
+            flush()
+          }
+        })
+        timeoutId = setTimeout(flush, LEFT_OPERATIONS_MAX_DELAY)
+      }
+    }
+
+    return {
+      flush,
+      stop: () => {
+        clearTimeout(timeoutId)
+        userSubscription?.unsubscribe()
+      },
+    }
   }
 
   function persist() {
@@ -135,6 +179,7 @@ export function trackOpenOperations(
     subscriptions.forEach((subscription) => subscription.unsubscribe())
     stopPageHideListener()
     stopOnBFCacheRestore()
+    stopLeftOperationsReport.stop()
     openOperations = []
   }
 

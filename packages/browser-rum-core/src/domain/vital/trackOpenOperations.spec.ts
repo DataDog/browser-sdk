@@ -1,8 +1,13 @@
-import { PageExitReason, SESSION_EXPIRATION_DELAY } from '@datadog/browser-core'
-import { createNewEvent, registerCleanupTask, startMockTelemetry } from '@datadog/browser-core/test'
+import { createContextManager, PageExitReason, SESSION_EXPIRATION_DELAY } from '@datadog/browser-core'
+import { createNewEvent, mockClock, registerCleanupTask, startMockTelemetry } from '@datadog/browser-core/test'
 import { clocksNow } from '@datadog/js-core/time'
 import { LifeCycle, LifeCycleEventType } from '../lifeCycle'
-import { MAX_TRACKED_OPEN_OPERATIONS, OPEN_OPERATIONS_STORAGE_KEY, trackOpenOperations } from './trackOpenOperations'
+import {
+  LEFT_OPERATIONS_MAX_DELAY,
+  MAX_TRACKED_OPEN_OPERATIONS,
+  OPEN_OPERATIONS_STORAGE_KEY,
+  trackOpenOperations,
+} from './trackOpenOperations'
 
 describe('trackOpenOperations', () => {
   let lifeCycle: LifeCycle
@@ -260,6 +265,67 @@ interface StoredOperationForTest {
   operationKey?: string
   lastSeen?: number
 }
+
+describe('trackOpenOperations operations left by another page, with a user context', () => {
+  let lifeCycle: LifeCycle
+  let abandonOperationSpy: jasmine.Spy
+
+  beforeEach(() => {
+    clearStoredOperations()
+    registerCleanupTask(clearStoredOperations)
+    lifeCycle = new LifeCycle()
+    abandonOperationSpy = jasmine.createSpy('abandonOperation')
+    window.sessionStorage.setItem(
+      OPEN_OPERATIONS_STORAGE_KEY,
+      JSON.stringify([{ pageId: 'other', name: 'foo', startTime: Date.now(), lastSeen: Date.now() }])
+    )
+  })
+
+  function startTracker(userContext: ReturnType<typeof createContextManager>) {
+    const tracker = trackOpenOperations(lifeCycle, abandonOperationSpy, userContext)
+    registerCleanupTask(tracker.stop)
+    return tracker
+  }
+
+  it('reports them at once when the user is already set', () => {
+    const userContext = createContextManager('user')
+    userContext.setContextProperty('id', 'user-1')
+
+    startTracker(userContext)
+
+    expect(abandonOperationSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the user to be set', () => {
+    const userContext = createContextManager('user')
+    startTracker(userContext)
+    expect(abandonOperationSpy).not.toHaveBeenCalled()
+    expect(getStoredOperations()).toEqual([])
+
+    userContext.setContextProperty('id', 'user-1')
+
+    expect(abandonOperationSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports them after the maximum delay when no user is set', () => {
+    const clock = mockClock()
+    startTracker(createContextManager('user'))
+
+    clock.tick(LEFT_OPERATIONS_MAX_DELAY - 1)
+    expect(abandonOperationSpy).not.toHaveBeenCalled()
+    clock.tick(1)
+
+    expect(abandonOperationSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports them at the next page exit when no user is set yet', () => {
+    startTracker(createContextManager('user'))
+
+    lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
+
+    expect(abandonOperationSpy).toHaveBeenCalledTimes(1)
+  })
+})
 
 function getStoredOperations(): StoredOperationForTest[] {
   return JSON.parse(window.sessionStorage.getItem(OPEN_OPERATIONS_STORAGE_KEY) || '[]') as StoredOperationForTest[]

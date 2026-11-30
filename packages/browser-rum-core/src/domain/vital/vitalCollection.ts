@@ -109,7 +109,11 @@ interface DurationVitalData {
   handlingStack?: string
 }
 
-export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: PageStateHistory) {
+export function startVitalCollection(
+  lifeCycle: LifeCycle,
+  pageStateHistory: PageStateHistory,
+  userContext?: Parameters<typeof trackOpenOperations>[2]
+) {
   const vitalTracker = startEventTracker<DurationVitalData>(lifeCycle)
 
   function isValid(vital: DurationVital) {
@@ -123,8 +127,10 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
   }
 
   const openOperations = isExperimentalFeatureEnabled(ExperimentalFeature.ABANDON_OPERATIONS_ON_PAGE_EXIT)
-    ? trackOpenOperations(lifeCycle, (name, operationKey, context) =>
-        emitOperationStepVital(name, 'end', { operationKey, context }, 'abandoned')
+    ? trackOpenOperations(
+        lifeCycle,
+        (name, operationKey, context) => emitOperationStepVital(name, 'end', { operationKey, context }, 'abandoned'),
+        userContext
       )
     : undefined
 
