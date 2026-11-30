@@ -3,7 +3,9 @@
  * doesn't define the `DD_LOGS` global.
  *
  * Plugins register their session, account, user and RUM internal contexts, in that order, before
- * calling `startLogsEventCollection`, so a log's context precedence matches standalone Logs.
+ * calling `startLogsEventCollection`, so a log's context precedence matches standalone Logs. The
+ * account and user hooks are `startAccountContextHook` and `startUserContextHook` from
+ * `@datadog/browser-core`.
  *
  * WARNING: this module is not intended for public usages, and won't follow semver for breaking
  * changes.
