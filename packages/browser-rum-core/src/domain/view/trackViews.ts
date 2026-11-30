@@ -10,7 +10,15 @@ import {
 import type { Duration, TimeStamp, ClocksState, RelativeTime } from '@datadog/js-core/time'
 import type { Subscription, Context, ContextValue } from '@datadog/js-core/util'
 import type { MutationRecord } from '@datadog/js-core/dom'
-import { PageExitReason, shallowClone, display, createContextManager } from '@datadog/browser-core'
+import {
+  PageExitReason,
+  shallowClone,
+  display,
+  createContextManager,
+  ExperimentalFeature,
+  isExperimentalFeatureEnabled,
+  isPageExitReason,
+} from '@datadog/browser-core'
 import {
   globalObject,
   mockable,
@@ -306,7 +314,13 @@ function newView(
   const keepAliveIntervalId = setInterval(triggerViewUpdate, SESSION_KEEP_ALIVE_INTERVAL)
 
   const pageMayExitSubscription = lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
-    if (reason === PageExitReason.UNLOADING) {
+    // With view_update_on_page_exit, every page exit (hidden, frozen, terminated) sends a view
+    // update in the same urgent flush, so the last page state reaches the intake before the page
+    // can be killed, discarded or closed without another chance to send.
+    if (
+      reason === PageExitReason.UNLOADING ||
+      (isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT) && isPageExitReason(reason))
+    ) {
       triggerViewUpdate()
     }
   })

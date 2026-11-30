@@ -1,6 +1,6 @@
 import type { RelativeTime, Duration, ClocksState } from '@datadog/js-core/time'
 import { timeStampNow, relativeToClocks, relativeNow } from '@datadog/js-core/time'
-import { PageExitReason, display } from '@datadog/browser-core'
+import { addExperimentalFeatures, ExperimentalFeature, PageExitReason, display } from '@datadog/browser-core'
 
 import type { Clock } from '@datadog/browser-core/test'
 import { mockClock, registerCleanupTask, createNewEvent } from '@datadog/browser-core/test'
@@ -385,6 +385,26 @@ describe('view lifecycle', () => {
       lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.UNLOADING)
 
       expect(getViewUpdateCount()).toEqual(2)
+    })
+
+    ;[PageExitReason.HIDDEN, PageExitReason.FROZEN, PageExitReason.PAGE_TERMINATED].forEach((exitReason) => {
+      it(`should not trigger a view update for reason ${exitReason} by default`, () => {
+        const { getViewUpdateCount } = viewTest
+
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, exitReason)
+
+        expect(getViewUpdateCount()).toEqual(1)
+      })
+
+      it(`should trigger a view update for reason ${exitReason} with view_update_on_page_exit`, () => {
+        addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+        const { getViewUpdate, getViewUpdateCount } = viewTest
+
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, exitReason)
+
+        expect(getViewUpdateCount()).toEqual(2)
+        expect(getViewUpdate(1).isActive).toBe(true)
+      })
     })
 
     it('should not create a new view when ending the view on unloading', () => {

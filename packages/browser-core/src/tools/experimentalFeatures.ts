@@ -17,6 +17,7 @@ export enum ExperimentalFeature {
   SESSION_REPLAY_RECORD_CANVAS = 'session_replay_record_canvas',
   TRACK_INTAKE_REQUESTS = 'track_intake_requests',
   TRACK_WEBSOCKETS = 'track_websockets',
+  VIEW_UPDATE_ON_PAGE_EXIT = 'view_update_on_page_exit',
 }
 
 const enabledExperimentalFeatures: Set<ExperimentalFeature> = new Set()
