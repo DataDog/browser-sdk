@@ -123,8 +123,8 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
   }
 
   const openOperations = isExperimentalFeatureEnabled(ExperimentalFeature.ABANDON_OPERATIONS_ON_PAGE_EXIT)
-    ? trackOpenOperations(lifeCycle, (name, operationKey) =>
-        emitOperationStepVital(name, 'end', { operationKey }, 'abandoned')
+    ? trackOpenOperations(lifeCycle, (name, operationKey, context) =>
+        emitOperationStepVital(name, 'end', { operationKey, context }, 'abandoned')
       )
     : undefined
 

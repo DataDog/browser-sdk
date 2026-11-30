@@ -1,8 +1,8 @@
-import { PageExitReason } from '@datadog/browser-core'
-import { registerCleanupTask, startMockTelemetry } from '@datadog/browser-core/test'
+import { PageExitReason, SESSION_EXPIRATION_DELAY } from '@datadog/browser-core'
+import { createNewEvent, registerCleanupTask, startMockTelemetry } from '@datadog/browser-core/test'
 import { clocksNow } from '@datadog/js-core/time'
 import { LifeCycle, LifeCycleEventType } from '../lifeCycle'
-import { MAX_TRACKED_OPEN_OPERATIONS, trackOpenOperations } from './trackOpenOperations'
+import { MAX_TRACKED_OPEN_OPERATIONS, OPEN_OPERATIONS_STORAGE_KEY, trackOpenOperations } from './trackOpenOperations'
 
 describe('trackOpenOperations', () => {
   let lifeCycle: LifeCycle
@@ -10,6 +10,8 @@ describe('trackOpenOperations', () => {
   let tracker: ReturnType<typeof trackOpenOperations>
 
   beforeEach(() => {
+    clearStoredOperations()
+    registerCleanupTask(clearStoredOperations)
     lifeCycle = new LifeCycle()
     abandonOperationSpy = jasmine.createSpy('abandonOperation')
     tracker = trackOpenOperations(lifeCycle, abandonOperationSpy)
@@ -161,3 +163,108 @@ describe('trackOpenOperations', () => {
     expect(abandonOperationSpy).not.toHaveBeenCalled()
   })
 })
+
+describe('trackOpenOperations sessionStorage record', () => {
+  let lifeCycle: LifeCycle
+  let abandonOperationSpy: jasmine.Spy
+
+  beforeEach(() => {
+    clearStoredOperations()
+    registerCleanupTask(clearStoredOperations)
+    lifeCycle = new LifeCycle()
+    abandonOperationSpy = jasmine.createSpy('abandonOperation')
+  })
+
+  function startTracker() {
+    const tracker = trackOpenOperations(lifeCycle, abandonOperationSpy)
+    registerCleanupTask(tracker.stop)
+    return tracker
+  }
+
+  it('stores an open operation and removes it when it ends', () => {
+    const tracker = startTracker()
+
+    tracker.start('foo', 'key')
+    expect(getStoredOperations()).toEqual([jasmine.objectContaining({ name: 'foo', operationKey: 'key' })])
+
+    tracker.end('foo', 'key')
+    expect(getStoredOperations()).toEqual([])
+  })
+
+  it('abandons the operations left by another page, with the time that page was last seen', () => {
+    const previousPage = startTracker()
+    previousPage.start('foo', 'key')
+    window.dispatchEvent(createNewEvent('pagehide', { persisted: true }))
+    const lastSeen = getStoredOperations()[0].lastSeen
+    previousPage.stop()
+
+    startTracker()
+
+    expect(abandonOperationSpy).toHaveBeenCalledOnceWith('foo', 'key', {
+      abandon_cause: 'page_left',
+      left_at: lastSeen,
+    })
+    expect(getStoredOperations()).toEqual([])
+  })
+
+  it('does not abandon on the next page the operations already abandoned on page termination', () => {
+    const previousPage = startTracker()
+    previousPage.start('foo', undefined)
+    lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.PAGE_TERMINATED)
+    previousPage.stop()
+    abandonOperationSpy.calls.reset()
+
+    startTracker()
+
+    expect(abandonOperationSpy).not.toHaveBeenCalled()
+  })
+
+  it('drops the operations left longer ago than the session expiration delay', () => {
+    const leftAt = Date.now() - SESSION_EXPIRATION_DELAY - 1000
+    window.sessionStorage.setItem(
+      OPEN_OPERATIONS_STORAGE_KEY,
+      JSON.stringify([{ pageId: 'other', name: 'foo', startTime: leftAt, lastSeen: leftAt }])
+    )
+
+    startTracker()
+
+    expect(abandonOperationSpy).not.toHaveBeenCalled()
+    expect(getStoredOperations()).toEqual([])
+  })
+
+  it('forgets its operations when restored from the back/forward cache after another page abandoned them', () => {
+    const tracker = startTracker()
+    tracker.start('foo', undefined)
+    clearStoredOperations()
+
+    window.dispatchEvent(createNewEvent('pageshow', { persisted: true }))
+    lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.PAGE_TERMINATED)
+
+    expect(abandonOperationSpy).not.toHaveBeenCalled()
+  })
+
+  it('keeps tracking operations when sessionStorage is unavailable', () => {
+    spyOn(Storage.prototype, 'getItem').and.throwError('blocked')
+    spyOn(Storage.prototype, 'setItem').and.throwError('blocked')
+    const tracker = startTracker()
+
+    tracker.start('foo', undefined)
+    lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.PAGE_TERMINATED)
+
+    expect(abandonOperationSpy).toHaveBeenCalledOnceWith('foo', undefined)
+  })
+})
+
+interface StoredOperationForTest {
+  name: string
+  operationKey?: string
+  lastSeen?: number
+}
+
+function getStoredOperations(): StoredOperationForTest[] {
+  return JSON.parse(window.sessionStorage.getItem(OPEN_OPERATIONS_STORAGE_KEY) || '[]') as StoredOperationForTest[]
+}
+
+function clearStoredOperations() {
+  window.sessionStorage.removeItem(OPEN_OPERATIONS_STORAGE_KEY)
+}
