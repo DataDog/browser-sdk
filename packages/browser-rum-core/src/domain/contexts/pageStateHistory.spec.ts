@@ -1,4 +1,5 @@
 import type { RelativeTime, Duration, ServerDuration } from '@datadog/js-core/time'
+import { addExperimentalFeatures, ExperimentalFeature, PageExitReason } from '@datadog/browser-core'
 import { createHook } from '@datadog/js-core/assembly'
 import type { Clock } from '../../../../browser-core/test'
 import { mockClock, registerCleanupTask } from '../../../../browser-core/test'
@@ -6,6 +7,7 @@ import { createPerformanceEntry, mockPerformanceObserver } from '../../../test'
 import { RumEventType } from '../../rawRumEvent.types'
 import * as performanceObservable from '../../browser/performanceObservable'
 import type { AssembleHook, AssembleHookParams } from '../hooks'
+import { LifeCycle, LifeCycleEventType } from '../lifeCycle'
 import type { PageStateHistory } from './pageStateHistory'
 import { PageState, startPageStateHistory } from './pageStateHistory'
 
@@ -260,6 +262,34 @@ describe('pageStateHistory', () => {
       expect(
         pageStateHistory.wasInPageStateDuringPeriod(PageState.ACTIVE, 5 as RelativeTime, 5 as Duration)
       ).toBeFalse()
+    })
+  })
+
+  describe('page exit', () => {
+    ;[
+      { reason: PageExitReason.HIDDEN, state: PageState.HIDDEN },
+      { reason: PageExitReason.FROZEN, state: PageState.FROZEN },
+    ].forEach(({ reason, state }) => {
+      it(`records ${state} on the ${reason} urgent flush with view_update_on_page_exit`, () => {
+        addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+        const lifeCycle = new LifeCycle()
+        const pageStateHistory = startPageStateHistory(hook, undefined, lifeCycle)
+        registerCleanupTask(pageStateHistory.stop)
+
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, reason)
+
+        expect(pageStateHistory.wasInPageStateDuringPeriod(state, clock.relative(0), 0 as Duration)).toBe(true)
+      })
+
+      it(`does not record ${state} on the ${reason} urgent flush by default`, () => {
+        const lifeCycle = new LifeCycle()
+        const pageStateHistory = startPageStateHistory(hook, undefined, lifeCycle)
+        registerCleanupTask(pageStateHistory.stop)
+
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, reason)
+
+        expect(pageStateHistory.wasInPageStateDuringPeriod(state, clock.relative(0), 0 as Duration)).toBe(false)
+      })
     })
   })
 })

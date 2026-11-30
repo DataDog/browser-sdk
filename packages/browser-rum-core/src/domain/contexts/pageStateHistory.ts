@@ -2,12 +2,20 @@ import { elapsed, toServerDuration, relativeNow } from '@datadog/js-core/time'
 import type { Duration, RelativeTime } from '@datadog/js-core/time'
 import { SKIPPED } from '@datadog/js-core/assembly'
 import { globalObject, noop } from '@datadog/js-core/util'
-import { createValueHistory, SESSION_TIME_OUT_DELAY } from '@datadog/browser-core'
+import {
+  createValueHistory,
+  ExperimentalFeature,
+  isExperimentalFeatureEnabled,
+  PageExitReason,
+  SESSION_TIME_OUT_DELAY,
+} from '@datadog/browser-core'
 import { addEventListeners, DOM_EVENT } from '@datadog/js-core/dom'
 import { supportPerformanceTimingEvent, RumPerformanceEntryType } from '../../browser/performanceObservable'
 import type { PageStateServerEntry } from '../../rawRumEvent.types'
 import { RumEventType } from '../../rawRumEvent.types'
 import type { AssembleHook, DefaultRumEventAttributes } from '../hooks'
+import type { LifeCycle } from '../lifeCycle'
+import { LifeCycleEventType } from '../lifeCycle'
 
 // Arbitrary value to cap number of element for memory consumption in the browser
 export const MAX_PAGE_STATE_ENTRIES = 4000
@@ -37,7 +45,8 @@ export interface PageStateHistory {
 
 export function startPageStateHistory(
   assembleHook: AssembleHook,
-  maxPageStateEntriesSelectable = MAX_PAGE_STATE_ENTRIES_SELECTABLE
+  maxPageStateEntriesSelectable = MAX_PAGE_STATE_ENTRIES_SELECTABLE,
+  lifeCycle?: LifeCycle
 ): PageStateHistory {
   // Without a window (e.g. in a Web Worker), there are no page lifecycle events to track.
   if (!globalObject.window) {
@@ -79,6 +88,19 @@ export function startPageStateHistory(
     { capture: true }
   )
 
+  // The page exit listener fires before the listener above, so record the state here first, or the
+  // view update sent on that exit would end with the previous state.
+  const urgentFlushSubscription =
+    lifeCycle && isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)
+      ? lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
+          if (reason === PageExitReason.HIDDEN) {
+            addPageState(PageState.HIDDEN)
+          } else if (reason === PageExitReason.FROZEN) {
+            addPageState(PageState.FROZEN)
+          }
+        })
+      : undefined
+
   function addPageState(nextPageState: PageState, startTime = relativeNow()) {
     if (nextPageState === currentPageState) {
       return
@@ -117,6 +139,7 @@ export function startPageStateHistory(
     addPageState,
     stop: () => {
       stopEventListeners()
+      urgentFlushSubscription?.unsubscribe()
       pageStateEntryHistory.stop()
     },
   }
