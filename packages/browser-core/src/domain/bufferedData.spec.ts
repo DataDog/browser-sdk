@@ -249,15 +249,39 @@ describe('startBufferingData', () => {
   })
 
   describe('dropped data telemetry', () => {
-    it('reports the number of dropped values and the number of values notified per type', async () => {
+    it('reports the number of dropped values, and the number of dropped and notified values per type', async () => {
       const telemetry = startMockTelemetry()
+      mockFetch()
+      mockXhr()
+      spyOn(console, 'log')
       const runtimeErrorObservable = new Observable<RawError>()
       replaceMockable(trackRuntimeError, () => runtimeErrorObservable)
-      const { observable, stop } = startBufferingData([])
-      registerCleanupTask(stop)
+      const { observable, stop } = startBufferingData([ConsoleApiName.log])
+      registerCleanupTask(() => {
+        stop()
+        resetFetchObservable()
+        resetXhrObservable()
+        resetConsoleObservable()
+      })
 
-      for (let i = 0; i < 502; i++) {
+      // Use a different number of values per type, notified oldest first, so that the values of
+      // each type are counted under the right name: 1 fetch, 2 XHR, 3 errors are dropped.
+      void window.fetch('http://fake-url/')
+      withXhr({
+        setup(xhr) {
+          xhr.open('GET', 'http://fake-url/')
+          xhr.send()
+          xhr.complete(200, 'ok')
+        },
+        onComplete: noop,
+      })
+      await waitNextMicrotask()
+      for (let i = 0; i < 3; i++) {
         runtimeErrorObservable.notify({} as RawError)
+      }
+      for (let i = 0; i < 500; i++) {
+        /* eslint-disable-next-line no-console */
+        console.log('buffered data test log')
       }
       observable.unbuffer()
       await waitNextMicrotask()
@@ -265,8 +289,9 @@ describe('startBufferingData', () => {
       expect(await telemetry.getEvents()).toEqual([
         jasmine.objectContaining({
           message: 'Early data collection dropped data on unbuffer',
-          count: 2,
-          notified: { runtimeError: 502, fetch: 0, xhr: 0, console: 0 },
+          count: 6,
+          dropped: { runtimeError: 3, fetch: 1, xhr: 2, console: 0 },
+          notified: { runtimeError: 3, fetch: 1, xhr: 2, console: 500 },
         }),
       ])
     })

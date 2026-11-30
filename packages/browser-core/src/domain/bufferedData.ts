@@ -33,19 +33,18 @@ export type BufferedData =
  * each instrumented call serializes its parameters.
  */
 export function startBufferingData(consoleApis: ConsoleApiName[] = Object.values(ConsoleApiName)) {
-  // Number of values notified per type, to know which data fills the buffer when some is dropped
+  // Per-type counts for the dropped data telemetry. `bufferedTypes` mirrors the types of the
+  // values kept by `observable` (same limit, oldest dropped first), to know which ones are dropped.
   const notifiedCountByType = [0, 0, 0, 0]
+  const droppedCountByType = [0, 0, 0, 0]
+  const bufferedTypes: BufferedDataType[] = []
 
   const observable = new BufferedObservable<BufferedData>(BUFFER_LIMIT, (count) => {
     // monitor-until: 2027-05-31 (see if early runtime errors are dropped, and the effect of #5206)
     addTelemetryDebug('Early data collection dropped data on unbuffer', {
       count,
-      notified: {
-        runtimeError: notifiedCountByType[BufferedDataType.RUNTIME_ERROR],
-        fetch: notifiedCountByType[BufferedDataType.FETCH],
-        xhr: notifiedCountByType[BufferedDataType.XHR],
-        console: notifiedCountByType[BufferedDataType.CONSOLE],
-      },
+      dropped: countsByTypeName(droppedCountByType),
+      notified: countsByTypeName(notifiedCountByType),
     })
   })
 
@@ -55,6 +54,10 @@ export function startBufferingData(consoleApis: ConsoleApiName[] = Object.values
   ) {
     return source.subscribe((data) => {
       notifiedCountByType[type]++
+      bufferedTypes.push(type)
+      if (bufferedTypes.length > BUFFER_LIMIT) {
+        droppedCountByType[bufferedTypes.shift()!]++
+      }
       observable.notify({ type, data } as BufferedData)
     })
   }
@@ -91,5 +94,14 @@ export function startBufferingData(consoleApis: ConsoleApiName[] = Object.values
       consoleSubscriptions.forEach((subscription) => subscription.unsubscribe())
       consoleSubscriptions.clear()
     },
+  }
+}
+
+function countsByTypeName(countByType: number[]) {
+  return {
+    runtimeError: countByType[BufferedDataType.RUNTIME_ERROR],
+    fetch: countByType[BufferedDataType.FETCH],
+    xhr: countByType[BufferedDataType.XHR],
+    console: countByType[BufferedDataType.CONSOLE],
   }
 }
