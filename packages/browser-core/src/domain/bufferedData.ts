@@ -33,10 +33,19 @@ export type BufferedData =
  * each instrumented call serializes its parameters.
  */
 export function startBufferingData(consoleApis: ConsoleApiName[] = Object.values(ConsoleApiName)) {
+  // Number of values notified per type, to know which data fills the buffer when some is dropped
+  const notifiedCountByType = [0, 0, 0, 0]
+
   const observable = new BufferedObservable<BufferedData>(BUFFER_LIMIT, (count) => {
-    // monitor-until: 2026-10-14
+    // monitor-until: 2027-05-31 (see if early runtime errors are dropped, and the effect of #5206)
     addTelemetryDebug('Early data collection dropped data on unbuffer', {
       count,
+      notified: {
+        runtimeError: notifiedCountByType[BufferedDataType.RUNTIME_ERROR],
+        fetch: notifiedCountByType[BufferedDataType.FETCH],
+        xhr: notifiedCountByType[BufferedDataType.XHR],
+        console: notifiedCountByType[BufferedDataType.CONSOLE],
+      },
     })
   })
 
@@ -45,6 +54,7 @@ export function startBufferingData(consoleApis: ConsoleApiName[] = Object.values
     source: Observable<Extract<BufferedData, { type: T }>['data']>
   ) {
     return source.subscribe((data) => {
+      notifiedCountByType[type]++
       observable.notify({ type, data } as BufferedData)
     })
   }

@@ -7,6 +7,7 @@ import {
   mockXhr,
   registerCleanupTask,
   replaceMockable,
+  startMockTelemetry,
   waitNextMicrotask,
   withXhr,
 } from '../../test'
@@ -245,5 +246,40 @@ describe('startBufferingData', () => {
       expect(await collectConsoleMessages(first.observable)).toEqual(['collected'])
     })
     /* eslint-enable no-console */
+  })
+
+  describe('dropped data telemetry', () => {
+    it('reports the number of dropped values and the number of values notified per type', async () => {
+      const telemetry = startMockTelemetry()
+      const runtimeErrorObservable = new Observable<RawError>()
+      replaceMockable(trackRuntimeError, () => runtimeErrorObservable)
+      const { observable, stop } = startBufferingData([])
+      registerCleanupTask(stop)
+
+      for (let i = 0; i < 502; i++) {
+        runtimeErrorObservable.notify({} as RawError)
+      }
+      observable.unbuffer()
+      await waitNextMicrotask()
+
+      expect(await telemetry.getEvents()).toEqual([
+        jasmine.objectContaining({
+          message: 'Early data collection dropped data on unbuffer',
+          count: 2,
+          notified: { runtimeError: 502, fetch: 0, xhr: 0, console: 0 },
+        }),
+      ])
+    })
+
+    it('does not report anything when no value is dropped', async () => {
+      const telemetry = startMockTelemetry()
+      const { observable, stop } = startBufferingData([])
+      registerCleanupTask(stop)
+
+      observable.unbuffer()
+      await waitNextMicrotask()
+
+      expect(await telemetry.hasEvents()).toBeFalse()
+    })
   })
 })
