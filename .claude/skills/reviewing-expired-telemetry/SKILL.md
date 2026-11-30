@@ -36,7 +36,13 @@ For each entry, read the code around the comment: the message or metric name (fo
   ```
 
 - Read the PR (`gh pr view <number> --json title,body,mergedAt`) and its review comments. Find the first release that contains it (`git tag --contains <sha> | sort -V | head -1`).
-- Search Jira for tickets that mention the message or the code area (`searchJiraIssuesUsingJql` with `text ~ "<message>"`), and look for open PRs that touch the same file (`gh pr list --state open`).
+- Search Jira for tickets that mention the message or the code area (`searchJiraIssuesUsingJql` with `text ~ "<message>"`), and look for open PRs that touch the same file. `gh pr list` returns 30 PRs by default and does not filter by file, so raise the limit and filter on the files:
+
+  ```bash
+  gh pr list --state open --limit 300 --json number,title,files \
+    --jq '.[] | select([.files[].path] | any(test("<file name>"))) | "\(.number) \(.title)"'
+  ```
+
 - Write the **question** the telemetry was meant to answer in one sentence, and quote the PR text it comes from.
 
 ### 3. Check the data
@@ -47,7 +53,8 @@ Use the Datadog MCP. Prefer `execute_code` with `v2.LogsApi.aggregateLogs` (one 
 - **The values**: for a metric, the percentiles of its measure (`median`, `pc90`, `pc95`, `pc99`; the logs API has no `pc50`). For a debug event with a counter, the sum and percentiles of that counter.
 - **Breakdowns**: `@sdk_name`, `@sdk_version.minor`, `@org_id` (one or two orgs, or many?), browser (`@http.useragent_details.browser.family`), device category.
 - **Latest release**: does it still happen on the latest minor? If it stopped, find the fix with `git log -S`/`--grep`.
-- **Rates**: to turn a count into a share of page loads, compare it to a telemetry that is sent once per init, for example `Session manager init metrics` (a metric, so sampled at 1% of the telemetry sessions). For a debug event, divide by the init count × 100. For a metric, divide by the init count as it is: both have the same 1% draw, so it cancels. Say that it is an estimate.
+- **Rates**: to turn a count into a share of page loads, compare it to a telemetry that is sent once per SDK init: the configuration telemetry (`@type:configuration`), filtered on the same `@sdk_name` (RUM and Logs each send one). It is sampled at `telemetryConfigurationSampleRate` (default 5%) of the telemetry sessions, and customers can change that rate. For a debug event, divide by the configuration count × 20. For a metric (1% of the telemetry sessions), divide by the configuration count × 0.2. Say that it is an estimate.
+- **Counts are not occurrences**: per page, the SDK drops identical telemetry events and sends at most 15 events of each kind (all debug events share one kind, see `startTelemetryCollection` in `packages/browser-core/src/domain/telemetry/telemetry.ts`). An event sent many times per page is undercounted, and so are the sums of its counters. Say so when it applies, so that low numbers do not push the decision towards removal.
 - **Usage**: search dashboards, notebooks and monitors for the message (`search_datadog_dashboards`, `search_datadog_notebooks`, `search_datadog_monitors`).
 
 If the index quota was reached, counts are 0 for every query: say so instead of concluding the telemetry stopped.
