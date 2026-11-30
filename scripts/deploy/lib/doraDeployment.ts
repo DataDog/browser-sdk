@@ -1,23 +1,17 @@
-import { printLog, printWarning, runMain } from '../lib/executionUtils.ts'
-import { command } from '../lib/command.ts'
-import { browserSdkVersion } from '../lib/browserSdkVersion.ts'
-import { getOrg2ApiKey } from '../lib/secrets.ts'
-
-/**
- * Send a DORA Metrics deployment event (org2) for each SDK service, at the end of a release.
- * The deployment starts when the deploy pipeline starts, and finishes now.
- * Usage:
- * node send-dora-deployment.ts
- */
+import { printLog, printWarning } from '../../lib/executionUtils.ts'
+import { command } from '../../lib/command.ts'
+import { browserSdkVersion } from '../../lib/browserSdkVersion.ts'
+import { getOrg2ApiKey } from '../../lib/secrets.ts'
 
 const SERVICES = ['browser-rum-sdk', 'browser-logs-sdk']
 const REPOSITORY_URL = 'https://github.com/DataDog/browser-sdk'
 
-if (!process.env.NODE_TEST_CONTEXT) {
-  runMain(() => main())
-}
-
-export function main(): void {
+/**
+ * Send a DORA Metrics deployment event (org2) for each SDK service, at the end of a release.
+ * The deployment starts when the deploy pipeline starts, and finishes now.
+ * It never throws: the release is already done, so a DORA Metrics issue must not fail the job.
+ */
+export function sendDoraDeployments(): void {
   const startedAt = process.env.CI_PIPELINE_CREATED_AT
   const commitSha = process.env.CI_COMMIT_SHA
   if (!startedAt || !commitSha) {
@@ -50,7 +44,6 @@ export function main(): void {
         .withLogs()
         .run()
     } catch (error) {
-      // The release is already done: a DORA Metrics issue (API key lookup, intake error) must not fail the job
       printWarning(`Failed to send the DORA deployment of ${service}:`, error)
     }
   }

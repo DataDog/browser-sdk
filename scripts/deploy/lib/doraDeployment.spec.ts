@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { afterEach, before, beforeEach, describe, it, mock } from 'node:test'
-import type { CommandDetail } from './lib/testHelpers.ts'
-import { mockCommandImplementation, mockModule } from './lib/testHelpers.ts'
+import type { CommandDetail } from './testHelpers.ts'
+import { mockCommandImplementation, mockModule } from './testHelpers.ts'
 
 const ORG2_API_KEY = 'ORG2_API_KEY'
 const ENV_ORG2_PROD = { DD_API_KEY: ORG2_API_KEY, DD_SITE: 'datadoghq.com' }
@@ -10,21 +10,21 @@ const STARTED_AT = '2026-11-26T08:00:00Z'
 const COMMIT_SHA = '0123456789abcdef0123456789abcdef01234567'
 const FINISHED_AT = '2026-11-26T10:00:00.000Z'
 
-describe('send-dora-deployment', () => {
+describe('sendDoraDeployments', () => {
   const commandMock = mock.fn<(...args: any[]) => any>()
   const getOrg2ApiKeyMock = mock.fn(() => ORG2_API_KEY)
   let commands: CommandDetail[]
-  let main: () => void
+  let sendDoraDeployments: () => void
 
   before(async () => {
-    await mockModule(path.resolve(import.meta.dirname, '../lib/command.ts'), { command: commandMock })
-    await mockModule(path.resolve(import.meta.dirname, '../lib/secrets.ts'), {
+    await mockModule(path.resolve(import.meta.dirname, '../../lib/command.ts'), { command: commandMock })
+    await mockModule(path.resolve(import.meta.dirname, '../../lib/secrets.ts'), {
       getOrg2ApiKey: getOrg2ApiKeyMock,
     })
-    await mockModule(path.resolve(import.meta.dirname, '../lib/browserSdkVersion.ts'), {
+    await mockModule(path.resolve(import.meta.dirname, '../../lib/browserSdkVersion.ts'), {
       browserSdkVersion: '7.0.0',
     })
-    ;({ main } = await import('./send-dora-deployment.ts'))
+    ;({ sendDoraDeployments } = await import('./doraDeployment.ts'))
   })
 
   beforeEach(() => {
@@ -47,7 +47,7 @@ describe('send-dora-deployment', () => {
   }
 
   it('should send a deployment for each service', () => {
-    main()
+    sendDoraDeployments()
 
     assert.deepEqual(commands, [
       { command: doraCommand('browser-rum-sdk'), env: ENV_ORG2_PROD },
@@ -65,7 +65,7 @@ describe('send-dora-deployment', () => {
     }
     commandMock.mock.mockImplementation(() => failingChain)
 
-    assert.doesNotThrow(() => main())
+    assert.doesNotThrow(() => sendDoraDeployments())
     assert.equal(commandMock.mock.callCount(), 2)
   })
 
@@ -74,14 +74,14 @@ describe('send-dora-deployment', () => {
       throw new Error('ssm error')
     })
 
-    assert.doesNotThrow(() => main())
+    assert.doesNotThrow(() => sendDoraDeployments())
     assert.deepEqual(commands, [])
   })
 
   it('should skip the deployments without the CI environment variables', () => {
     delete process.env.CI_PIPELINE_CREATED_AT
 
-    assert.doesNotThrow(() => main())
+    assert.doesNotThrow(() => sendDoraDeployments())
     assert.deepEqual(commands, [])
   })
 })
