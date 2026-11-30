@@ -8264,7 +8264,7 @@ __metadata:
     globals: "npm:17.14.0"
     html-webpack-plugin: "npm:5.6.8"
     http-server: "npm:14.1.1"
-    jasmine-core: "npm:3.99.1"
+    jasmine-core: "npm:7.0.2"
     json-schema-to-typescript: "bcaudan/json-schema-to-typescript#bcaudan/add-readonly-support"
     minimatch: "npm:11.0.9"
     node-forge: "npm:1.4.4"
@@ -12952,10 +12952,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jasmine-core@npm:3.99.1":
-  version: 3.99.1
-  resolution: "jasmine-core@npm:3.99.1"
-  checksum: 10c0/f89721874e2af19a098e214b8f3f201a644d625339c010733b6b0dba4ff9149f16997712a639c2bb427e7533526f82e0477b7927e175d3a2b2f9ff92928a5329
+"jasmine-core@npm:7.0.2":
+  version: 7.0.2
+  resolution: "jasmine-core@npm:7.0.2"
+  checksum: 10c0/335304a185284bb7cac23810e5f4547211b6b00c783ea1fad02e24bb0ef4a3b8f87d46a72c6650cbaed647bcf325b22a5a0322afc17602565450dc3bd8f24cda
   languageName: node
   linkType: hard
 
