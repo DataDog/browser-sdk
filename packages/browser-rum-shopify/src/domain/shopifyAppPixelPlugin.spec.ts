@@ -26,6 +26,7 @@ function setup(settings: Record<string, unknown> = {}) {
   })
   const publicApi = jasmine.createSpyObj<RumPublicApi>('publicApi', ['startView'])
   const initConfiguration = {
+    plugins: [{ name: 'some-plugin' }],
     trackUserInteractions: true,
     trackSessionAcrossSubdomains: true,
   } as unknown as RumInitConfiguration
@@ -78,6 +79,13 @@ describe('shopifyAppPixelPlugin', () => {
         trackSessionAcrossSubdomains: false,
       })
     )
+  })
+
+  it('keeps the plugins passed to init() when the rumConfig settings contain a plugins value', async () => {
+    const { initConfiguration, onInitResult } = setup({ rumConfig: JSON.stringify({ plugins: [] }) })
+
+    expect(await onInitResult).toBeUndefined()
+    expect(initConfiguration.plugins).toEqual([{ name: 'some-plugin' }])
   })
 
   it('hands the Web Pixel browser API over to the session store', async () => {

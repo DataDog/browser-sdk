@@ -25,7 +25,8 @@ export function shopifyAppPixelPlugin(): RumPlugin {
             resolve(false)
             return
           }
-          Object.assign(initConfiguration, rumConfig)
+          // Plugins can't be serialized to JSON, so keep the ones passed to init()
+          Object.assign(initConfiguration, rumConfig, { plugins: initConfiguration.plugins })
           forceWorkerConfiguration(initConfiguration)
 
           mockable(setShopifyBrowserApi)(api.browser)
