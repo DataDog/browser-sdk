@@ -16,7 +16,6 @@ export type { LogsConfiguration } from '../domain/configuration'
 
 export { startLogsEventCollection } from '../boot/startLogs'
 
-// eslint-disable-next-line local-rules/disallow-enum-exports -- only Datadog packages built in this repo import this entry, and the build emits the enum
 export { LifeCycle, LifeCycleEventType } from '../domain/lifeCycle'
 
 export { createHooks } from '../domain/hooks'
