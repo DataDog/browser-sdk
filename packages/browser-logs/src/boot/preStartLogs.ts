@@ -11,7 +11,6 @@ import {
   bufferContextCalls,
   addTelemetryConfiguration,
   serializeInitContext,
-  addTelemetryDebug,
   buildGlobalContextManager,
   buildUserContextManager,
   startSessionManager,
@@ -48,10 +47,7 @@ export function createPreStartStrategy(
   sdkName?: string
 ): Strategy {
   const BUFFER_LIMIT = 500
-  const bufferApiCalls = new BufferedObservable<(startLogsResult: StartLogsResult) => void>(BUFFER_LIMIT, (count) => {
-    // monitor-until: 2026-10-14
-    addTelemetryDebug('preStartLogs buffer data lost', { count })
-  })
+  const bufferApiCalls = new BufferedObservable<(startLogsResult: StartLogsResult) => void>(BUFFER_LIMIT)
 
   // TODO next major: remove the globalContext, accountContextManager, userContext from preStartStrategy and use an empty context instead
   const globalContext = buildGlobalContextManager()
