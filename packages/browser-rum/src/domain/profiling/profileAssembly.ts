@@ -28,7 +28,8 @@ export function createProfileAssembly(
     trace: ProfilerTrace,
     startClocks: ClocksState,
     endClocks: ClocksState,
-    sessionId: string | undefined
+    sessionId: string | undefined,
+    profileWindowId?: string
   ) {
     const duration = elapsed(startClocks.relative, endClocks.relative)
     const views = profilerViewHistory.findAll(startClocks.relative, duration).reverse()
@@ -61,7 +62,7 @@ export function createProfileAssembly(
       debugIds: buildProfilerDebugIds(trace.resources),
     }
     emitPayload({
-      profile: buildProfileEvent(enrichedTrace, configuration, sessionId),
+      profile: buildProfileEvent(enrichedTrace, configuration, sessionId, profileWindowId),
       trace: enrichedTrace,
     })
   }

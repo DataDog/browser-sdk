@@ -33,14 +33,16 @@ export interface ProfileEventAttributes {
 export function buildProfileEvent(
   profilerTrace: BrowserProfilerTrace,
   configuration: RumConfiguration,
-  sessionId: string | undefined
-): BrowserProfileEvent {
+  sessionId: string | undefined,
+  profileWindowId?: string
+): BrowserProfileEvent & { readonly profile_window_id?: string } {
   const tags = buildTags(configuration) // TODO: get that from the tagContext hook
   const profileAttributes = buildProfileEventAttributes(profilerTrace, configuration.applicationId, sessionId)
   const profileEventTags = buildProfileEventTags(tags)
 
   return {
     ...profileAttributes,
+    ...(profileWindowId && { profile_window_id: profileWindowId }),
     attachments: ['wall-time.json'],
     start: new Date(profilerTrace.startClocks.timeStamp).toISOString(),
     end: new Date(profilerTrace.endClocks.timeStamp).toISOString(),

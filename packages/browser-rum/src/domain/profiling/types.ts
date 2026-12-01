@@ -31,6 +31,8 @@ export interface RumProfilerRunningInstance {
   readonly timeoutId: TimeoutId
   /** Session ID */
   readonly sessionId: string | undefined
+  /** Shared window ID for joining with sibling profilers (e.g. React profiler) */
+  readonly profileWindowId?: string
 }
 
 export type RumProfilerInstance = RumProfilerStoppedInstance | RumProfilerPausedInstance | RumProfilerRunningInstance
@@ -44,7 +46,7 @@ export interface RUMProfiler {
 }
 
 export interface ProfilingPayload {
-  profile: BrowserProfileEvent
+  profile: BrowserProfileEvent & { readonly profile_window_id?: string }
   trace: BrowserProfilerTrace
 }
 

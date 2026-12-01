@@ -28,5 +28,9 @@ export function createTimer() {
     getStartTime(this: void) {
       return startTime
     },
+
+    getRelativeStartTime(this: void) {
+      return highPrecisionStartTime
+    },
   }
 }

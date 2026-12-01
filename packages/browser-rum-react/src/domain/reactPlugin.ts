@@ -2,7 +2,8 @@ import { version as reactVersion } from 'react'
 import { isSampled, toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
 import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
 import type { ReactProfilingController } from './createReactProfiler'
-import { createReactProfiler } from './createReactProfiler'
+import { createReactProfiler, DEFAULT_REACT_PROFILER_CONFIGURATION } from './createReactProfiler'
+import { startComponentTreeCollection } from './componentTree'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
@@ -13,6 +14,7 @@ let globalConfiguration: ReactPluginConfiguration | undefined
 let globalAddError: StartRumResult['addError'] | undefined
 let routerType: ReactRouterType | undefined
 let globalReactProfiler: ReactProfilingController | undefined
+let stopComponentTreeCollection: (() => void) | undefined
 
 const onRumInitSubscribers: InitSubscriber[] = []
 const onRumStartSubscribers: StartSubscriber[] = []
@@ -31,6 +33,19 @@ export interface ReactPluginConfiguration {
    * ```
    */
   router?: boolean
+
+  /**
+   * EXPERIMENTAL: when React profiling runs, also collect per-component render data for the whole
+   * React tree through `__REACT_DEVTOOLS_GLOBAL_HOOK__`, not only for `<ReactProfiler>` subtrees.
+   * Requires a development or `react-dom/profiling` build of React (no timings in production builds).
+   */
+  collectComponentTree?: boolean
+
+  /**
+   * EXPERIMENTAL: additional tags appended to `tags_profiler` on React profile events
+   * (for example `['dd.hotdog:my-env']`).
+   */
+  profilerTags?: string[]
 }
 
 /**
@@ -79,9 +94,17 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       if (rumConfiguration && lifeCycle && session && viewHistory && createEncoder) {
         const sessionData = session.findTrackedSession()
         if (sessionData && isSampled(sessionData.id, rumConfiguration.profilingSampleRate)) {
-          const profiler = createReactProfiler(rumConfiguration, lifeCycle, session, createEncoder, viewHistory)
+          const profiler = createReactProfiler(rumConfiguration, lifeCycle, session, createEncoder, viewHistory, {
+            ...DEFAULT_REACT_PROFILER_CONFIGURATION,
+            extraTags: configuration.profilerTags,
+          })
           globalReactProfiler = profiler
           profiler.start()
+          if (configuration.collectComponentTree) {
+            stopComponentTreeCollection = startComponentTreeCollection((commit) =>
+              profiler.addComponentTreeCommit(commit)
+            )
+          }
         }
       }
 
@@ -134,6 +157,8 @@ export function resetReactPlugin() {
   globalConfiguration = undefined
   globalAddError = undefined
   routerType = undefined
+  stopComponentTreeCollection?.()
+  stopComponentTreeCollection = undefined
   globalReactProfiler?.stop()
   globalReactProfiler = undefined
   onRumInitSubscribers.length = 0

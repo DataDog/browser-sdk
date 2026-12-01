@@ -8,7 +8,7 @@ import { canUseEventBridge, display, isSampled, correctedChildSampleRate } from 
 import { monitorError } from '@datadog/js-core/monitor'
 
 import type { LifeCycle, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
-import { LifeCycleEventType } from '@datadog/browser-rum-core'
+import { acquireProfileWindowId, LifeCycleEventType, releaseProfileWindowId } from '@datadog/browser-rum-core'
 import type {
   RumProfilerInstance,
   RumProfilerRunningInstance,
@@ -132,6 +132,9 @@ export function createRumProfiler(
       instance = { state: 'stopped', stateReason: reason }
 
       if (previousInstance.state === 'running') {
+        if (previousInstance.profileWindowId) {
+          releaseProfileWindowId(previousInstance.profileWindowId)
+        }
         stopRunningProfiler(previousInstance, { discard: reason === 'quota_ko' })
       }
     }
@@ -154,6 +157,8 @@ export function createRumProfiler(
       profilingContextManager.set({ status: 'error', error_reason: 'not-supported-by-browser' })
       throw new Error('RUM Profiler is not supported in this browser.')
     }
+
+    const previousWindowId = instance.state === 'running' ? instance.profileWindowId : undefined
 
     // Collect data from previous running instance (fire-and-forget)
     if (instance.state === 'running') {
@@ -220,6 +225,7 @@ export function createRumProfiler(
       profiler,
       timeoutId: setTimeout(startNextProfilerInstance, profilerConfiguration.collectIntervalMs),
       sessionId: session.findTrackedSession()?.id,
+      profileWindowId: acquireProfileWindowId(previousWindowId),
     }
 
     // Add event handler case we overflow the buffer
@@ -233,13 +239,13 @@ export function createRumProfiler(
     // eslint-disable-next-line local-rules/disallow-zone-js-patched-values -- FIXME use the `addEventListener` helper
     runningInstance.profiler.removeEventListener('samplebufferfull', handleSampleBufferFull)
 
-    const { startClocks, sessionId } = runningInstance
+    const { startClocks, sessionId, profileWindowId } = runningInstance
     const endClocks = clocksNow()
     runningInstance.profiler
       .stop()
       .then((trace) => {
         if (!discard) {
-          profileAssembly.assemble(trace, startClocks, endClocks, sessionId)
+          profileAssembly.assemble(trace, startClocks, endClocks, sessionId, profileWindowId)
         }
       })
       .catch(monitorError)
@@ -255,6 +261,10 @@ export function createRumProfiler(
 
     // Update state synchronously
     instance = { state: 'paused' }
+
+    if (runningInstance.profileWindowId) {
+      releaseProfileWindowId(runningInstance.profileWindowId)
+    }
 
     // Collect and send profile data in background
     stopRunningProfiler(runningInstance)

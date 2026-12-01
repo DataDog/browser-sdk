@@ -84,4 +84,16 @@ describe('createProfileAssembly', () => {
 
     expect(emitPayload).not.toHaveBeenCalled()
   })
+
+  it('includes profile_window_id on the built profile event when provided', () => {
+    const clock = mockClock()
+    const { assembly, emitPayload } = setupAssembly()
+    const startClocks = clocksNow()
+    clock.tick(100)
+
+    assembly.assemble(deepClone(mockedTrace), startClocks, clocksNow(), 'session-id', 'window-123')
+
+    expect(emitPayload.calls.count()).toBe(1)
+    expect(emitPayload.calls.mostRecent().args[0].profile.profile_window_id).toBe('window-123')
+  })
 })

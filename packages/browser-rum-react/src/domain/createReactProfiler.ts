@@ -1,17 +1,31 @@
-import type { Duration } from '@datadog/js-core/time'
-import { toServerDuration, clocksNow } from '@datadog/js-core/time'
+import type { ClocksState, Duration, RelativeTime, TimeStamp } from '@datadog/js-core/time'
+import { clocksNow, clocksOrigin, toRelativeTime, toServerDuration } from '@datadog/js-core/time'
 import { addEventListener, DOM_EVENT } from '@datadog/js-core/dom'
-import { clearTimeout, setTimeout } from '@datadog/js-core/util'
+import { clearTimeout, globalObject, mockable, setTimeout } from '@datadog/js-core/util'
 import type { Encoder, SessionManager } from '@datadog/browser-core'
 import { DeflateEncoderStreamId } from '@datadog/browser-core'
 import type { LifeCycle, RumConfiguration, TransportPayload, ViewHistory } from '@datadog/browser-rum-core'
-import { createFormDataTransport, LifeCycleEventType } from '@datadog/browser-rum-core'
-import type { ReactProfileEvent } from '../types/reactProfiling'
+import {
+  acquireProfileWindowId,
+  createFormDataTransport,
+  getCustomOrDefaultViewName,
+  LifeCycleEventType,
+  releaseProfileWindowId,
+} from '@datadog/browser-rum-core'
 import type { ReactProfileTrace } from '../types/reactProfileTrace'
+import type { ReactProfileViewEntry } from './buildReactProfileEvent'
+import {
+  buildReactProfileEvent,
+  REACT_PROFILE_EVENT_CONTRACT,
+  serializeComponentTreeCommits,
+} from './buildReactProfileEvent'
+import type { ComponentTreeCommit } from './componentTree'
 
 export interface ComponentRenderData {
   component: string
   startTime: number
+  relativeStartTime?: RelativeTime
+  commitTime?: RelativeTime
   duration: Duration
   phase: 'mount' | 'update' | 'nested-update'
   renderPhaseDuration?: Duration
@@ -26,11 +40,16 @@ export interface ReactProfilingController {
   isRunning(): boolean
   isStopped(): boolean
   addComponentRender(data: ComponentRenderData): void
+  addComponentTreeCommit(commit: ComponentTreeCommit): void
 }
 
 export interface ReactProfilerConfiguration {
   collectIntervalMs: number
+  extraTags?: string[]
 }
+
+// Keeps the experimental component tree from growing the payload unbounded on render-heavy pages
+export const MAX_COMPONENT_TREE_RENDERS_PER_WINDOW = 2000
 
 export const DEFAULT_REACT_PROFILER_CONFIGURATION: ReactProfilerConfiguration = {
   collectIntervalMs: 60_000,
@@ -38,12 +57,16 @@ export const DEFAULT_REACT_PROFILER_CONFIGURATION: ReactProfilerConfiguration = 
 
 interface ReactProfilerRunningInstance {
   state: 'running'
-  startTimeStamp: number
+  startClocks: ClocksState
+  profileWindowId: string
   timeoutId: ReturnType<typeof setTimeout>
-  views: Array<{ id: string; name: string }>
+  views: ReactProfileViewEntry[]
   pendingBatchRenders: ComponentRenderData[]
   batchFlushScheduled: boolean
   samples: ReactProfileTrace['samples']
+  componentTreeCommits: ComponentTreeCommit[]
+  componentTreeRenderCount: number
+  componentTreeTruncated: boolean
   cleanupTasks: Array<() => void>
 }
 
@@ -74,7 +97,7 @@ export function createReactProfiler(
   )
 
   let instance: ReactProfilerInstance = { state: 'stopped', stateReason: 'initializing' }
-  let lastView: { id: string; name: string } | undefined
+  let lastView: ReactProfileViewEntry | undefined
 
   // Store clean-up tasks for this instance (tasks to be executed when the Profiler is stopped or paused.)
   const globalCleanupTasks: Array<() => void> = []
@@ -91,13 +114,17 @@ export function createReactProfiler(
     }
   })
 
+  function resolveViewName(customName: string | undefined): string {
+    return getCustomOrDefaultViewName(customName, mockable(globalObject.location).pathname)
+  }
+
   function start(): void {
     if (instance.state === 'running') {
       return
     }
 
     const viewEntry = viewHistory.findView()
-    lastView = viewEntry ? { id: viewEntry.id, name: viewEntry.name ?? '' } : undefined
+    lastView = viewEntry ? { id: viewEntry.id, name: resolveViewName(viewEntry.name) } : undefined
 
     globalCleanupTasks.push(
       addEventListener(window, DOM_EVENT.VISIBILITY_CHANGE, handleVisibilityChange).stop,
@@ -112,21 +139,38 @@ export function createReactProfiler(
       return { cleanupTasks: existingInstance.cleanupTasks }
     }
 
-    const cleanupTasks = []
+    const cleanupTasks: Array<() => void> = []
 
-    const subscription = lifeCycle.subscribe(LifeCycleEventType.VIEW_CREATED, (view) => {
-      const viewEntry = { id: view.id, name: view.name ?? '' }
+    const viewCreatedSubscription = lifeCycle.subscribe(LifeCycleEventType.VIEW_CREATED, (view) => {
+      const viewEntry = { id: view.id, name: resolveViewName(view.name) }
       if (instance.state === 'running') {
         instance.views.push(viewEntry)
       }
       lastView = viewEntry
     })
-    cleanupTasks.push(subscription.unsubscribe)
+    cleanupTasks.push(viewCreatedSubscription.unsubscribe)
+
+    const viewUpdatedSubscription = lifeCycle.subscribe(LifeCycleEventType.BEFORE_VIEW_UPDATED, (viewUpdate) => {
+      if (!viewUpdate.name) {
+        return
+      }
+      if (lastView?.id === viewUpdate.id) {
+        lastView.name = viewUpdate.name
+      }
+      if (instance.state === 'running') {
+        const existing = instance.views.find((view) => view.id === viewUpdate.id)
+        if (existing) {
+          existing.name = viewUpdate.name
+        }
+      }
+    })
+    cleanupTasks.push(viewUpdatedSubscription.unsubscribe)
 
     return { cleanupTasks }
   }
 
   function startNextWindow(): void {
+    const previousWindowId = instance.state === 'running' ? instance.profileWindowId : undefined
     if (instance.state === 'running') {
       collectAndSendWindow(instance)
     }
@@ -135,12 +179,16 @@ export function createReactProfiler(
 
     instance = {
       state: 'running',
-      startTimeStamp: clocksNow().timeStamp,
+      startClocks: clocksNow(),
+      profileWindowId: acquireProfileWindowId(previousWindowId),
       timeoutId: setTimeout(startNextWindow, profilerConfiguration.collectIntervalMs),
-      views: lastView ? [lastView] : [],
+      views: lastView ? [{ ...lastView }] : [],
       pendingBatchRenders: [],
       batchFlushScheduled: false,
       samples: [],
+      componentTreeCommits: [],
+      componentTreeRenderCount: 0,
+      componentTreeTruncated: false,
       cleanupTasks,
     }
   }
@@ -153,28 +201,40 @@ export function createReactProfiler(
       flushBatch(runningInstance)
     }
 
-    const { samples, views, startTimeStamp } = runningInstance
-    if (samples.length === 0) {
+    const { samples, componentTreeCommits, componentTreeTruncated, views, startClocks, profileWindowId } =
+      runningInstance
+    if (samples.length === 0 && componentTreeCommits.length === 0) {
       return
     }
 
+    const endClocks = clocksNow()
+    const origin = clocksOrigin()
     const sessionId = sessionManager.findTrackedSession()?.id
 
-    const event: ReactProfileEvent = {
-      application: { id: configuration.applicationId },
-      ...(sessionId && { session: { id: sessionId } }),
-      ...(views.length > 0 && {
-        view: {
-          id: views.map((v) => v.id),
-          name: views.map((v) => v.name),
-        },
-      }),
-      start: new Date(startTimeStamp).toISOString(),
-      end: new Date().toISOString(),
-      attachments: ['react-profiling.json'],
-    }
+    const event = buildReactProfileEvent(
+      {
+        startClocks,
+        endClocks,
+        sessionId,
+        views,
+        profileWindowId,
+        extraTags: profilerConfiguration.extraTags,
+      },
+      configuration
+    )
 
-    void transport.send({ event, 'react-profiling.json': { samples } } as unknown as TransportPayload)
+    void transport.send({
+      event,
+      [REACT_PROFILE_EVENT_CONTRACT.attachmentName]: {
+        time_origin: origin.timeStamp,
+        startClocks,
+        endClocks,
+        clocksOrigin: origin,
+        ...(componentTreeTruncated && { truncated: true }),
+        commits: serializeComponentTreeCommits(componentTreeCommits),
+        samples,
+      },
+    } as unknown as TransportPayload)
   }
 
   function stopProfiling(reason: ReactProfilerStoppedInstance['stateReason']): void {
@@ -182,6 +242,7 @@ export function createReactProfiler(
       const runningInstance = instance
       instance = { state: 'stopped', stateReason: reason }
       runningInstance.cleanupTasks.forEach((task) => task())
+      releaseProfileWindowId(runningInstance.profileWindowId)
       collectAndSendWindow(runningInstance)
     } else if (instance.state === 'paused') {
       instance = { state: 'stopped', stateReason: reason }
@@ -199,6 +260,7 @@ export function createReactProfiler(
     const runningInstance = instance
     instance = { state: 'paused' }
     runningInstance.cleanupTasks.forEach((task) => task())
+    releaseProfileWindowId(runningInstance.profileWindowId)
     collectAndSendWindow(runningInstance)
   }
 
@@ -234,6 +296,18 @@ export function createReactProfiler(
     }
   }
 
+  function addComponentTreeCommit(commit: ComponentTreeCommit): void {
+    if (instance.state !== 'running') {
+      return
+    }
+    if (instance.componentTreeRenderCount + commit.renders.length > MAX_COMPONENT_TREE_RENDERS_PER_WINDOW) {
+      instance.componentTreeTruncated = true
+      return
+    }
+    instance.componentTreeRenderCount += commit.renders.length
+    instance.componentTreeCommits.push(commit)
+  }
+
   function flushBatch(runningInstance: ReactProfilerRunningInstance): void {
     runningInstance.batchFlushScheduled = false
 
@@ -245,12 +319,22 @@ export function createReactProfiler(
     runningInstance.pendingBatchRenders = []
 
     const sampleTimestampMs = Math.min(...renders.map((r) => r.startTime))
+    const relativeStartTimes = renders
+      .map((r) => r.relativeStartTime)
+      .filter((t): t is RelativeTime => t !== undefined)
+    const sampleStartTime =
+      relativeStartTimes.length > 0 ? Math.min(...relativeStartTimes) : toRelativeTime(sampleTimestampMs as TimeStamp)
+    const commitTimes = renders.map((r) => r.commitTime).filter((t): t is RelativeTime => t !== undefined)
+    const sampleCommitTime = commitTimes.length > 0 ? Math.max(...commitTimes) : undefined
 
     runningInstance.samples.push({
       timestamp: new Date(sampleTimestampMs).toISOString(),
+      start_time: sampleStartTime,
+      ...(sampleCommitTime !== undefined && { commit_time: sampleCommitTime }),
       renders: renders.map((r) => ({
         component: r.component,
         phase: r.phase,
+        ...(r.relativeStartTime !== undefined && { start_time: r.relativeStartTime }),
         duration: toServerDuration(r.duration),
         ...(r.renderPhaseDuration !== undefined && {
           render_phase_duration: toServerDuration(r.renderPhaseDuration),
@@ -272,6 +356,7 @@ export function createReactProfiler(
     start,
     stop: () => stopProfiling('stopped-by-user'),
     addComponentRender,
+    addComponentTreeCommit,
     isRunning: () => instance.state === 'running',
     isStopped: () => instance.state === 'stopped',
   }

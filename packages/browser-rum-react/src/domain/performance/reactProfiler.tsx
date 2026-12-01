@@ -1,6 +1,6 @@
 import React from 'react'
 import type { Duration, RelativeTime } from '@datadog/js-core/time'
-import { toTimeStamp } from '@datadog/js-core/time'
+import { relativeNow, toTimeStamp } from '@datadog/js-core/time'
 import { isReactProfilingRunning } from '../reactPlugin'
 import { createTimer } from './timer'
 import { collectReactComponentRender } from './collectReactComponentRender'
@@ -70,10 +70,12 @@ interface ProfilerComposedProps {
  */
 function Profiler({ name, children }: ProfilerComposedProps) {
   const handleRender: React.ProfilerOnRenderCallback = React.useCallback(
-    (id, phase, actualDuration, baseDuration, startTime) => {
+    (id, phase, actualDuration, baseDuration, startTime, commitTime) => {
       collectReactComponentRender({
         component: id,
         startTime: toTimeStamp(startTime as RelativeTime),
+        relativeStartTime: startTime as RelativeTime,
+        commitTime: commitTime as RelativeTime,
         duration: actualDuration as Duration,
         phase,
         baseDurationMs: baseDuration,
@@ -120,6 +122,8 @@ function StandardProfiler({ name, children }: StandardProfilerProps) {
     collectReactComponentRender({
       component: name,
       startTime,
+      relativeStartTime: renderTimer.getRelativeStartTime(),
+      commitTime: relativeNow(),
       duration: ((renderDuration ?? 0) + (effectDuration ?? 0) + (layoutEffectDuration ?? 0)) as Duration,
       phase,
       renderPhaseDuration: renderDuration ?? undefined,
