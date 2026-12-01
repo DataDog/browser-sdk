@@ -1,7 +1,7 @@
 variables:
-  CURRENT_STAGING: staging-47
+  CURRENT_STAGING: staging-49
   APP: 'browser-sdk'
-  CURRENT_CI_IMAGE: 136
+  CURRENT_CI_IMAGE: 137
   BUILD_STABLE_REGISTRY: 'registry.ddbuild.io'
   CI_IMAGE: '$BUILD_STABLE_REGISTRY/ci/$APP:$CURRENT_CI_IMAGE'
   GIT_REPOSITORY: 'git@github.com:DataDog/browser-sdk.git'
@@ -60,8 +60,6 @@ stages:
   except:
     refs:
       - /^release\//
-      # release-please's release pull request only bumps versions and updates the changelog
-      - /^release-please--/
       - schedules
 
 .bs-allowed-branches:
@@ -71,7 +69,6 @@ stages:
       - /^mq-working-branch-staging-[0-9]+-[a-z0-9]+$/
       - /^staging-[0-9]+$/
       - /^release\//
-      - /^release-please--/
       - schedules
     variables:
       - $CI_COMMIT_REF_NAME == $NEXT_MAJOR_BRANCH
@@ -410,7 +407,7 @@ deploy-prod-canary:
     - export BUILD_MODE=canary
     - yarn
     # Set OVERRIDE_CORDON=<incident or exception link> to deploy during an approved freeze exception
-    - node ./scripts/deploy/check-cordons.ts --environment prod
+    - node ./scripts/deploy/check-cordons.ts --datacenter us1.prod.dog
     - yarn build:bundle
     - node ./scripts/deploy/deploy.ts prod canary root
     - node ./scripts/deploy/upload-source-maps.ts canary root
@@ -424,7 +421,7 @@ deploy-next-major-canary:
     - export BUILD_MODE=canary
     - yarn
     # Set OVERRIDE_CORDON=<incident or exception link> to deploy during an approved freeze exception
-    - node ./scripts/deploy/check-cordons.ts --environment prod
+    - node ./scripts/deploy/check-cordons.ts --datacenter us1.prod.dog
     - yarn build:bundle
     - node ./scripts/deploy/deploy.ts prod ${NEXT_MAJOR_BRANCH}-canary root
     - node ./scripts/deploy/upload-source-maps.ts ${NEXT_MAJOR_BRANCH}-canary root
@@ -601,6 +598,30 @@ check-squash-into-staging:
   script:
     - yarn
     - node scripts/staging-ci/check-squash-into-staging.ts
+
+########################################################################################################################
+# Release
+########################################################################################################################
+
+release-please:
+  stage: task
+  # A failure (e.g. the pending-release check) must not block the canary deploy.
+  allow_failure: true
+  extends:
+    - .base-configuration
+  # Must also run on release commits (to create the tag), so it doesn't use `.main`, which skips them.
+  rules:
+    # Same pipelines as `.main` (every main pipeline except schedules).
+    - if: $CI_COMMIT_BRANCH == $MAIN_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
+  # A newer commit must not cancel tag creation, and runs must not overlap.
+  interruptible: false
+  resource_group: release-please
+  variables:
+    # The pre-tag check walks the history back to the previous release.
+    GIT_DEPTH: 0
+  script:
+    - yarn
+    - node scripts/release/release-please.ts
 
 ########################################################################################################################
 # Bump e2e chrome version

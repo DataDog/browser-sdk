@@ -16,6 +16,7 @@ import type {
   Encoder,
   ResourceType,
   SessionManager,
+  SessionStoreFactory,
 } from '@datadog/browser-core'
 import type { Context } from '@datadog/js-core/util'
 import {
@@ -205,6 +206,25 @@ export interface RumPublicApi extends PublicApi {
    * @param context - Context of the action
    */
   addAction: (name: string, context?: object) => void
+
+  /**
+   * Capture the caller's stack to attribute clicks on this element and its descendants.
+   * Call from the microfrontend's browser bundle after its container mounts or hydrates.
+   * Can be called before init(). Repeated calls replace the element's registration.
+   * Clicks use the closest registered ancestor, including across shadow roots,
+   * and retain the stack captured at pointerdown through action completion.
+   *
+   * @category Context - Action
+   * @param element - Element to associate with the caller's stack
+   * @example
+   * ```ts
+   * const container = document.getElementById('checkout')
+   * if (container) {
+   *   datadogRum.attachElementStack(container)
+   * }
+   * ```
+   */
+  attachElementStack: (element: Element) => void
 
   /**
    * Start tracking a custom action.
@@ -666,6 +686,7 @@ export interface RumPublicApiOptions {
   ) => DeflateWorker | undefined
   createDeflateEncoder?: (worker: DeflateWorker, streamId: DeflateEncoderStreamId) => DeflateEncoder
   sdkName?: SdkName
+  createSessionStore?: SessionStoreFactory
 }
 
 export interface Strategy {
@@ -692,6 +713,7 @@ export interface Strategy {
   userContext: ContextManager
   accountContext: ContextManager
 
+  attachElementStack: StartRumResult['attachElementStack']
   addAction: StartRumResult['addAction']
   startAction: StartRumResult['startAction']
   stopAction: StartRumResult['stopAction']
@@ -759,6 +781,7 @@ export function makeRumPublicApi(
       callPluginsOnRumStart(configuration.plugins, {
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        sessionManager,
       })
 
       return startRumResult
@@ -846,6 +869,20 @@ export function makeRumPublicApi(
 
     addPlugin: monitor((plugin: RumPlugin) => strategy.addPlugin(plugin)),
 
+    attachElementStack: (element) => {
+      const stack = createHandlingStack('element')
+      callMonitored(() => {
+        addTelemetryUsage({ feature: 'attach-element-stack' })
+        if (!(element instanceof Element)) {
+          display.warn(`Invalid element provided (expected an Element, got ${typeof element}). Ignoring.`)
+          return
+        }
+        if (stack?.includes('\n')) {
+          strategy.attachElementStack(element, stack)
+        }
+      })
+    },
+
     addAction: (name, context) => {
       const handlingStack = createHandlingStack('action')
 
@@ -886,6 +923,7 @@ export function makeRumPublicApi(
         method: sanitize(options?.method) as string | undefined,
         context: sanitize(options?.context) as Context,
         resourceKey: options?.resourceKey,
+        tracing: options?.tracing,
       })
     }),
 
@@ -897,6 +935,7 @@ export function makeRumPublicApi(
         size: options?.size,
         context: sanitize(options?.context) as Context,
         resourceKey: options?.resourceKey,
+        tracing: options?.tracing,
       })
     }),
 
@@ -1113,6 +1152,7 @@ function createPostStartStrategy(preStartStrategy: Strategy, startRumResult: Sta
       displayAlreadyInitializedError('DD_RUM', initConfiguration)
     },
     getInternalContext: startRumResult.getInternalContext,
+    attachElementStack: startRumResult.attachElementStack,
     stopSession: startRumResult.stopSession,
     getViewContext: startRumResult.getViewContext,
     globalContext: startRumResult.globalContext,

@@ -3,7 +3,6 @@ import {
   ONE_MINUTE,
   ONE_SECOND,
   dateNow,
-  elapsed,
   timeStampNow,
   clocksOrigin,
   relativeNow,
@@ -28,7 +27,6 @@ import type { Configuration } from '../configuration'
 import type { TrackingConsentState } from '../trackingConsent'
 import { display } from '../../tools/display'
 import { isSampled } from '../sampler'
-import { TelemetryMetrics, addTelemetryMetrics } from '../telemetry'
 import type { SessionState } from './sessionState'
 import {
   expandOnly,
@@ -40,17 +38,28 @@ import {
   isSessionInExpiredState,
 } from './sessionState'
 import { getSessionStoreStrategy, selectSessionStoreStrategyType } from './sessionStore'
+import type { SessionStoreStrategy } from './storeStrategies/sessionStoreStrategy'
+
+/** Creates the store the session is persisted with, in place of the standard strategies. `undefined` means no data. */
+export type SessionStoreFactory = (configuration: Configuration) => Promise<SessionStoreStrategy | undefined>
 
 export interface SessionManager {
   findSession: (startTime?: RelativeTime, options?: { returnInactive: boolean }) => SessionContext | undefined
   findTrackedSession: (
     startTime?: RelativeTime,
-    options?: { returnInactive?: boolean; maxAge?: number }
+    options?: {
+      returnInactive?: boolean
+      maxAge?: number
+      /**
+       * Sampling percentage (0 to 100). Replaces `configuration.sessionSampleRate` when passed, `0` included.
+       * `startSessionManagerStub` ignores it.
+       */
+      sampleRate?: number
+    }
   ) => SessionContext | undefined
   renewObservable: Observable<void>
   expireObservable: Observable<void>
   expire: () => void
-  expandOrRenew: () => void
   updateSessionState: (state: Partial<SessionState>) => void
 }
 
@@ -83,19 +92,27 @@ let stopCallbacks: Array<() => void> = []
 
 export async function startSessionManager(
   configuration: Configuration,
-  trackingConsentState: TrackingConsentState
+  trackingConsentState: TrackingConsentState,
+  createSessionStore?: SessionStoreFactory
 ): Promise<SessionManager | undefined> {
-  const startTime = relativeNow()
   const renewObservable = new Observable<void>()
   const expireObservable = new Observable<void>()
 
-  const sessionStoreStrategyType = await mockable(selectSessionStoreStrategyType)(configuration)
-  if (!sessionStoreStrategyType) {
+  let sessionStore: SessionStoreStrategy | undefined
+  if (createSessionStore) {
+    sessionStore = await createSessionStore(configuration)
+  } else {
+    const type = await mockable(selectSessionStoreStrategyType)(configuration)
+    if (type) {
+      sessionStore = mockable(getSessionStoreStrategy)(type, configuration)
+    }
+  }
+  if (!sessionStore) {
     display.warn('No storage available for session. We will not send any data.')
     return
   }
 
-  const strategy = mockable(getSessionStoreStrategy)(sessionStoreStrategyType, configuration)
+  const strategy = sessionStore
 
   const sessionContextHistory = createValueHistory<SessionContext>({
     maxEntries: MAX_SESSION_CONTEXT_HISTORY_ENTRIES,
@@ -147,11 +164,6 @@ export async function startSessionManager(
   scheduleExpirationTimeout(initialState)
   subscribeToSessionChanges()
   setupSessionTracking()
-
-  // monitor-until: 2026-10-15
-  addTelemetryMetrics(TelemetryMetrics.SESSION_MANAGER_INIT_METRICS_TELEMETRY_NAME, {
-    metrics: { duration: elapsed(startTime, relativeNow()) },
-  })
 
   return buildSessionManager()
 
@@ -209,7 +221,11 @@ export async function startSessionManager(
     })
 
     if (!isWorkerEnvironment) {
-      trackActivity(expandOrRenewOnActivity)
+      trackActivity(() => {
+        if (trackingConsentState.isGranted()) {
+          throttledExpandOrRenew()
+        }
+      })
       trackVisibility(() => {
         if (!sessionExpired) {
           strategy.setSessionState((state) => expandOnly(state), 'expandOnVisibility').catch(monitorError)
@@ -226,10 +242,13 @@ export async function startSessionManager(
   function buildSessionManager(): SessionManager {
     return {
       findSession: (startTime, options) => sessionContextHistory.find(startTime, options),
-      findTrackedSession: (startTime, { returnInactive = false, maxAge = TRACKED_SESSION_MAX_AGE } = {}) => {
+      findTrackedSession: (
+        startTime,
+        { returnInactive = false, maxAge = TRACKED_SESSION_MAX_AGE, sampleRate = configuration.sessionSampleRate } = {}
+      ) => {
         const session = sessionContextHistory.find(startTime, { returnInactive })
 
-        if (!session || session.id === 'invalid' || !isSampled(session.id, configuration.sessionSampleRate)) {
+        if (!session || session.id === 'invalid' || !isSampled(session.id, sampleRate)) {
           return
         }
 
@@ -242,7 +261,6 @@ export async function startSessionManager(
       renewObservable,
       expireObservable,
       expire,
-      expandOrRenew: expandOrRenewOnActivity,
       updateSessionState: (partialState) => {
         strategy.setSessionState((state) => ({ ...state, ...partialState }), 'updateState').catch(monitorError)
       },
@@ -275,12 +293,6 @@ export async function startSessionManager(
       // Mutate the session context in the history for replay forced changes
 
       previousSession.isReplayForced = !!newState.forcedReplay
-    }
-  }
-
-  function expandOrRenewOnActivity() {
-    if (trackingConsentState.isGranted()) {
-      throttledExpandOrRenew()
     }
   }
 
@@ -338,7 +350,6 @@ export function startSessionManagerStub(): SessionManager {
     renewObservable: new Observable(),
     expireObservable: new Observable(),
     expire: noop,
-    expandOrRenew: noop,
     updateSessionState: (state) => {
       sessionContext = {
         ...sessionContext,

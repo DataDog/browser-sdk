@@ -47,7 +47,7 @@ export {
   addTelemetryUsage,
   addTelemetryMetrics,
 } from './domain/telemetry'
-export type { SessionManager, SessionContext } from './domain/session/sessionManager'
+export type { SessionManager, SessionContext, SessionStoreFactory } from './domain/session/sessionManager'
 export { startSessionManager, startSessionManagerStub, stopSessionManager } from './domain/session/sessionManager'
 export {
   SESSION_TIME_OUT_DELAY, // Exposed for tests
@@ -67,6 +67,7 @@ export type {
 } from './transport'
 export {
   createHttpRequest,
+  RetryPolicy,
   canUseEventBridge,
   getEventBridge,
   bridgeSupports,

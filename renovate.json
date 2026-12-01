@@ -2,7 +2,9 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [":dependencyDashboard", "group:monorepos", "group:recommended"],
   "labels": ["dependencies"],
-  "commitMessagePrefix": "👷 ",
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
   "minimumReleaseAge": "7 days",
   "internalChecksFilter": "strict",
   "prCreation": "not-pending",
@@ -21,11 +23,25 @@
       "matchUpdateTypes": ["minor", "patch"]
     },
     {
-      "description": "Node.js and Playwright need a CI image rebuild: keep them out of the all-minor-patch batch",
+      "description": "Node.js and Playwright need a CI image rebuild, so they need a manual review: keep them out of the auto-approved all-minor-patch batch",
       "matchDepNames": ["node", "@playwright/test"],
       "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "Node.js and Playwright",
-      "groupSlug": "ci-image"
+      "groupName": "dependencies that need a manual review",
+      "groupSlug": "manual-review"
+    },
+    {
+      "description": "GitHub Actions updates change .github/**, which is not auto-approved: keep them out of the all-minor-patch batch",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "dependencies that need a manual review",
+      "groupSlug": "manual-review"
+    },
+    {
+      "description": "Yarn self-updates change .yarn/** and .yarnrc.yml, which are not auto-approved: keep them out of the all-minor-patch batch",
+      "matchDepNames": ["yarn"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "dependencies that need a manual review",
+      "groupSlug": "manual-review"
     },
     {
       "description": "Test apps resolve SDK packages to local package.tgz builds, and some (e.g. browser-debugger) are not published on npm",
@@ -40,8 +56,9 @@
       "enabled": false
     },
     {
-      "matchFileNames": ["test/apps/angular-app/**"],
-      "matchPackageNames": ["@angular/**", "@angular-devkit/**", "@ngtools/**", "typescript"],
+      "description": "@angular/core-15 is an alias kept on v15 to test the oldest supported Angular version",
+      "matchFileNames": ["packages/browser-rum-angular/package.json"],
+      "matchDepNames": ["@angular/core-15"],
       "matchUpdateTypes": ["major"],
       "enabled": false
     },
@@ -49,6 +66,13 @@
       "description": "react-router-dom-6 is an alias kept on v6 to test the v6 integration",
       "matchFileNames": ["packages/browser-rum-react/package.json"],
       "matchDepNames": ["react-router-dom-6"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "vue-router-4 and nuxt-3 are aliases kept on their major to test the Vue Router v4 and Nuxt 3 integrations",
+      "matchFileNames": ["packages/browser-rum-vue/package.json", "packages/browser-rum-nuxt/package.json"],
+      "matchDepNames": ["vue-router-4", "nuxt-3"],
       "matchUpdateTypes": ["major"],
       "enabled": false
     },
@@ -64,6 +88,12 @@
       "matchFileNames": ["test/apps/microfrontend/**"],
       "matchDepNames": ["webpack"],
       "allowedVersions": "<5.112.0 || >5.112.2"
+    },
+    {
+      "description": "The root rolldown resolution must stay in the range vite requires (vite 8.3 depends on rolldown ~1.2): a mismatch corrupts the developer extension build. Widen it when vite moves to a newer rolldown",
+      "matchFileNames": ["package.json"],
+      "matchDepNames": ["rolldown"],
+      "allowedVersions": "~1.2.0"
     }
   ],
   "toolSettings": {

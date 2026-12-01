@@ -110,6 +110,38 @@ describe('startSessionManager', () => {
       expect(sessionManager).toBeUndefined()
     })
 
+    it('uses the injected store without selecting browser storage', async () => {
+      currentStoreType = undefined
+      const injectedStrategy = createFakeSessionStoreStrategy()
+      const configuration = { sessionSampleRate: 100 } as Configuration
+      const createStore = jasmine.createSpy().and.returnValue(Promise.resolve(injectedStrategy))
+
+      const manager = await startSessionManager(
+        configuration,
+        createTrackingConsentState(TrackingConsent.GRANTED),
+        createStore
+      )
+
+      expect(createStore).toHaveBeenCalledOnceWith(configuration)
+      expect(manager!.findSession()!.id).toBe(injectedStrategy.getInternalState().id!)
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(fakeStrategy.setSessionState).not.toHaveBeenCalled()
+    })
+
+    it('does not fall back to browser storage when the injected store is unavailable', async () => {
+      spyOn(display, 'warn')
+
+      const manager = await startSessionManager(
+        {} as Configuration,
+        createTrackingConsentState(TrackingConsent.GRANTED),
+        () => Promise.resolve(undefined)
+      )
+
+      expect(manager).toBeUndefined()
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(fakeStrategy.setSessionState).not.toHaveBeenCalled()
+    })
+
     it('should call setSessionState to initialize the session', async () => {
       await startSessionManagerWithDefaults()
 
@@ -185,22 +217,6 @@ describe('startSessionManager', () => {
   })
 
   describe('session renewal', () => {
-    it('should renew on expandOrRenew() after expiration', async () => {
-      const sessionManager = await startSessionManagerWithDefaults()
-      const renewSpy = jasmine.createSpy('renew')
-      sessionManager.renewObservable.subscribe(renewSpy)
-      const initialId = sessionManager.findSession()!.id
-
-      sessionManager.expire()
-      clock.tick(ONE_SECOND)
-      sessionManager.expandOrRenew()
-      await collectAsyncCalls(sessionObservableSpy, 3)
-
-      expect(renewSpy).toHaveBeenCalledTimes(1)
-      expect(sessionManager.findSession()!.id).toBeDefined()
-      expect(sessionManager.findSession()!.id).not.toBe(initialId)
-    })
-
     it('should renew on user activity after expiration', async () => {
       const sessionManager = await startSessionManagerWithDefaults()
       const renewSpy = jasmine.createSpy('renew')
@@ -828,6 +844,12 @@ describe('startSessionManager', () => {
       expect(sessionManager.findTrackedSession(undefined, { returnInactive: true, maxAge: Infinity })).toBeDefined()
     })
 
+    it('should not track the session when the provided sampleRate is 0', async () => {
+      const sessionManager = await startSessionManagerWithDefaults()
+
+      expect(sessionManager.findTrackedSession(undefined, { sampleRate: 0 })).toBeUndefined()
+    })
+
     describe('deterministic sampling', () => {
       it('should track a session whose ID has a low hash, even with a low sessionSampleRate', async () => {
         setupFakeStrategy({
@@ -859,6 +881,36 @@ describe('startSessionManager', () => {
         })
 
         expect(sessionManager.findTrackedSession()).toBeUndefined()
+      })
+
+      it('should track a session whose ID has a low hash with the provided sampleRate, even if the configured one is 0', async () => {
+        setupFakeStrategy({
+          initialSession: {
+            id: LOW_HASH_UUID,
+            expire: String(Date.now() + SESSION_EXPIRATION_DELAY),
+            created: String(Date.now()),
+          },
+        })
+
+        const sessionManager = await startSessionManagerWithDefaults({ configuration: { sessionSampleRate: 0 } })
+
+        expect(sessionManager.findTrackedSession(undefined, { sampleRate: 1 })).toBeDefined()
+        expect(sessionManager.findTrackedSession()).toBeUndefined()
+      })
+
+      it('should not track a session whose ID has a high hash with the provided sampleRate, even if the configured one is 100', async () => {
+        setupFakeStrategy({
+          initialSession: {
+            id: HIGH_HASH_UUID,
+            expire: String(Date.now() + SESSION_EXPIRATION_DELAY),
+            created: String(Date.now()),
+          },
+        })
+
+        const sessionManager = await startSessionManagerWithDefaults()
+
+        expect(sessionManager.findTrackedSession(undefined, { sampleRate: 99 })).toBeUndefined()
+        expect(sessionManager.findTrackedSession()).toBeDefined()
       })
     })
   })

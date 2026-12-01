@@ -1,4 +1,3 @@
-import type { ProfilerTrace } from '@datadog/js-core/util'
 import {
   elapsed,
   timeStampNow,
@@ -8,8 +7,8 @@ import {
   ONE_DAY,
   relativeNow,
 } from '@datadog/js-core/time'
-import type { Duration } from '@datadog/js-core/time'
-import { deepClone } from '@datadog/js-core/util'
+import type { ClocksState, Duration } from '@datadog/js-core/time'
+import { deepClone, globalObject, type Profiler, type ProfilerTrace } from '@datadog/js-core/util'
 
 import { BridgeCapability, createIdentityEncoder, createValueHistory } from '@datadog/browser-core'
 import type { ViewHistoryEntry } from '@datadog/browser-rum-core'
@@ -33,6 +32,8 @@ import {
   HIGH_HASH_UUID,
   LOW_HASH_UUID,
   mockSourceCodeContext,
+  registerCleanupTask,
+  collectAsyncCalls,
 } from '@datadog/browser-core/test'
 import { mockRumConfiguration, mockViewHistory } from '../../../../browser-rum-core/test'
 import { mockProfiler } from '../../../test'
@@ -40,6 +41,7 @@ import type { BrowserProfilerTrace } from '../../types'
 import { checkProfilingQuota } from './quotaCheck'
 import { mockedTrace } from './test-utils/mockedTrace'
 import { createRumProfiler } from './datadogProfiler'
+import { EARLY_COLLECTION_GLOBAL_NAME, takeEarlyCollectionProfiler } from './earlyCollectionProfiler'
 import { createFormDataEmitter } from './transport/formDataEmitter'
 import { createBridgeEmitter } from './transport/profilingBridge'
 import type { ProfilingPayload, RUMProfilerConfiguration } from './types'
@@ -76,7 +78,8 @@ describe('profiler', () => {
   function setupProfiler(
     currentView?: ViewHistoryEntry,
     profilerConfigOverrides?: Partial<RUMProfilerConfiguration>,
-    traceOverrides?: Partial<ProfilerTrace>
+    traceOverrides?: Partial<ProfilerTrace>,
+    earlyCollection?: { startClocks?: ClocksState }
   ) {
     const sessionManager = createSessionManagerMock().setId('session-id-1')
     lifeCycle = new LifeCycle()
@@ -114,7 +117,29 @@ describe('profiler', () => {
     )
 
     // Replace Browser's Profiler with a mock for testing purpose.
-    mockProfiler(mockProfilerTrace)
+    const { instances } = mockProfiler(mockProfilerTrace)
+
+    registerCleanupTask(() => {
+      delete (globalObject as unknown as Record<string, unknown>)[EARLY_COLLECTION_GLOBAL_NAME]
+      takeEarlyCollectionProfiler() // clear any claim left by a test
+    })
+
+    // Emulate the early collection package: a Profiler instance started before
+    // the profiler chunk is loaded, published on its global.
+    let earlyProfiler: Profiler | undefined
+    if (earlyCollection) {
+      const startClocks = earlyCollection.startClocks ?? clocksNow()
+      const ProfilerConstructor = globalObject.Profiler as new (options: {
+        sampleInterval: number
+        maxBufferSize: number
+      }) => Profiler
+      earlyProfiler = new ProfilerConstructor({ sampleInterval: 10, maxBufferSize: 9000 })
+      ;(globalObject as unknown as Record<string, unknown>)[EARLY_COLLECTION_GLOBAL_NAME] = {
+        version: 1,
+        startClocks,
+        profiler: earlyProfiler,
+      }
+    }
 
     const longTaskHistory = createValueHistory<LongTaskContext>({
       expireDelay: ONE_DAY,
@@ -152,9 +177,11 @@ describe('profiler', () => {
     )
     return {
       profiler,
+      earlyProfiler,
       profilingContextManager,
       sessionManager,
       mockedRumProfilerTrace,
+      instances,
       addLongTask: (longTask: LongTaskContext) => {
         longTaskHistory.add(longTask, relativeNow()).close(addDuration(relativeNow(), longTask.duration))
       },
@@ -1113,6 +1140,109 @@ describe('profiler', () => {
     expect(emitPayloadSpy.calls.argsFor(0)[0].profile.session).toEqual({ id: 'session-id-1' })
   })
 
+  describe('early collection takeover', () => {
+    it('adopts the early Profiler instance so the first profile covers the early collection period', async () => {
+      const clock = mockClock()
+      const earlyStartClocks = clocksNow()
+      const { profiler, instances, profilingContextManager } = setupProfiler(undefined, undefined, undefined, {
+        startClocks: earlyStartClocks,
+      })
+
+      profiler.start()
+
+      expect(profiler.isRunning()).toBe(true)
+      expect(profilingContextManager.get()?.status).toBe('running')
+      expect(profilingContextManager.get()?.collection_type).toBe('early')
+      // The Profiler instance started before the profiler chunk was loaded is
+      // used as-is: no new instance was created.
+      expect(instances.size).toBe(1)
+
+      // First periodic collection happens `collectIntervalMs` after takeover,
+      // and covers the early collection period too.
+      clock.tick(60000)
+      // Data collection uses Promises (microtasks), not setTimeout. Flush
+      // microtasks: one for profiler.stop() Promise, one for the payload handling.
+      await waitNextMicrotask()
+      await waitNextMicrotask()
+
+      expect(emitPayloadSpy.calls.count()).toBe(1)
+      const payload = emitPayloadSpy.calls.argsFor(0)[0]
+      expect(payload.trace.startClocks).toBe(earlyStartClocks)
+      // A new instance was started to continue collection periodically.
+      expect(instances.size).toBe(2)
+      // The continuation instance is not early collection: the field is
+      // absent, not `standard`.
+      expect(profilingContextManager.get()?.collection_type).toBeUndefined()
+
+      profiler.stop()
+    })
+
+    it('starts a new Profiler instance when no early collection was started', async () => {
+      const clock = mockClock()
+      const { profiler, instances, profilingContextManager } = setupProfiler()
+
+      profiler.start()
+
+      expect(profiler.isRunning()).toBe(true)
+      // No early Profiler to take over: no `collection_type`, the chunk
+      // started its own instance.
+      expect(profilingContextManager.get()?.collection_type).toBeUndefined()
+      expect(instances.size).toBe(1)
+
+      clock.tick(60000)
+      await waitNextMicrotask()
+      await waitNextMicrotask()
+
+      expect(emitPayloadSpy.calls.count()).toBe(1)
+      expect(instances.size).toBe(2)
+
+      profiler.stop()
+    })
+
+    it('removes the consumed profiler field from the early collection global when adopting the instance, so it cannot be adopted twice', () => {
+      const { profiler, instances } = setupProfiler(undefined, undefined, undefined, {})
+
+      profiler.start()
+
+      // Only the consumed profiler field is removed on adoption: the global
+      // remains with its other fields, and a profiler restart (e.g. session
+      // renewal) starts its own instance instead of re-adopting it.
+      expect(takeEarlyCollectionProfiler()).toBeUndefined()
+      expect(
+        (
+          (globalObject as unknown as Record<string, unknown>)[EARLY_COLLECTION_GLOBAL_NAME] as {
+            profiler?: unknown
+          }
+        ).profiler
+      ).toBeUndefined()
+      expect(instances.size).toBe(1)
+
+      profiler.stop()
+    })
+
+    it('starts a new Profiler instance when the early one is already stopped', async () => {
+      const { profiler, earlyProfiler, instances, profilingContextManager } = setupProfiler(
+        undefined,
+        undefined,
+        undefined,
+        {}
+      )
+      if (!earlyProfiler) {
+        throw new Error('the early Profiler instance was not started')
+      }
+      await earlyProfiler.stop()
+
+      profiler.start()
+
+      // The stopped early instance is skipped: the chunk started its own,
+      // with no `collection_type`.
+      expect(profilingContextManager.get()?.collection_type).toBeUndefined()
+      expect(instances.size).toBe(2)
+
+      profiler.stop()
+    })
+  })
+
   describe('discard logic', () => {
     it('should discard profile when duration is below threshold and there are no long tasks', async () => {
       const clock = mockClock()
@@ -1209,12 +1339,18 @@ describe('profiler', () => {
 
   describe('quota check', () => {
     it('should stop profiler and set quota_exceeded context when quota check returns quota_exceeded', async () => {
+      const clock = mockClock()
       checkProfilingQuotaSpy.and.returnValue(Promise.resolve({ decision: 'quota_ko', reason: 'quota_exceeded' }))
-      const { profiler, profilingContextManager } = setupProfiler()
+      const { profiler, profilingContextManager } = setupProfiler(undefined, { minProfileDurationMs: 5000 })
 
       profiler.start()
-      await waitForBoolean(() => profiler.isStopped())
+      clock.tick(6000)
+      expect(profiler.isRunning()).toBe(true)
 
+      await waitNextMicrotask()
+      await waitNextMicrotask()
+
+      expect(profiler.isStopped()).toBe(true)
       expect(profilingContextManager.get()).toEqual({
         status: 'stopped',
         error_reason: undefined,
@@ -1224,12 +1360,18 @@ describe('profiler', () => {
     })
 
     it('should stop profiler and set org_disabled context when quota check returns org_disabled', async () => {
+      const clock = mockClock()
       checkProfilingQuotaSpy.and.returnValue(Promise.resolve({ decision: 'quota_ko', reason: 'org_disabled' }))
-      const { profiler, profilingContextManager } = setupProfiler()
+      const { profiler, profilingContextManager } = setupProfiler(undefined, { minProfileDurationMs: 5000 })
 
       profiler.start()
-      await waitForBoolean(() => profiler.isStopped())
+      clock.tick(6000)
+      expect(profiler.isRunning()).toBe(true)
 
+      await waitNextMicrotask()
+      await waitNextMicrotask()
+
+      expect(profiler.isStopped()).toBe(true)
       expect(profilingContextManager.get()).toEqual({
         status: 'stopped',
         error_reason: undefined,
@@ -1239,12 +1381,18 @@ describe('profiler', () => {
     })
 
     it('should stop profiler and set unknown_reason context when quota check returns unknown_reason', async () => {
+      const clock = mockClock()
       checkProfilingQuotaSpy.and.returnValue(Promise.resolve({ decision: 'quota_ko', reason: 'unknown_reason' }))
-      const { profiler, profilingContextManager } = setupProfiler()
+      const { profiler, profilingContextManager } = setupProfiler(undefined, { minProfileDurationMs: 5000 })
 
       profiler.start()
-      await waitForBoolean(() => profiler.isStopped())
+      clock.tick(6000)
+      expect(profiler.isRunning()).toBe(true)
 
+      await waitNextMicrotask()
+      await waitNextMicrotask()
+
+      expect(profiler.isStopped()).toBe(true)
       expect(profilingContextManager.get()).toEqual({
         status: 'stopped',
         error_reason: undefined,
@@ -1350,18 +1498,28 @@ describe('profiler', () => {
             resolveQuota = resolve
           })
       )
-      const { profiler, profilingContextManager } = setupProfiler()
+      const { profiler, profilingContextManager, instances } = setupProfiler()
 
       profiler.start()
       await waitForBoolean(() => profiler.isRunning())
 
+      const [runningInstance] = instances
+      const stopSpy = spyOn(runningInstance, 'stop').and.callThrough()
+
       setVisibilityState('hidden')
       await waitForBoolean(() => profiler.isPaused())
 
+      await collectAsyncCalls(emitPayloadSpy)
+      const pausePayload: ProfilingPayload = emitPayloadSpy.calls.argsFor(0)[0]
+      expect(stopSpy).toHaveBeenCalledOnceWith()
+
       resolveQuota({ decision: 'quota_ko', reason: 'quota_exceeded' })
+      await waitNextMicrotask()
       await waitNextMicrotask()
 
       expect(profiler.isStopped()).toBe(true)
+      expect(stopSpy).toHaveBeenCalledOnceWith()
+      expect(emitPayloadSpy).toHaveBeenCalledOnceWith(pausePayload)
       expect(profilingContextManager.get()).toEqual({
         status: 'stopped',
         error_reason: undefined,
@@ -1372,6 +1530,8 @@ describe('profiler', () => {
       await waitNextMicrotask()
 
       expect(profiler.isStopped()).toBe(true)
+      expect(stopSpy).toHaveBeenCalledOnceWith()
+      expect(emitPayloadSpy).toHaveBeenCalledOnceWith(pausePayload)
     })
 
     it('should discard stale quota result when SESSION_RENEWED restarts the profiler', async () => {
