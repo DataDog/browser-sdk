@@ -129,7 +129,7 @@ export function createRumProfiler(
     instance = { state: 'stopped' }
 
     if (previousInstance.state === 'running') {
-      stopRunningProfiler(previousInstance, { discard: quotaReason !== undefined })
+      stopRunningProfiler(previousInstance, { assemble: quotaReason === undefined })
     }
 
     // Update Profiling status once the Profiler has been stopped.
@@ -219,7 +219,7 @@ export function createRumProfiler(
     profiler.addEventListener('samplebufferfull', handleSampleBufferFull)
   }
 
-  function stopRunningProfiler(runningInstance: RumProfilerRunningInstance, { discard = false } = {}) {
+  function stopRunningProfiler(runningInstance: RumProfilerRunningInstance, { assemble = true } = {}) {
     // Cleanup instance
     clearTimeout(runningInstance.timeoutId)
     // eslint-disable-next-line local-rules/disallow-zone-js-patched-values -- FIXME use the `addEventListener` helper
@@ -230,7 +230,7 @@ export function createRumProfiler(
     runningInstance.profiler
       .stop()
       .then((trace) => {
-        if (!discard) {
+        if (assemble) {
           profileAssembly.assemble(trace, startClocks, endClocks, sessionId)
         }
       })
