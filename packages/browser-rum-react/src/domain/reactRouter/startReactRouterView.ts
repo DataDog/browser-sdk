@@ -1,8 +1,15 @@
 import { display } from '@datadog/browser-core'
 import { onRumInit } from '../reactPlugin'
+import { recordViewRoutes } from '../components/routeComponents'
 import type { AnyRouteMatch } from './types'
 
-export function startReactRouterView(routeMatches: AnyRouteMatch[]) {
+export function startReactRouterView(routeMatches: AnyRouteMatch[], pathname = location.pathname) {
+  // Route objects also carry `Component`, which the shared route type leaves out to stay
+  // compatible with every react-router version.
+  recordViewRoutes(
+    pathname,
+    routeMatches.map((match) => match.route as { Component?: unknown; element?: unknown })
+  )
   onRumInit((configuration, rumPublicApi) => {
     if (!configuration.router) {
       display.warn('`router: true` is missing from the react plugin configuration, the view will not be tracked.')

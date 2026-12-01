@@ -26,7 +26,7 @@ export function wrapCreateRouter<CreateRouter extends AnyCreateRouter<any>>(
       }
       const newPathname = routerState.location.pathname
       if (location !== newPathname) {
-        startReactRouterView(routerState.matches)
+        startReactRouterView(routerState.matches, newPathname)
         location = newPathname
       }
     })
@@ -43,7 +43,7 @@ export function wrapCreateRouter<CreateRouter extends AnyCreateRouter<any>>(
       return unsubscribe
     }
 
-    startReactRouterView(router.state.matches)
+    startReactRouterView(router.state.matches, router.state.location.pathname)
     return router
   }) as CreateRouter
 }

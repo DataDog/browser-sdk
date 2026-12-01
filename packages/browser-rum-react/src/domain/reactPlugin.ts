@@ -3,6 +3,8 @@ import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core
 import { SKIPPED } from '@datadog/js-core/assembly'
 import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
 import { getReactBuildId } from './components/reactBuild'
+import { describeReactElement } from './components/describeReactElement'
+import { getReactEventAttributes } from './components/reactEventAttributes'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
@@ -62,11 +64,20 @@ export type ReactPlugin = Required<RumPlugin>
 export function reactPlugin(configuration: ReactPluginConfiguration = {}): ReactPlugin {
   return {
     name: 'react',
-    onInit({ publicApi, initConfiguration, registerAssembleEventHook }) {
+    onInit({ publicApi, initConfiguration, registerAssembleEventHook, registerElementDescriber }) {
+      registerElementDescriber(describeReactElement)
       // The build ID keys the component catalogue the backend resolves component IDs with.
-      registerAssembleEventHook(({ eventType }) => {
+      registerAssembleEventHook(({ eventType, domainContext }) => {
         const buildId = getReactBuildId()
-        return buildId ? { type: eventType, build_id: buildId } : SKIPPED
+        const react = getReactEventAttributes(eventType, domainContext)
+        if (!buildId && !react) {
+          return SKIPPED
+        }
+        return {
+          type: eventType,
+          ...(buildId && { build_id: buildId }),
+          ...(react && { _dd: { react } }),
+        }
       })
       globalPublicApi = publicApi
       globalConfiguration = configuration

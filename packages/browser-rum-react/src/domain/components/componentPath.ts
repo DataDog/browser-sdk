@@ -1,0 +1,95 @@
+/**
+ * Component paths from React fibers. The build plugins stamp each component function or class
+ * with `$dd = { id }`. From a DOM element, the path is the stamped components on the fiber's
+ * `return` chain, root first.
+ *
+ * React internals used here, stable from React 17 to 19: the `__reactFiber$<random>` key on host
+ * nodes, and the fiber `tag`, `type` and `return` fields.
+ */
+
+interface Stamp {
+  id: string
+  f: number
+}
+
+interface Fiber {
+  tag: number
+  type: unknown
+  return: Fiber | null
+}
+
+export interface ComponentPath {
+  // Component IDs, root first.
+  ids: string[]
+  // Host elements between the target and its nearest stamped component, e.g. `DIV > IMG`.
+  host: string | undefined
+  truncated: boolean
+}
+
+export const MAX_PATH_LENGTH = 12
+const MAX_FIBER_DEPTH = 1000
+
+// FunctionComponent, ClassComponent, ForwardRef, MemoComponent, SimpleMemoComponent.
+const COMPOSITE_TAGS = new Set([0, 1, 11, 14, 15])
+// HostComponent, HostHoistable, HostSingleton.
+const HOST_TAGS = new Set([5, 26, 27])
+const MAX_HOST_SUFFIX_LENGTH = 3
+const FIBER_KEY_PREFIX = '__reactFiber$'
+
+// The key suffix is random per react-dom instance, so it's found once and reused.
+let fiberKey: string | undefined
+
+function getFiber(element: Element): Fiber | undefined {
+  const node = element as unknown as Record<string, Fiber | undefined>
+  if (fiberKey && node[fiberKey]) {
+    return node[fiberKey]
+  }
+  for (const key of Object.keys(element)) {
+    if (key.startsWith(FIBER_KEY_PREFIX)) {
+      fiberKey = key
+      return node[key]
+    }
+  }
+}
+
+// memo() and forwardRef() return objects wrapping the stamped function.
+export function getStampId(type: unknown): string | undefined {
+  if (!type || (typeof type !== 'function' && typeof type !== 'object')) {
+    return
+  }
+  const candidate = type as { $dd?: Stamp; render?: { $dd?: Stamp }; type?: { $dd?: Stamp } }
+  return (candidate.$dd ?? candidate.render?.$dd ?? candidate.type?.$dd)?.id
+}
+
+export function getComponentPath(element: Element): ComponentPath | undefined {
+  const ids: string[] = []
+  const host: string[] = []
+  let fiber: Fiber | null | undefined = getFiber(element)
+
+  for (let depth = 0; fiber && depth < MAX_FIBER_DEPTH; depth += 1, fiber = fiber.return) {
+    if (COMPOSITE_TAGS.has(fiber.tag)) {
+      const id = getStampId(fiber.type)
+      // Consecutive duplicates come from HOCs that copy the inner component's statics.
+      if (id && ids[ids.length - 1] !== id) {
+        ids.push(id)
+      }
+    } else if (ids.length === 0 && HOST_TAGS.has(fiber.tag) && host.length < MAX_HOST_SUFFIX_LENGTH) {
+      host.push(String(fiber.type).toUpperCase())
+    }
+  }
+
+  if (ids.length === 0) {
+    return
+  }
+  ids.reverse()
+  host.reverse()
+  return {
+    ids: ids.slice(-MAX_PATH_LENGTH),
+    host: host.length ? host.join(' > ') : undefined,
+    truncated: ids.length > MAX_PATH_LENGTH,
+  }
+}
+
+export function resetComponentPath() {
+  fiberKey = undefined
+}

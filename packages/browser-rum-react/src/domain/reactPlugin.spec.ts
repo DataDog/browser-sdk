@@ -5,6 +5,10 @@ import { onRumInit, onRumStart, reactPlugin, resetReactPlugin, setReactRouterTyp
 
 const PUBLIC_API = {} as RumPublicApi
 const INIT_CONFIGURATION = {} as RumInitConfiguration
+const REGISTER_HOOKS = {
+  registerAssembleEventHook: () => ({ unregister: () => undefined }),
+  registerElementDescriber: () => ({ unregister: () => undefined }),
+}
 
 describe('reactPlugin', () => {
   afterEach(() => {
@@ -31,9 +35,10 @@ describe('reactPlugin', () => {
 
     // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
     reactPlugin(pluginConfiguration).onInit({
+      ...REGISTER_HOOKS,
       publicApi: PUBLIC_API,
       initConfiguration: INIT_CONFIGURATION,
-    } as RumPluginOnInitOptions)
+    } as unknown as RumPluginOnInitOptions)
 
     expect(callbackSpy).toHaveBeenCalledTimes(1)
     expect(callbackSpy.calls.mostRecent().args[0]).toBe(pluginConfiguration)
@@ -45,9 +50,10 @@ describe('reactPlugin', () => {
     const pluginConfiguration = {}
     // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
     reactPlugin(pluginConfiguration).onInit({
+      ...REGISTER_HOOKS,
       publicApi: PUBLIC_API,
       initConfiguration: INIT_CONFIGURATION,
-    } as RumPluginOnInitOptions)
+    } as unknown as RumPluginOnInitOptions)
 
     onRumInit(callbackSpy)
 
@@ -59,7 +65,11 @@ describe('reactPlugin', () => {
   it('enforce manual view tracking when router is enabled', () => {
     const initConfiguration = { ...INIT_CONFIGURATION }
     // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
-    reactPlugin({ router: true }).onInit({ publicApi: PUBLIC_API, initConfiguration } as RumPluginOnInitOptions)
+    reactPlugin({ router: true }).onInit({
+      ...REGISTER_HOOKS,
+      publicApi: PUBLIC_API,
+      initConfiguration,
+    } as unknown as RumPluginOnInitOptions)
 
     expect(initConfiguration.trackViewsManually).toBe(true)
   })
@@ -67,7 +77,11 @@ describe('reactPlugin', () => {
   it('does not enforce manual view tracking when router is disabled', () => {
     const initConfiguration = { ...INIT_CONFIGURATION }
     // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
-    reactPlugin({ router: false }).onInit({ publicApi: PUBLIC_API, initConfiguration } as RumPluginOnInitOptions)
+    reactPlugin({ router: false }).onInit({
+      ...REGISTER_HOOKS,
+      publicApi: PUBLIC_API,
+      initConfiguration,
+    } as unknown as RumPluginOnInitOptions)
 
     expect(initConfiguration.trackViewsManually).toBeUndefined()
   })
