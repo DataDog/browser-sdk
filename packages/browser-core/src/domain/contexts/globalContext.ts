@@ -1,4 +1,5 @@
 import type { Hook } from '@datadog/js-core/assembly'
+import type { Context } from '@datadog/js-core/util'
 import { CustomerDataType } from '../context/contextConstants'
 import { storeContextManager } from '../context/storeContextManager'
 import { createContextManager } from '../context/contextManager'
@@ -16,12 +17,20 @@ export function startGlobalContext(
     storeContextManager(globalContextManager, productKey, CustomerDataType.GlobalContext)
   }
 
-  assembleHook.register(() => {
-    const context = globalContextManager.getContext()
-    return useContextNamespace ? { context } : context
-  })
+  startGlobalContextHook(assembleHook, globalContextManager.getContext, useContextNamespace)
 
   return globalContextManager
+}
+
+export function startGlobalContextHook(
+  assembleHook: Hook<any, any>,
+  getGlobalContext: () => Context,
+  useContextNamespace: boolean
+) {
+  assembleHook.register(() => {
+    const context = getGlobalContext()
+    return useContextNamespace ? { context } : context
+  })
 }
 
 export function buildGlobalContextManager() {
