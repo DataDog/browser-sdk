@@ -41,6 +41,10 @@ Every commit must be signed. `main` has a `required_signatures` ruleset, so a si
 - Write the description in [ASD-STE100 Simplified Technical English](<https://www.asd-ste100.org/>): short sentences, active voice, one idea per sentence, simple verbs (use, remove, keep, make sure).
 - In Changes, give a **Before** / **After** for each significant change. Describe the behavior, not the files: never list the changed files.
 - If a flow or a structure is easier to understand as a picture, add a [Mermaid](<https://mermaid.js.org/>) diagram in a ` ```mermaid ` code block (GitHub renders it). Most PRs do not need one.
+- Examples:
+  - [#5362](<https://github.com/DataDog/browser-sdk/pull/5362>): a small change with one Before / After.
+  - [#5300](<https://github.com/DataDog/browser-sdk/pull/5300>): a large change with one Before / After for each area.
+  - [#5347](<https://github.com/DataDog/browser-sdk/pull/5347>): a Before / After with a Mermaid diagram of the release flow.
 - Don't touch `CHANGELOG.md`, it's generated at release.
 
 ## Common Mistakes
