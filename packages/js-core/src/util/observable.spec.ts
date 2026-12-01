@@ -268,7 +268,7 @@ describe('BufferedObservable', () => {
     observable.unbuffer()
     await waitNextMicrotask()
 
-    expect(onDrop).toHaveBeenCalledOnceWith(2)
+    expect(onDrop).toHaveBeenCalledOnceWith(2, ['third', 'fourth'])
   })
 
   it('does not call onDrop when no data was dropped', async () => {
