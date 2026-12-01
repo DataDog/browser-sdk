@@ -57,8 +57,8 @@ export interface InvocationHandle {
   entries: Array<ActiveEntry | undefined>
   /**
    * The receiver and the arguments the function got. The exit hooks only get them again when they
-   * may have changed, so they use these otherwise. The first exit hook releases them, so the handle
-   * doesn't keep them alive once the function has exited.
+   * may have changed, so they use these otherwise. An exit hook releases them once no other exit
+   * hook can need them, so the handle doesn't keep them alive once the function has exited.
    */
   self: unknown
   args: CapturedFields | undefined

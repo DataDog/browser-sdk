@@ -171,8 +171,9 @@ export function onEntry(
  * when they may have changed: the arguments when the function may reassign a parameter, and the
  * receiver when it's the alias that `super()` sets in a derived class constructor.
  *
- * The exit hooks release them once they've reported every probe: if one throws first, the generated
- * catch hands the same handle to the throw hook, which reports the remaining probes with them.
+ * The return hook releases them once it has reported every probe: if it throws first, the generated
+ * catch hands the same handle to the throw hook, which reports the remaining probes with them. No
+ * exit hook runs after the throw hook, so it releases them before reporting.
  */
 function releaseInvocationContext(invocation: InvocationHandle): void {
   invocation.self = undefined
@@ -331,6 +332,7 @@ export function onThrow(
   if (Array.isArray(invocation)) {
     return
   }
+  releaseInvocationContext(invocation)
   const end = performance.now()
   const captureCtx: CaptureContext = { deadline: performance.now() + SNAPSHOT_TIMEOUT_MS, timedOut: false }
   const entries = invocation.entries
@@ -411,8 +413,6 @@ export function onThrow(
 
     queueDebuggerSnapshot(result)
   }
-
-  releaseInvocationContext(invocation)
 }
 
 /**

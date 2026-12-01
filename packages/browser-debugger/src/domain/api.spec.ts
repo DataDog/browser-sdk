@@ -1554,6 +1554,15 @@ describe('api', () => {
       expect(invocation).toEqual({ entries: [undefined, undefined], self: undefined, args: undefined })
     })
 
+    it('should release the arguments and the receiver when the throw hook throws', () => {
+      mockBatchAdd.and.throwError(new Error('batch'))
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+
+      expect(() => onThrow(invocation, new Error('boom'))).toThrowError('batch')
+
+      expect(invocation).toEqual({ entries: [undefined], self: undefined, args: undefined })
+    })
+
     it('should ignore a handle that is still the probes of the function', () => {
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       const registeredProbes = [...probes]

@@ -753,13 +753,14 @@ describe('exceptionReplay', () => {
     })
 
     it('should report the exception to the probes of a call made while Exception Replay captures a frame', () => {
+      let nestedError: unknown
       function throwingFunctionWithGetter() {
         try {
           throw new Error('outer')
         } catch (e) {
           onCatch(GETTER_FUNCTION_ID, e, undefined, {
             get value() {
-              catchError(() => probedFunction(1))
+              nestedError = catchError(() => probedFunction(1))
               return 1
             },
           })
@@ -767,9 +768,12 @@ describe('exceptionReplay', () => {
         }
       }
 
-      catchError(throwingFunctionWithGetter)
+      const error = catchError(throwingFunctionWithGetter)
 
       expect(probeSnapshot().captures.return.throwable.message).toBe('boom')
+      // Reporting to the probes leaves Exception Replay ignoring the exceptions its capture throws
+      expect(reportError(nestedError)).toBeUndefined()
+      expect(reportError(error)!.frames.length).toBe(1)
     })
 
     it('should capture the arguments and the receiver that the catch hook gets', () => {
