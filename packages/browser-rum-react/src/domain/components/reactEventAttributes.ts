@@ -12,8 +12,8 @@ import { getReactTargetDescription } from './describeReactElement'
 import type { ReactContext } from './reactRuntime'
 import { getCurrentReactContext, getErrorReactContext } from './reactRuntime'
 import { getViewRouteComponentIds } from './routeComponents'
-import type { RenderSummary } from './renderTracking'
-import { getRenderSummary } from './renderTracking'
+import type { CommitEntry, RenderSummary } from './renderTracking'
+import { getCommitTimeline, getRenderSummary } from './renderTracking'
 
 /**
  * How a resource or an error was attributed to a component (spec §3.4):
@@ -49,11 +49,16 @@ export interface ReactEventAttributes {
   a?: ReactAttribution
   // View and action: renders of the commits during the event (sampled page loads only).
   r?: RenderSummary
+  // View: its commits, and how many were left out past the cap.
+  cm?: CommitEntry[]
+  cmd?: number
 }
 
 export type FindActionTargetDescriptions = (startTime: RelativeTime) => ElementDescription[]
 
 const MIN_ACTION_RENDER_WINDOW = 500
+// Commits these events caused for sure aren't a click's, even inside its window.
+const NON_CLICK_TRIGGERS = ['keydown', 'input', 'change', 'popstate', 'hashchange']
 
 export function getReactEventAttributes(
   eventType: string,
@@ -67,12 +72,18 @@ export function getReactEventAttributes(
       const target = getReactTargetDescription((domainContext as RumActionEventDomainContext).targetDescription)
       // A click's commits can end after the action does: a click action can last a few ms.
       const window = Math.max(duration ?? 0, MIN_ACTION_RENDER_WINDOW) as Duration
-      const renders = getRenderSummary(startTime, addDuration(startTime, window))
+      const renders = getRenderSummary(startTime, addDuration(startTime, window), NON_CLICK_TRIGGERS)
       return withDefinedKeys({ t: target, r: renders })
     }
     case 'view': {
-      const renders = getRenderSummary(startTime, addDuration(startTime, duration ?? (0 as Duration)))
-      return withDefinedKeys({ ...getViewAttributes(domainContext as RumViewEventDomainContext), r: renders })
+      const end = addDuration(startTime, duration ?? (0 as Duration))
+      const timeline = getCommitTimeline(startTime, end)
+      return withDefinedKeys({
+        ...getViewAttributes(domainContext as RumViewEventDomainContext),
+        r: getRenderSummary(startTime, end),
+        cm: timeline?.commits,
+        cmd: timeline?.dropped || undefined,
+      })
     }
     case 'resource': {
       const context = (domainContext as RumResourceEventDomainContext).requestStartContext?.react as

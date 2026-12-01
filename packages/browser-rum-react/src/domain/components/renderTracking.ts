@@ -2,6 +2,8 @@ import { globalObject } from '@datadog/js-core/util'
 import { relativeNow } from '@datadog/js-core/time'
 import type { RelativeTime } from '@datadog/js-core/time'
 import { getStampId } from './componentPath'
+import type { CommitTrigger } from './renderTriggers'
+import { getCommitTrigger, startTriggerTracking, stopTriggerTracking } from './renderTriggers'
 
 /**
  * Render signals from React commits (spec §3.3, tier T1), in sampled page loads only. The build
@@ -57,7 +59,13 @@ interface CommitRecord {
   time: RelativeTime
   components: Map<string, ComponentStats>
   contexts: Map<string, number>
+  // Components whose own state changed: where the commit's update started.
+  origin: Set<string>
+  trigger: CommitTrigger | undefined
+  // Render phase duration, profiling builds only.
+  durationMs: number | undefined
   walkMs: number
+  truncated: boolean
 }
 
 // Wire format (spec §5.1): `[renders, mounts, remounts, reasons, effectRuns, effectMs, selfMs]`,
@@ -75,11 +83,35 @@ export interface RenderSummary {
   w: [number, number]
 }
 
+// Wire format of one commit on a view's timeline.
+export interface CommitEntry {
+  // When the commit was observed, in ms from the view start; render duration (profiling builds).
+  t: number
+  d?: number
+  n: number
+  // Top components: renders, reasons in `REASONS` order.
+  c: Record<string, [number, number[]]>
+  o?: string[]
+  // Contexts whose value changed or was recreated.
+  ctx?: string[]
+  g?: CommitTrigger
+  w: number
+  x?: 1
+}
+
+export interface CommitTimeline {
+  commits: CommitEntry[]
+  dropped: number
+}
+
 const COMPOSITE_TAGS = new Set([0, 1, 11, 14, 15])
 const CLASS_COMPONENT_TAG = 1
 const PERFORMED_WORK = 1
 const MAX_FIBERS_PER_COMMIT = 5000
 const MAX_COMPONENTS_PER_SUMMARY = 30
+const MAX_COMMITS_PER_VIEW = 50
+const MAX_COMPONENTS_PER_COMMIT = 5
+const MAX_ORIGINS_PER_COMMIT = 5
 const RECORD_RETENTION = 5 * 60 * 1000
 const SUPPORTED_MAJORS = ['18', '19']
 
@@ -92,6 +124,7 @@ export function startRenderTracking(sampleRate: number) {
     return
   }
   isTracking = true
+  startTriggerTracking()
   devtools.onCommit((root, rendererId) => {
     const renderer = devtools.renderers.find((candidate) => candidate.id === rendererId)
     // Fail closed on React versions the walk wasn't checked against.
@@ -105,11 +138,22 @@ export function startRenderTracking(sampleRate: number) {
 export function stopRenderTracking() {
   isTracking = false
   commits = []
+  stopTriggerTracking()
 }
 
 function recordCommit(hostRoot: Fiber) {
   const start = performance.now()
-  const record: CommitRecord = { time: relativeNow(), components: new Map(), contexts: new Map(), walkMs: 0 }
+  const time = relativeNow()
+  const record: CommitRecord = {
+    time,
+    components: new Map(),
+    contexts: new Map(),
+    origin: new Set(),
+    trigger: getCommitTrigger(time),
+    durationMs: hostRoot.actualDuration,
+    walkMs: 0,
+    truncated: false,
+  }
 
   const stack: Fiber[] = hostRoot.child ? [hostRoot.child] : []
   let visited = 0
@@ -132,6 +176,7 @@ function recordCommit(hostRoot: Fiber) {
     }
   }
 
+  record.truncated = stack.length > 0
   record.walkMs = performance.now() - start
   if (record.components.size > 0) {
     commits.push(record)
@@ -147,6 +192,9 @@ function recordRender(record: CommitRecord, id: string, fiber: Fiber) {
   stats.renders += 1
   const reason = getRenderReason(fiber, record)
   stats.reasons[REASONS.indexOf(reason)] += 1
+  if (reason === 'state') {
+    record.origin.add(id)
+  }
   if (typeof fiber.actualDuration === 'number') {
     stats.selfMs = (stats.selfMs ?? 0) + getSelfDuration(fiber)
   }
@@ -221,12 +269,13 @@ function getChangedContexts(fiber: Fiber, previous: Fiber) {
   return { changed, recreated }
 }
 
-// `unstable`: every changed prop is a new function, or a new object or array with the same
-// entries. A memoized child re-renders for nothing.
+// `unstable`: some props changed, each one a new function, or a new object or array with the
+// same entries. A memoized child re-renders for nothing. No changed prop at all is `parent`.
 function getPropsReason(nextProps: unknown, prevProps: unknown): RenderReason {
   if (!isRecord(nextProps) || !isRecord(prevProps)) {
     return 'props'
   }
+  let reason: RenderReason = 'parent'
   for (const key of new Set(Object.keys(nextProps).concat(Object.keys(prevProps)))) {
     const next = nextProps[key]
     const prev = prevProps[key]
@@ -238,8 +287,9 @@ function getPropsReason(nextProps: unknown, prevProps: unknown): RenderReason {
     if (!isSameFunction && !isSameShape) {
       return 'props'
     }
+    reason = 'unstable'
   }
-  return 'unstable'
+  return reason
 }
 
 function getSelfDuration(fiber: Fiber) {
@@ -259,9 +309,16 @@ function isShallowEqual(a: Record<string, unknown>, b: Record<string, unknown>) 
   return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]))
 }
 
-// Renders of the commits in [start, end], most rendered components first.
-export function getRenderSummary(start: RelativeTime, end: RelativeTime): RenderSummary | undefined {
-  const inRange = commits.filter((commit) => commit.time >= start && commit.time <= end)
+// Renders of the commits in [start, end], most rendered components first. Commits caused for
+// sure by one of `excludedTriggers` are left out.
+export function getRenderSummary(
+  start: RelativeTime,
+  end: RelativeTime,
+  excludedTriggers: string[] = []
+): RenderSummary | undefined {
+  const inRange = getCommitsInRange(start, end).filter(
+    ({ trigger }) => trigger?.q !== 'exact' || !excludedTriggers.includes(trigger.e)
+  )
   if (inRange.length === 0) {
     return
   }
@@ -316,4 +373,60 @@ export function getRenderSummary(start: RelativeTime, end: RelativeTime): Render
 
 function round(ms: number) {
   return Math.round(ms * 100) / 100
+}
+
+// The commits in [start, end], oldest first, with times relative to `start`. Past the cap, the
+// commits with the most renders are kept.
+export function getCommitTimeline(start: RelativeTime, end: RelativeTime): CommitTimeline | undefined {
+  const inRange = getCommitsInRange(start, end)
+  if (inRange.length === 0) {
+    return
+  }
+  const kept =
+    inRange.length > MAX_COMMITS_PER_VIEW
+      ? inRange
+          .slice()
+          .sort((a, b) => countRenders(b) - countRenders(a))
+          .slice(0, MAX_COMMITS_PER_VIEW)
+          .sort((a, b) => a.time - b.time)
+      : inRange
+  return { commits: kept.map((commit) => toCommitEntry(commit, start)), dropped: inRange.length - kept.length }
+}
+
+function getCommitsInRange(start: RelativeTime, end: RelativeTime) {
+  return commits.filter((commit) => commit.time >= start && commit.time <= end)
+}
+
+function countRenders(commit: CommitRecord) {
+  let renders = 0
+  commit.components.forEach((stats) => (renders += stats.renders))
+  return renders
+}
+
+function toCommitEntry(commit: CommitRecord, start: RelativeTime): CommitEntry {
+  const top = Array.from(commit.components.entries())
+    .sort((a, b) => b[1].renders - a[1].renders)
+    .slice(0, MAX_COMPONENTS_PER_COMMIT)
+  const entry: CommitEntry = {
+    t: Math.round((commit.time - start) * 10) / 10,
+    n: countRenders(commit),
+    c: Object.fromEntries(top.map(([id, stats]) => [id, [stats.renders, stats.reasons]])),
+    w: round(commit.walkMs),
+  }
+  if (commit.durationMs !== undefined) {
+    entry.d = round(commit.durationMs)
+  }
+  if (commit.origin.size) {
+    entry.o = Array.from(commit.origin).slice(0, MAX_ORIGINS_PER_COMMIT)
+  }
+  if (commit.contexts.size) {
+    entry.ctx = Array.from(commit.contexts.keys())
+  }
+  if (commit.trigger) {
+    entry.g = commit.trigger
+  }
+  if (commit.truncated) {
+    entry.x = 1
+  }
+  return entry
 }
