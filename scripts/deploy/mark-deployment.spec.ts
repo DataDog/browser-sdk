@@ -36,11 +36,11 @@ describe('mark-deployment', () => {
   })
 
   it('should mark a canary deployment', () => {
-    main('--env', 'canary')
+    main('--env', 'canary', '--datacenter', 'root')
 
     assert.deepEqual(commands, [
       {
-        command: `datadog-ci deployment mark --no-fail --service browser-rum-sdk --env canary --revision 7.0.0 --tags,team:rum-browser,${PACKAGE_TAGS}`,
+        command: `datadog-ci deployment mark --no-fail --service browser-rum-sdk --env canary --revision 7.0.0 --tags,team:rum-browser,--tags,datacenter:root,${PACKAGE_TAGS}`,
         env: { DD_API_KEY: ORG2_API_KEY, DD_SITE: 'datadoghq.com', DD_BETA_COMMANDS_ENABLED: '1' },
       },
     ])
