@@ -126,8 +126,12 @@ export function onCatch(
   if (handle && !Array.isArray(handle)) {
     const wasCatchInProgress = catchInProgress
     catchInProgress = true
-    callMonitored(onThrow, undefined, [handle, error, args, self])
-    catchInProgress = wasCatchInProgress
+    try {
+      callMonitored(onThrow, undefined, [handle, error, args, self])
+    } finally {
+      // `callMonitored` can still throw when displaying the error in debug mode
+      catchInProgress = wasCatchInProgress
+    }
   }
 
   if (!pluginRegistered) {
