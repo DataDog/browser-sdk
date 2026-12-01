@@ -1,7 +1,7 @@
 import { globalObject } from '@datadog/js-core/util'
 import { relativeNow } from '@datadog/js-core/time'
 import type { RelativeTime } from '@datadog/js-core/time'
-import { getStampId } from './componentPath'
+import { getStamp, getStampId, isLibraryStamp } from './componentPath'
 import { isSupportedReactVersion, reportUnsupportedReact } from './reactVersion'
 import type { CommitTrigger } from './renderTriggers'
 import { getCommitTrigger, startTriggerTracking, stopTriggerTracking } from './renderTriggers'
@@ -58,7 +58,11 @@ interface ComponentStats {
 
 interface CommitRecord {
   time: RelativeTime
+  // App components, and design system components (stamped as library) apart.
   components: Map<string, ComponentStats>
+  libraries: Map<string, ComponentStats>
+  // Library renders by the nearest app component above them, then by library component.
+  owned: Map<string, Map<string, number>>
   contexts: Map<string, number>
   // Components whose own state changed: where the commit's update started.
   origin: Set<string>
@@ -69,15 +73,27 @@ interface CommitRecord {
   truncated: boolean
 }
 
-// Wire format (spec §5.1): `[renders, mounts, remounts, reasons, effectRuns, effectMs, selfMs]`,
-// with reasons counted in `REASONS` order. Effects and remounts aren't tracked yet.
-export type ComponentRenderTuple = [number, number, number, number[], number, number, number | null]
+// Wire format (spec §5.1): `[renders, mounts, remounts, reasons, effectRuns, effectMs, selfMs,
+// owned]`, with reasons counted in `REASONS` order and `owned` the library renders under the
+// component, by library component ID. Effects and remounts aren't tracked yet.
+export type ComponentRenderTuple = [
+  number,
+  number,
+  number,
+  number[],
+  number,
+  number,
+  number | null,
+  Record<string, number>?,
+]
 
 export interface RenderSummary {
   // Commits, renders of stamped components.
   k: number
   n: number
   c: Record<string, ComponentRenderTuple>
+  // Library components: renders, reasons.
+  l?: Record<string, [number, number[]]>
   // Renders caused by a context change, by context ID.
   ctx?: Record<string, number>
   // Time spent walking commits: total, max (ms).
@@ -90,8 +106,10 @@ export interface CommitEntry {
   t: number
   d?: number
   n: number
-  // Top components: renders, reasons in `REASONS` order.
-  c: Record<string, [number, number[]]>
+  // Top app components: renders, reasons in `REASONS` order, library renders under them.
+  c: Record<string, [number, number[], Record<string, number>?]>
+  // Top library components: renders.
+  l?: Record<string, number>
   o?: string[]
   // Contexts whose value changed or was recreated.
   ctx?: string[]
@@ -112,6 +130,7 @@ const MAX_FIBERS_PER_COMMIT = 5000
 const MAX_COMPONENTS_PER_SUMMARY = 30
 const MAX_COMMITS_PER_VIEW = 50
 const MAX_COMPONENTS_PER_COMMIT = 5
+const MAX_LIBRARY_COMPONENTS_PER_SUMMARY = 15
 const MAX_ORIGINS_PER_COMMIT = 5
 const RECORD_RETENTION = 5 * 60 * 1000
 
@@ -148,6 +167,8 @@ function recordCommit(hostRoot: Fiber) {
   const record: CommitRecord = {
     time,
     components: new Map(),
+    libraries: new Map(),
+    owned: new Map(),
     contexts: new Map(),
     origin: new Set(),
     trigger: getCommitTrigger(time),
@@ -156,30 +177,30 @@ function recordCommit(hostRoot: Fiber) {
     truncated: false,
   }
 
-  const stack: Fiber[] = hostRoot.child ? [hostRoot.child] : []
+  // Each entry carries the nearest stamped app component above the fiber.
+  const stack: Array<[Fiber, string | undefined]> = hostRoot.child ? [[hostRoot.child, undefined]] : []
   let visited = 0
   while (stack.length && visited < MAX_FIBERS_PER_COMMIT) {
-    const fiber = stack.pop()!
+    const [fiber, owner] = stack.pop()!
     visited += 1
     if (fiber.sibling) {
-      stack.push(fiber.sibling)
+      stack.push([fiber.sibling, owner])
     }
+    const stamp = COMPOSITE_TAGS.has(fiber.tag) ? getStamp(fiber.type) : undefined
+    const isLibrary = !!stamp && isLibraryStamp(stamp)
     // eslint-disable-next-line no-bitwise -- fiber flags are a bit field
-    if (COMPOSITE_TAGS.has(fiber.tag) && (fiber.flags & PERFORMED_WORK) !== 0) {
-      const id = getStampId(fiber.type)
-      if (id) {
-        recordRender(record, id, fiber)
-      }
+    if (stamp && (fiber.flags & PERFORMED_WORK) !== 0) {
+      recordRender(record, stamp.id, fiber, isLibrary ? { owner } : undefined)
     }
     // An unchanged child pointer means the whole subtree bailed out, as React DevTools assumes.
     if (fiber.child && fiber.child !== fiber.alternate?.child) {
-      stack.push(fiber.child)
+      stack.push([fiber.child, stamp && !isLibrary ? stamp.id : owner])
     }
   }
 
   record.truncated = stack.length > 0
   record.walkMs = performance.now() - start
-  if (record.components.size > 0) {
+  if (record.components.size > 0 || record.libraries.size > 0) {
     commits.push(record)
     const oldest = (record.time - RECORD_RETENTION) as RelativeTime
     while (commits.length && commits[0].time < oldest) {
@@ -188,8 +209,9 @@ function recordCommit(hostRoot: Fiber) {
   }
 }
 
-function recordRender(record: CommitRecord, id: string, fiber: Fiber) {
-  const stats = record.components.get(id) ?? { renders: 0, reasons: REASONS.map(() => 0), selfMs: undefined }
+function recordRender(record: CommitRecord, id: string, fiber: Fiber, library: { owner: string | undefined } | undefined) {
+  const byId = library ? record.libraries : record.components
+  const stats = byId.get(id) ?? { renders: 0, reasons: REASONS.map(() => 0), selfMs: undefined }
   stats.renders += 1
   const reason = getRenderReason(fiber, record)
   stats.reasons[REASONS.indexOf(reason)] += 1
@@ -199,7 +221,12 @@ function recordRender(record: CommitRecord, id: string, fiber: Fiber) {
   if (typeof fiber.actualDuration === 'number') {
     stats.selfMs = (stats.selfMs ?? 0) + getSelfDuration(fiber)
   }
-  record.components.set(id, stats)
+  byId.set(id, stats)
+  if (library?.owner) {
+    const owned = record.owned.get(library.owner) ?? new Map<string, number>()
+    owned.set(id, (owned.get(id) ?? 0) + 1)
+    record.owned.set(library.owner, owned)
+  }
 }
 
 function getRenderReason(fiber: Fiber, record: CommitRecord): RenderReason {
@@ -324,36 +351,33 @@ export function getRenderSummary(
     return
   }
   const totals = new Map<string, ComponentStats>()
+  const libraryTotals = new Map<string, ComponentStats>()
+  const ownedTotals = new Map<string, Map<string, number>>()
   const contexts = new Map<string, number>()
   let walkTotal = 0
   let walkMax = 0
   for (const commit of inRange) {
     walkTotal += commit.walkMs
     walkMax = Math.max(walkMax, commit.walkMs)
-    commit.components.forEach((stats, id) => {
-      const total = totals.get(id) ?? { renders: 0, reasons: REASONS.map(() => 0), selfMs: undefined }
-      total.renders += stats.renders
-      stats.reasons.forEach((count, index) => (total.reasons[index] += count))
-      if (stats.selfMs !== undefined) {
-        total.selfMs = (total.selfMs ?? 0) + stats.selfMs
-      }
-      totals.set(id, total)
+    addStats(totals, commit.components)
+    addStats(libraryTotals, commit.libraries)
+    commit.owned.forEach((owned, ownerId) => {
+      const total = ownedTotals.get(ownerId) ?? new Map<string, number>()
+      owned.forEach((count, id) => total.set(id, (total.get(id) ?? 0) + count))
+      ownedTotals.set(ownerId, total)
     })
     commit.contexts.forEach((count, id) => contexts.set(id, (contexts.get(id) ?? 0) + count))
   }
 
   let renders = 0
   totals.forEach((stats) => (renders += stats.renders))
-  const top = Array.from(totals.entries())
-    .sort((a, b) => b[1].renders - a[1].renders)
-    .slice(0, MAX_COMPONENTS_PER_SUMMARY)
+  libraryTotals.forEach((stats) => (renders += stats.renders))
   const summary: RenderSummary = {
     k: inRange.length,
     n: renders,
     c: Object.fromEntries(
-      top.map(([id, stats]) => [
-        id,
-        [
+      getTop(totals, MAX_COMPONENTS_PER_SUMMARY).map(([id, stats]) => {
+        const tuple: ComponentRenderTuple = [
           stats.renders,
           stats.reasons[0],
           0,
@@ -361,15 +385,43 @@ export function getRenderSummary(
           0,
           0,
           stats.selfMs === undefined ? null : round(stats.selfMs),
-        ] as ComponentRenderTuple,
-      ])
+        ]
+        const owned = ownedTotals.get(id)
+        if (owned) {
+          tuple.push(Object.fromEntries(owned))
+        }
+        return [id, tuple]
+      })
     ),
     w: [round(walkTotal), round(walkMax)],
+  }
+  if (libraryTotals.size) {
+    summary.l = Object.fromEntries(
+      getTop(libraryTotals, MAX_LIBRARY_COMPONENTS_PER_SUMMARY).map(([id, stats]) => [id, [stats.renders, stats.reasons]])
+    )
   }
   if (contexts.size) {
     summary.ctx = Object.fromEntries(contexts)
   }
   return summary
+}
+
+function addStats(totals: Map<string, ComponentStats>, stats: Map<string, ComponentStats>) {
+  stats.forEach((entry, id) => {
+    const total = totals.get(id) ?? { renders: 0, reasons: REASONS.map(() => 0), selfMs: undefined }
+    total.renders += entry.renders
+    entry.reasons.forEach((count, index) => (total.reasons[index] += count))
+    if (entry.selfMs !== undefined) {
+      total.selfMs = (total.selfMs ?? 0) + entry.selfMs
+    }
+    totals.set(id, total)
+  })
+}
+
+function getTop(stats: Map<string, ComponentStats>, count: number) {
+  return Array.from(stats.entries())
+    .sort((a, b) => b[1].renders - a[1].renders)
+    .slice(0, count)
 }
 
 function round(ms: number) {
@@ -401,18 +453,26 @@ function getCommitsInRange(start: RelativeTime, end: RelativeTime) {
 function countRenders(commit: CommitRecord) {
   let renders = 0
   commit.components.forEach((stats) => (renders += stats.renders))
+  commit.libraries.forEach((stats) => (renders += stats.renders))
   return renders
 }
 
 function toCommitEntry(commit: CommitRecord, start: RelativeTime): CommitEntry {
-  const top = Array.from(commit.components.entries())
-    .sort((a, b) => b[1].renders - a[1].renders)
-    .slice(0, MAX_COMPONENTS_PER_COMMIT)
   const entry: CommitEntry = {
     t: Math.round((commit.time - start) * 10) / 10,
     n: countRenders(commit),
-    c: Object.fromEntries(top.map(([id, stats]) => [id, [stats.renders, stats.reasons]])),
+    c: Object.fromEntries(
+      getTop(commit.components, MAX_COMPONENTS_PER_COMMIT).map(([id, stats]) => {
+        const owned = commit.owned.get(id)
+        return [id, owned ? [stats.renders, stats.reasons, Object.fromEntries(owned)] : [stats.renders, stats.reasons]]
+      })
+    ),
     w: round(commit.walkMs),
+  }
+  if (commit.libraries.size) {
+    entry.l = Object.fromEntries(
+      getTop(commit.libraries, MAX_COMPONENTS_PER_COMMIT).map(([id, stats]) => [id, stats.renders])
+    )
   }
   if (commit.durationMs !== undefined) {
     entry.d = round(commit.durationMs)

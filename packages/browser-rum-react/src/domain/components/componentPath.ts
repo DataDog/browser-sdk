@@ -9,7 +9,7 @@
 
 import { isReactAdapterEnabled, reportFiberFound } from './reactVersion'
 
-interface Stamp {
+export interface Stamp {
   id: string
   f: number
 }
@@ -54,13 +54,25 @@ function getFiber(element: Element): Fiber | undefined {
   }
 }
 
+// Stamp flag set by the build plugins on components from another package (a design system).
+const STAMP_FLAG_LIBRARY = 2
+
 // memo() and forwardRef() return objects wrapping the stamped function.
-export function getStampId(type: unknown): string | undefined {
+export function getStamp(type: unknown): Stamp | undefined {
   if (!type || (typeof type !== 'function' && typeof type !== 'object')) {
     return
   }
   const candidate = type as { $dd?: Stamp; render?: { $dd?: Stamp }; type?: { $dd?: Stamp } }
-  return (candidate.$dd ?? candidate.render?.$dd ?? candidate.type?.$dd)?.id
+  return candidate.$dd ?? candidate.render?.$dd ?? candidate.type?.$dd
+}
+
+export function getStampId(type: unknown): string | undefined {
+  return getStamp(type)?.id
+}
+
+export function isLibraryStamp(stamp: Stamp) {
+  // eslint-disable-next-line no-bitwise -- stamp flags are a bit field
+  return (stamp.f & STAMP_FLAG_LIBRARY) !== 0
 }
 
 export function getComponentPath(element: Element): ComponentPath | undefined {
