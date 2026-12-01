@@ -6,7 +6,7 @@ import type { LogsConfiguration } from '../../../../browser-logs/src/domain/conf
 import type { ContextManager } from '../context/contextManager'
 import { removeStorageListeners } from '../context/storeContextManager'
 import type { Configuration } from '../configuration'
-import { startGlobalContext } from './globalContext'
+import { startGlobalContext, startGlobalContextHook } from './globalContext'
 
 describe('logs global context', () => {
   let globalContext: ContextManager
@@ -44,6 +44,15 @@ describe('logs global context', () => {
         foo: 'bar',
       })
     })
+  })
+})
+
+describe('global context hook', () => {
+  it('should set the context from the given getter in root namespace when specified', () => {
+    const hook: Hook<any, any> = createHook()
+    startGlobalContextHook(hook, () => ({ id: '123', foo: 'bar' }), false)
+
+    expect(hook.trigger({ startTime: 0 as RelativeTime })).toEqual({ id: '123', foo: 'bar' })
   })
 })
 

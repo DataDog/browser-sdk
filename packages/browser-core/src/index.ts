@@ -124,7 +124,7 @@ export {
   buildAccountContextManager,
 } from './domain/contexts/accountContext'
 export { startTabContext } from './domain/contexts/tabContext'
-export { startGlobalContext, buildGlobalContextManager } from './domain/contexts/globalContext'
+export { startGlobalContext, startGlobalContextHook, buildGlobalContextManager } from './domain/contexts/globalContext'
 export { startUserContext, startUserContextHook, buildUserContextManager } from './domain/contexts/userContext'
 export type { User } from './domain/contexts/userContext'
 export type { Account } from './domain/contexts/accountContext'
