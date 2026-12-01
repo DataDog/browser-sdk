@@ -1,5 +1,6 @@
 import { clocksNow, toServerDuration } from '@datadog/js-core/time'
 import type { Duration, RelativeTime, ServerDuration } from '@datadog/js-core/time'
+import { installReactDevtoolsHook } from './installReactDevtoolsHook'
 
 /**
  * EXPERIMENTAL: component-level render data collected from `__REACT_DEVTOOLS_GLOBAL_HOOK__`.
@@ -41,11 +42,6 @@ interface Fiber {
   selfBaseDuration?: number
 }
 
-interface DevToolsHook {
-  onCommitFiberRoot?: (this: unknown, rendererId: number, root: { current: Fiber }, ...rest: unknown[]) => unknown
-  [key: string]: unknown
-}
-
 const COMPONENT_TAGS: Record<number, string> = {
   0: 'FunctionComponent',
   1: 'ClassComponent',
@@ -58,44 +54,37 @@ const SDK_WRAPPER_COMPONENTS = new Set(['ReactProfiler', 'Profiler', 'StandardPr
 const PERFORMED_WORK_FLAG = 0b1
 
 /**
- * Wrap the existing `__REACT_DEVTOOLS_GLOBAL_HOOK__` (React DevTools, react-refresh, ...) or create a
- * minimal one, and report the components rendered by each commit. React only registers with a hook
- * present when `react-dom` loads, so a hook created here is used only if `react-dom` loads later.
+ * Wrap the existing `__REACT_DEVTOOLS_GLOBAL_HOOK__` (React DevTools, react-refresh, ...) or install
+ * a minimal compatible hook, and report the components rendered by each commit. React only registers
+ * with a hook present when `react-dom` evaluates, so a hook installed here is used only if `react-dom`
+ * loads later (or if `installReactDevtoolsHook` / `@datadog/browser-rum-react/devtools-hook` ran first).
  */
 export function startComponentTreeCollection(onCommit: (commit: ComponentTreeCommit) => void): () => void {
-  const globalObject = window as unknown as { __REACT_DEVTOOLS_GLOBAL_HOOK__?: DevToolsHook }
-  if (!globalObject.__REACT_DEVTOOLS_GLOBAL_HOOK__) {
-    let nextRendererId = 1
-    globalObject.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
-      supportsFiber: true,
-      renderers: new Map(),
-      inject(this: { renderers: Map<number, unknown> }, renderer: unknown) {
-        const id = nextRendererId++
-        this.renderers.set(id, renderer)
-        return id
-      },
-      onCommitFiberUnmount: () => undefined,
-      onPostCommitFiberRoot: () => undefined,
-      checkDCE: () => undefined,
-    }
+  const hook = installReactDevtoolsHook()
+  if (!hook) {
+    return () => undefined
   }
-  const hook = globalObject.__REACT_DEVTOOLS_GLOBAL_HOOK__
+
   const originalOnCommitFiberRoot = hook.onCommitFiberRoot
+  let isStopped = false
 
   function wrappedOnCommitFiberRoot(this: unknown, rendererId: number, root: { current: Fiber }, ...rest: unknown[]) {
-    try {
-      const commit = collectCommit(root.current)
-      if (commit) {
-        onCommit(commit)
+    if (!isStopped) {
+      try {
+        const commit = collectCommit(root.current)
+        if (commit) {
+          onCommit(commit)
+        }
+      } catch {
+        // never break the app or the original hook
       }
-    } catch {
-      // never break the app or the original hook
     }
     return originalOnCommitFiberRoot?.call(this, rendererId, root, ...rest)
   }
   hook.onCommitFiberRoot = wrappedOnCommitFiberRoot
 
   return () => {
+    isStopped = true
     if (hook.onCommitFiberRoot === wrappedOnCommitFiberRoot) {
       hook.onCommitFiberRoot = originalOnCommitFiberRoot
     }
@@ -141,7 +130,10 @@ function resolveCommitStartTime(
 
   let earliestRenderStart: RelativeTime | undefined
   for (const render of renders) {
-    if (render.startTime !== undefined && (earliestRenderStart === undefined || render.startTime < earliestRenderStart)) {
+    if (
+      render.startTime !== undefined &&
+      (earliestRenderStart === undefined || render.startTime < earliestRenderStart)
+    ) {
       earliestRenderStart = render.startTime
     }
   }
@@ -179,7 +171,12 @@ function walkUpdate(fiber: Fiber, previous: Fiber, parentId: number, renders: Co
   }
 }
 
-function record(fiber: Fiber, phase: ComponentTreeRender['phase'], parentId: number, renders: ComponentTreeRender[]): number {
+function record(
+  fiber: Fiber,
+  phase: ComponentTreeRender['phase'],
+  parentId: number,
+  renders: ComponentTreeRender[]
+): number {
   const tag = COMPONENT_TAGS[fiber.tag]
   // eslint-disable-next-line no-bitwise
   if (!tag || (phase === 'update' && (fiber.flags & PERFORMED_WORK_FLAG) === 0)) {

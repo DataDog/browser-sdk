@@ -86,18 +86,72 @@ describe('startComponentTreeCollection', () => {
     ])
   })
 
-  it('wraps an existing hook and restores it on stop', () => {
-    const onCommitFiberRoot = jasmine.createSpy()
-    const hook = { onCommitFiberRoot }
+  it('chains an existing hook (preserving context, args, return value, and other properties) and restores it on stop', () => {
+    const existingInject = jasmine.createSpy('inject').and.returnValue(7)
+    const onCommitFiberRoot = jasmine.createSpy('onCommitFiberRoot').and.returnValue('original-return')
+    const hook = {
+      isDisabled: false,
+      supportsFiber: true,
+      renderers: new Map(),
+      inject: existingInject,
+      onCommitFiberRoot,
+      customFlag: true,
+    }
     ;(window as GlobalWithHook).__REACT_DEVTOOLS_GLOBAL_HOOK__ = hook
     const stop = start()
     const container = appendComponent(<Parent />)
-    commitToHook(container)
+    const key = Object.keys(container).find((k) => k.startsWith('__reactContainer$'))!
+    const root = (container as any)[key].stateNode
 
-    expect(onCommitFiberRoot).toHaveBeenCalledTimes(1)
+    const result = hook.onCommitFiberRoot(7, root, 3, false)
+
+    expect(result).toBe('original-return')
+    expect(onCommitFiberRoot.calls.mostRecent().object).toBe(hook)
+    expect(onCommitFiberRoot).toHaveBeenCalledOnceWith(7, root, 3, false)
+    expect(hook.inject).toBe(existingInject)
+    expect(hook.customFlag).toBe(true)
     expect(commits.length).toBe(1)
 
     stop()
     expect(hook.onCommitFiberRoot).toBe(onCommitFiberRoot)
+
+    // Subsequent commits invoke only the original hook, not the stopped collector
+    hook.onCommitFiberRoot(7, root, 3, false)
+    expect(onCommitFiberRoot).toHaveBeenCalledTimes(2)
+    expect(commits.length).toBe(1)
+  })
+
+  it('still calls the chained hook when the commit callback throws', () => {
+    const onCommitFiberRoot = jasmine.createSpy('onCommitFiberRoot')
+    const hook = { onCommitFiberRoot }
+    ;(window as GlobalWithHook).__REACT_DEVTOOLS_GLOBAL_HOOK__ = hook
+    const stop = startComponentTreeCollection(() => {
+      throw new Error('callback failure')
+    })
+    registerCleanupTask(stop)
+
+    const container = appendComponent(<Parent />)
+    expect(() => commitToHook(container)).not.toThrow()
+    expect(onCommitFiberRoot).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not clobber a later wrapper on stop and stops collecting', () => {
+    const originalOnCommit = jasmine.createSpy('original')
+    const hook: { onCommitFiberRoot?: (...args: any[]) => unknown } = { onCommitFiberRoot: originalOnCommit }
+    ;(window as GlobalWithHook).__REACT_DEVTOOLS_GLOBAL_HOOK__ = hook
+
+    const stop = start()
+    const sdkWrapper = hook.onCommitFiberRoot!
+    const outerWrapper = jasmine.createSpy('outer').and.callFake((...args: any[]) => sdkWrapper.apply(hook, args))
+    hook.onCommitFiberRoot = outerWrapper
+
+    stop()
+    expect(hook.onCommitFiberRoot).toBe(outerWrapper)
+
+    const container = appendComponent(<Parent />)
+    commitToHook(container)
+    expect(outerWrapper).toHaveBeenCalledTimes(1)
+    expect(originalOnCommit).toHaveBeenCalledTimes(1)
+    expect(commits.length).toBe(0)
   })
 })

@@ -1,5 +1,6 @@
 import { version as reactVersion } from 'react'
 import { toMajorVersionIntegration } from '@datadog/browser-core'
+import { registerCleanupTask } from '@datadog/browser-core/test'
 import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
 import { onRumInit, onRumStart, reactPlugin, resetReactPlugin, setReactRouterType } from './reactPlugin'
 
@@ -111,5 +112,46 @@ describe('reactPlugin', () => {
     onRumStart(callbackSpy)
 
     expect(callbackSpy).toHaveBeenCalledWith(addErrorSpy)
+  })
+
+  describe('collectComponentTree hook installation', () => {
+    let originalHook: unknown
+
+    beforeEach(() => {
+      originalHook = (window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__
+      delete (window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__
+      registerCleanupTask(() => {
+        if (originalHook === undefined) {
+          delete (window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__
+        } else {
+          ;(window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__ = originalHook
+        }
+      })
+    })
+
+    it('installs a minimal __REACT_DEVTOOLS_GLOBAL_HOOK__ during onInit when collectComponentTree is enabled', () => {
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises
+      reactPlugin({ collectComponentTree: true }).onInit({
+        publicApi: PUBLIC_API,
+        initConfiguration: { ...INIT_CONFIGURATION },
+      } as RumPluginOnInitOptions)
+
+      const hook = (window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__
+      expect(hook).toBeDefined()
+      expect(hook.isDisabled).toBe(false)
+      expect(hook.supportsFiber).toBe(true)
+      expect(hook.renderers).toEqual(jasmine.any(Map))
+      expect(hook.inject).toEqual(jasmine.any(Function))
+    })
+
+    it('does not install __REACT_DEVTOOLS_GLOBAL_HOOK__ when collectComponentTree is disabled', () => {
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises
+      reactPlugin().onInit({
+        publicApi: PUBLIC_API,
+        initConfiguration: { ...INIT_CONFIGURATION },
+      } as RumPluginOnInitOptions)
+
+      expect((window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__).toBeUndefined()
+    })
   })
 })

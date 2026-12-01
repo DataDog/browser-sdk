@@ -1,0 +1,8 @@
+{
+  "name": "@datadog/browser-rum-react/devtools-hook",
+  "private": true,
+  "sideEffects": true,
+  "main": "../cjs/entries/devtoolsHook.js",
+  "module": "../esm/entries/devtoolsHook.mjs",
+  "types": "../cjs/entries/devtoolsHook.d.ts"
+}

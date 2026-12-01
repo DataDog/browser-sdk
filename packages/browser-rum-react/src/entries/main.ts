@@ -4,6 +4,8 @@ export { ErrorBoundary, addReactError } from '../domain/error'
 export type { ErrorBoundaryFallback, ErrorBoundaryProps } from '../domain/error'
 export type { ReactPluginConfiguration, ReactPlugin } from '../domain/reactPlugin'
 export { reactPlugin } from '../domain/reactPlugin'
+export { installReactDevtoolsHook } from '../domain/componentTree'
+export type { ReactDevToolsHook } from '../domain/componentTree'
 // eslint-disable-next-line camelcase
 export { UNSTABLE_ReactComponentTracker, ReactProfiler } from '../domain/performance'
 export type { ReactProfilerContext } from '../domain/performance'
