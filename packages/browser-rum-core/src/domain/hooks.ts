@@ -34,6 +34,10 @@ export type AssembleTelemetryHook = Hook<{ startTime: RelativeTime }, DefaultTel
 // through the DOM types it holds, which the declaration build rejects as excessively deep.
 export interface EventCollectedHookParams {
   readonly eventType: RumEvent['type']
+  /**
+   * The assembled event, as it is about to be sent.
+   */
+  readonly event: Readonly<RumEvent>
   readonly domainContext: RumEventDomainContext<RawRumEvent['type']>
 }
 

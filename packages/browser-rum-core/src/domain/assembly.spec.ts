@@ -792,8 +792,8 @@ describe('rum assembly', () => {
   })
 
   describe('eventCollected hook', () => {
-    it('is triggered with the event type and domain context', () => {
-      const { lifeCycle, hooks } = setupAssemblyTestWithDefaults()
+    it('is triggered with the event type, the assembled event and the domain context', () => {
+      const { lifeCycle, hooks, serverRumEvents } = setupAssemblyTestWithDefaults()
       const eventCollectedSpy = jasmine.createSpy('eventCollected')
       hooks.eventCollected.register(eventCollectedSpy)
       const domainContext = { error: new Error('boom') } as RumEventDomainContext
@@ -802,6 +802,7 @@ describe('rum assembly', () => {
 
       expect(eventCollectedSpy).toHaveBeenCalledOnceWith({
         eventType: RumEventType.ERROR,
+        event: serverRumEvents[0],
         domainContext,
       })
     })
