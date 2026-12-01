@@ -19,7 +19,8 @@ export function sendDoraDeployments(): void {
     return
   }
 
-  const finishedAt = new Date().toISOString()
+  // Unix seconds: datadog-ci rejects ISO 8601 dates with fractional seconds, like the ones of toISOString()
+  const finishedAt = String(Math.floor(Date.now() / 1000))
 
   for (const service of SERVICES) {
     printLog(`Sending the DORA deployment of ${service} ${browserSdkVersion}...`)

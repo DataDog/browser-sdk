@@ -8,7 +8,8 @@ const ORG2_API_KEY = 'ORG2_API_KEY'
 const ENV_ORG2_PROD = { DD_API_KEY: ORG2_API_KEY, DD_SITE: 'datadoghq.com' }
 const STARTED_AT = '2026-11-26T08:00:00Z'
 const COMMIT_SHA = '0123456789abcdef0123456789abcdef01234567'
-const FINISHED_AT = '2026-11-26T10:00:00.000Z'
+const NOW = '2026-11-26T10:00:00.000Z'
+const FINISHED_AT = '1795687200'
 
 describe('sendDoraDeployments', () => {
   const commandMock = mock.fn<(...args: any[]) => any>()
@@ -29,7 +30,7 @@ describe('sendDoraDeployments', () => {
 
   beforeEach(() => {
     commands = mockCommandImplementation(commandMock)
-    mock.timers.enable({ apis: ['Date'], now: new Date(FINISHED_AT) })
+    mock.timers.enable({ apis: ['Date'], now: new Date(NOW) })
     process.env.CI_PIPELINE_CREATED_AT = STARTED_AT
     process.env.CI_COMMIT_SHA = COMMIT_SHA
   })
