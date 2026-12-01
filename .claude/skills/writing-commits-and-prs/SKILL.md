@@ -40,7 +40,7 @@ Every commit must be signed. `main` has a `required_signatures` ruleset, so a si
 - Fill every section of `.github/PULL_REQUEST_TEMPLATE.md`: Motivation (with the `Refs:` line), Changes, Test instructions, Checklist. The `manual-testing` skill produces Test instructions.
 - Write the description in [ASD-STE100 Simplified Technical English](<https://www.asd-ste100.org/>): short sentences, active voice, one idea per sentence, simple verbs (use, remove, keep, make sure).
 - In Changes, give a **Before** / **After** for each significant change. Describe the behavior, not the files: never list the changed files.
-- If a flow or a structure is easier to understand as a picture, draw a diagram with the `artifact-design` and `artifact-diagramming` skills. Most PRs do not need one.
+- If a flow or a structure is easier to understand as a picture, add a [Mermaid](<https://mermaid.js.org/>) diagram in a ` ```mermaid ` code block (GitHub renders it). Most PRs do not need one.
 - Don't touch `CHANGELOG.md`, it's generated at release.
 
 ## Common Mistakes
