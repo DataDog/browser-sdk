@@ -4,6 +4,7 @@ import type { MutationRecord } from '@datadog/js-core/dom'
 import { noop } from '@datadog/js-core/util'
 import { toServerDuration, addDuration, discardNegativeDuration } from '@datadog/js-core/time'
 import { SKIPPED } from '@datadog/js-core/assembly'
+import type { ElementDescription } from '../elementDescription'
 import type { RawRumActionEvent } from '../../rawRumEvent.types'
 import { RumEventType } from '../../rawRumEvent.types'
 import type { LifeCycle, RawRumEventCollectedData } from '../lifeCycle'
@@ -19,6 +20,8 @@ export type AutoAction = ClickAction
 
 export interface ActionContexts {
   findActionId: (startTime?: RelativeTime) => string[]
+  // Plugin descriptions of the targets of the click actions running at `startTime`.
+  findActionTargetDescriptions: (startTime?: RelativeTime) => ElementDescription[]
 }
 
 export const LONG_TASK_START_TIME_CORRECTION = 1 as Duration
@@ -54,6 +57,8 @@ export function startActionCollection(
       const clickActionId = clickActions?.findActionId(startTime) ?? []
       return manualActionId.concat(clickActionId)
     },
+    findActionTargetDescriptions: (startTime?: RelativeTime) =>
+      clickActions?.findActionTargetDescriptions(startTime) ?? [],
   }
 
   hooks.assembleEventDefaults.register(({ startTime, eventType }): DefaultRumEventAttributes | SKIPPED => {

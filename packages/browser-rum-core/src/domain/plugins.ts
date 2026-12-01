@@ -4,6 +4,7 @@ import type { StartRumResult } from '../boot/startRum'
 import type { RumInitConfiguration } from './configuration'
 import type { AssembleHook, EventCollectedHook } from './hooks'
 import type { ElementDescriber } from './elementDescription'
+import type { RequestStartHook } from './requestStartHook'
 
 /**
  * onInit plugin API options.
@@ -35,6 +36,11 @@ export interface RumPluginOnInitOptions {
    * is computed. Its result is passed to assemble hooks in the event's domain context.
    */
   registerElementDescriber: (describer: ElementDescriber) => { unregister: () => void }
+  /**
+   * Register a callback called synchronously when a fetch or XHR starts. Its result is passed to
+   * assemble hooks in the resource's domain context (`requestStartContext`).
+   */
+  registerRequestStartHook: (hook: RequestStartHook) => { unregister: () => void }
 }
 
 /**
@@ -51,6 +57,10 @@ export interface OnRumStartOptions {
    * Add a custom error to the RUM browser SDK.
    */
   addError?: StartRumResult['addError']
+  /**
+   * Plugin descriptions of the targets of the click actions running at `startTime`.
+   */
+  findActionTargetDescriptions?: StartRumResult['findActionTargetDescriptions']
 }
 
 /**

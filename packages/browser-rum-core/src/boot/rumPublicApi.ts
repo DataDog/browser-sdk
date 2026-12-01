@@ -761,6 +761,7 @@ export function makeRumPublicApi(
       callPluginsOnRumStart(configuration.plugins, {
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        findActionTargetDescriptions: startRumResult.findActionTargetDescriptions,
       })
 
       return startRumResult

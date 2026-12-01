@@ -25,9 +25,12 @@ import type { Tracer } from './tracing/tracer'
 import { startTracer } from './tracing/tracer'
 import type { SpanIdentifier, TraceIdentifier } from './tracing/identifier'
 import { findGraphQlConfiguration } from './resource/graphql'
+import type { RequestStartContext } from './requestStartHook'
 
 export interface CustomContext {
   requestIndex: number
+  // Set by request start hooks (requestStartHook.ts), in the fetch/XHR wrapper.
+  startContext?: RequestStartContext
   spanId?: SpanIdentifier
   traceId?: TraceIdentifier
   traceSampled?: boolean
@@ -61,6 +64,7 @@ export interface RequestCompleteEvent {
   isAborted: boolean
   isAbortedOnStart: boolean
   handlingStack?: string
+  startContext?: RequestStartContext
   requestBody?: unknown
   responseBody?: string
 }

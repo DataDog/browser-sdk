@@ -44,6 +44,7 @@ import type { ViewOptions } from '../domain/view/trackViews'
 import type { OperationOptions, FailureReason } from '../domain/vital/vitalCollection'
 import type { RumPlugin, RumPluginOnInitOptions } from '../domain/plugins'
 import { registerElementDescriber } from '../domain/elementDescription'
+import { registerRequestStartHook } from '../domain/requestStartHook'
 import { callPluginsOnInit, callPluginsOnRumStart } from '../domain/plugins'
 import { startTrackingConsentContext } from '../domain/contexts/trackingConsentContext'
 import type { StartRumResult } from './startRum'
@@ -324,7 +325,11 @@ export function createPreStartStrategy(
 
   function callAddedPluginOnRumStart(plugin: RumPlugin, startRumResult: StartRumResult) {
     callMonitored(() =>
-      callPluginsOnRumStart([plugin], { addEvent: startRumResult.addEvent, addError: startRumResult.addError })
+      callPluginsOnRumStart([plugin], {
+        addEvent: startRumResult.addEvent,
+        addError: startRumResult.addError,
+        findActionTargetDescriptions: startRumResult.findActionTargetDescriptions,
+      })
     )
   }
 
@@ -372,6 +377,7 @@ export function createPreStartStrategy(
         registerEventCollectedHook: hooks.eventCollected.register,
         isTrackingConsentGranted: trackingConsentState.isGranted,
         registerElementDescriber,
+        registerRequestStartHook,
       }
       const shouldContinue = callPluginsOnInit(initConfiguration.plugins, onInitOptions)
 

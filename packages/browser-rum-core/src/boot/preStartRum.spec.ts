@@ -910,7 +910,11 @@ describe('preStartRum', () => {
 
     it('calls onRumStart once RUM starts', async () => {
       const plugin = { name: 'a', onRumStart: jasmine.createSpy() }
-      const startRumResult = { addEvent: noop, addError: noop } as unknown as StartRumResult
+      const startRumResult = {
+        addEvent: noop,
+        addError: noop,
+        findActionTargetDescriptions: noop,
+      } as unknown as StartRumResult
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
       doStartRumSpy.and.returnValue(startRumResult)
 
@@ -923,6 +927,7 @@ describe('preStartRum', () => {
       expect(plugin.onRumStart).toHaveBeenCalledOnceWith({
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        findActionTargetDescriptions: startRumResult.findActionTargetDescriptions,
       })
     })
 

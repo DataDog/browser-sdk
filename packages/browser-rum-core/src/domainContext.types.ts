@@ -4,6 +4,7 @@
 
 import type { RumEventType } from './rawRumEvent.types'
 import type { ElementDescription } from './domain/elementDescription'
+import type { RequestStartContext } from './domain/requestStartHook'
 
 export type RumEventDomainContext<T extends RumEventType = any> = T extends typeof RumEventType.VIEW
   ? RumViewEventDomainContext
@@ -57,6 +58,12 @@ export interface RumResourceEventDomainContext {
   xhr: XMLHttpRequest | undefined
   isAborted: boolean
   handlingStack: string | undefined
+  /**
+   * Plugin contexts captured when the request started.
+   *
+   * @experimental
+   */
+  requestStartContext?: RequestStartContext
   requestInit: RequestInit | undefined
   requestInput: RequestInfo | undefined
   response: Response | undefined

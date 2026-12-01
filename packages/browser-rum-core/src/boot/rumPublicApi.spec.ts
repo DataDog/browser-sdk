@@ -30,6 +30,7 @@ import { startRum } from './startRum'
 const noopStartRum = (): ReturnType<StartRum> => ({
   addAction: () => undefined,
   addError: () => undefined,
+  findActionTargetDescriptions: () => [],
   addEvent: () => undefined,
   addTiming: () => undefined,
   setLoadingTime: () => undefined,

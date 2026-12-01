@@ -25,6 +25,7 @@ describe('internal context', () => {
 
     actionContexts = {
       findActionId: jasmine.createSpy('findActionId').and.returnValue('7890'),
+      findActionTargetDescriptions: () => [],
     }
 
     fakeLocation = buildLocation('/foo')

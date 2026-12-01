@@ -203,6 +203,7 @@ function getResourceDomainContext(
     isAborted: request ? request.isAborted : false,
     isWebSocket: false,
     handlingStack: request?.handlingStack,
+    ...(request?.startContext && { requestStartContext: request.startContext }),
     requestInit: request?.init,
     requestInput: request?.input as RequestInfo | undefined,
     response: request?.response,

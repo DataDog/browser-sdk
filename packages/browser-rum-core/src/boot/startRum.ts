@@ -236,6 +236,7 @@ export function startRumEventCollection(
     stopResource: resourceCollection.stopResource,
     addEvent: eventCollection.addEvent,
     addError,
+    findActionTargetDescriptions: actionCollection.actionContexts.findActionTargetDescriptions,
     addTiming,
     setLoadingTime,
     addFeatureFlagEvaluation: featureFlagContexts.addFeatureFlagEvaluation,

@@ -1,5 +1,5 @@
-import type { ClocksState, Duration, TimeStamp } from '@datadog/js-core/time'
-import { timeStampNow, timeStampToClocks, relativeToClocks } from '@datadog/js-core/time'
+import type { ClocksState, Duration, RelativeTime, TimeStamp } from '@datadog/js-core/time'
+import { elapsed, timeStampNow, timeStampToClocks, relativeToClocks } from '@datadog/js-core/time'
 import { PageExitReason } from '@datadog/browser-core'
 import { Observable, generateUUID } from '@datadog/js-core/util'
 import type { MutationRecord } from '@datadog/js-core/dom'
@@ -15,7 +15,7 @@ import type { ElementDescription } from '../elementDescription'
 import { getNodePrivacyLevel } from '../privacy'
 import { NodePrivacyLevel } from '../privacyConstants'
 import type { RumConfiguration } from '../configuration'
-import { startEventTracker } from '../eventTracker'
+import { EVENT_CONTEXT_TIME_OUT_DELAY, startEventTracker } from '../eventTracker'
 import type { StoppedEvent, DiscardedEvent, EventTracker } from '../eventTracker'
 import { getComposedPathSelector } from './getComposedPathSelector'
 import type { ClickChain } from './clickChain'
@@ -68,6 +68,21 @@ export function trackClickActions(
   configuration: RumConfiguration
 ) {
   const actionTracker = startEventTracker<ClickActionBase>(lifeCycle)
+  // Target descriptions by action ID, for events linked to a click after it ended.
+  const targetDescriptions = new Map<string, { description: ElementDescription; time: RelativeTime }>()
+  lifeCycle.subscribe(LifeCycleEventType.ACTION_STARTED, (action) => {
+    const description = (action.data as Partial<ClickActionBase>).target?.description
+    if (!description) {
+      return
+    }
+    const time = action.startClocks.relative
+    targetDescriptions.forEach((entry, id) => {
+      if (elapsed(entry.time, time) > EVENT_CONTEXT_TIME_OUT_DELAY) {
+        targetDescriptions.delete(id)
+      }
+    })
+    targetDescriptions.set(action.id, { description, time })
+  })
   const stopObservable = new Observable<void>()
   let currentClickChain: ClickChain | undefined
 
@@ -111,6 +126,11 @@ export function trackClickActions(
       actionTracker.stopAll()
     },
     findActionId: actionTracker.findId,
+    findActionTargetDescriptions: (startTime?: RelativeTime) =>
+      actionTracker
+        .findId(startTime)
+        .map((id) => targetDescriptions.get(id)?.description)
+        .filter((description): description is ElementDescription => !!description),
   }
 
   function appendClickToClickChain(click: Click) {
