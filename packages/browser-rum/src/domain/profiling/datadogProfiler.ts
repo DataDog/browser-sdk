@@ -53,10 +53,26 @@ export function createRumProfiler(
   function start() {
     if (!cleanupTasks.length) {
       cleanupTasks.push(
-        addEventListener(window, DOM_EVENT.VISIBILITY_CHANGE, handleVisibilityChange).stop,
-        addEventListener(window, DOM_EVENT.BEFORE_UNLOAD, handleBeforeUnload).stop,
-        lifeCycle.subscribe(LifeCycleEventType.SESSION_EXPIRED, () => stopProfiling()).unsubscribe,
-        lifeCycle.subscribe(LifeCycleEventType.SESSION_RENEWED, handleSessionRenewed).unsubscribe
+        addEventListener(window, DOM_EVENT.VISIBILITY_CHANGE, () => {
+          if (document.visibilityState === 'hidden') {
+            pauseProfilerInstance()
+          } else if (instance.state === 'paused' && document.visibilityState === 'visible') {
+            startNextProfilerInstance()
+          }
+        }).stop,
+        addEventListener(window, DOM_EVENT.BEFORE_UNLOAD, () => {
+          if (instance.state !== 'stopped') {
+            startNextProfilerInstance()
+          }
+        }).stop,
+        lifeCycle.subscribe(LifeCycleEventType.SESSION_EXPIRED, () => {
+          stopProfiling()
+        }).unsubscribe,
+        lifeCycle.subscribe(LifeCycleEventType.SESSION_RENEWED, () => {
+          if (instance.state === 'stopped' && isCurrentSessionSampled()) {
+            startProfiling()
+          }
+        }).unsubscribe
       )
     }
     startProfiling()
@@ -68,20 +84,16 @@ export function createRumProfiler(
     stopProfiling()
   }
 
-  // Start the profiler again when session is renewed
-  function handleSessionRenewed() {
-    const newSession = session.findTrackedSession()
+  function isCurrentSessionSampled(): boolean {
+    const currentSession = session.findTrackedSession()
 
-    if (
-      instance.state === 'stopped' &&
-      newSession &&
+    return (
+      currentSession !== undefined &&
       isSampled(
-        newSession.id,
+        currentSession.id,
         correctedChildSampleRate(configuration.sessionSampleRate, configuration.profilingSampleRate)
       )
-    ) {
-      startProfiling()
-    }
+    )
   }
 
   function startProfiling(): void {
@@ -253,25 +265,6 @@ export function createRumProfiler(
   }
 
   function handleSampleBufferFull(): void {
-    startNextProfilerInstance()
-  }
-
-  function handleVisibilityChange(): void {
-    if (document.visibilityState === 'hidden') {
-      pauseProfilerInstance()
-    } else if (instance.state === 'paused') {
-      startNextProfilerInstance()
-    }
-  }
-
-  function handleBeforeUnload(): void {
-    if (instance.state === 'stopped') {
-      return
-    }
-
-    // `unload` can in some cases be triggered while the page is still active (link to a different protocol like mailto:).
-    // We can immediately flush (by starting a new profiler instance) to make sure we receive the data, and at the same time keep the profiler active.
-    // In case of the regular unload, the profiler will be shut down anyway.
     startNextProfilerInstance()
   }
 
