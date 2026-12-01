@@ -8,6 +8,7 @@ const INIT_CONFIGURATION = {} as RumInitConfiguration
 const REGISTER_HOOKS = {
   registerAssembleEventHook: () => ({ unregister: () => undefined }),
   registerElementDescriber: () => ({ unregister: () => undefined }),
+  registerRequestStartHook: () => ({ unregister: () => undefined }),
 }
 
 describe('reactPlugin', () => {

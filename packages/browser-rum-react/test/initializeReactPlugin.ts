@@ -29,6 +29,7 @@ export function initializeReactPlugin({
     initConfiguration: initConfiguration as RumInitConfiguration,
     registerAssembleEventHook: () => ({ unregister: noop }),
     registerElementDescriber: () => ({ unregister: noop }),
+    registerRequestStartHook: () => ({ unregister: noop }),
   } as unknown as RumPluginOnInitOptions)
   plugin.onRumStart({
     addError,

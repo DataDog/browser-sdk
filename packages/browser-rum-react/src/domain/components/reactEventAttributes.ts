@@ -1,7 +1,34 @@
-import type { RumActionEventDomainContext, RumViewEventDomainContext } from '@datadog/browser-rum-core'
+import type {
+  ElementDescription,
+  RumActionEventDomainContext,
+  RumErrorEventDomainContext,
+  RumResourceEventDomainContext,
+  RumViewEventDomainContext,
+} from '@datadog/browser-rum-core'
+import type { RelativeTime } from '@datadog/js-core/time'
 import type { ReactTargetDescription } from './describeReactElement'
 import { getReactTargetDescription } from './describeReactElement'
+import type { ReactContext } from './reactRuntime'
+import { getCurrentReactContext, getErrorReactContext } from './reactRuntime'
 import { getViewRouteComponentIds } from './routeComponents'
+
+/**
+ * How a resource or an error was attributed to a component (spec §3.4):
+ * - `error_tag`: the error propagated out of the component's code (exact);
+ * - `captured`: it started while the component's code was running (exact);
+ * - `action_window`: it started during a click on the component (probable, or weak when clicks
+ * on several components were in progress).
+ */
+export type AttributionMethod = 'error_tag' | 'captured' | 'action_window'
+
+export interface ReactAttribution {
+  // Component IDs: the component itself, or the clicked component's path for `action_window`.
+  c: string[]
+  // Custom hook the code was created in.
+  hk?: string
+  m: AttributionMethod
+  q: 'exact' | 'probable' | 'weak'
+}
 
 // Wire format, under `_dd.react`. Only component IDs leave the browser: the backend resolves
 // them to names against the build's catalogue.
@@ -13,27 +40,78 @@ export interface ReactEventAttributes {
   lcp?: ReactTargetDescription
   cls?: ReactTargetDescription
   inp?: ReactTargetDescription
+  // Resource and error attribution.
+  a?: ReactAttribution
 }
 
-export function getReactEventAttributes(eventType: string, domainContext: unknown): ReactEventAttributes | undefined {
-  if (eventType === 'action') {
-    const target = getReactTargetDescription((domainContext as RumActionEventDomainContext).targetDescription)
-    return target && { t: target }
-  }
+export type FindActionTargetDescriptions = (startTime: RelativeTime) => ElementDescription[]
 
-  if (eventType === 'view') {
-    const { location, targetDescriptions } = domainContext as RumViewEventDomainContext
-    const attributes: ReactEventAttributes = {}
-    const route = getViewRouteComponentIds(location.pathname)
-    if (route) {
-      attributes.route = route
+export function getReactEventAttributes(
+  eventType: string,
+  domainContext: unknown,
+  startTime: RelativeTime,
+  findActionTargetDescriptions: FindActionTargetDescriptions | undefined
+): ReactEventAttributes | undefined {
+  switch (eventType) {
+    case 'action': {
+      const target = getReactTargetDescription((domainContext as RumActionEventDomainContext).targetDescription)
+      return target && { t: target }
     }
-    for (const vital of ['lcp', 'cls', 'inp'] as const) {
-      const target = getReactTargetDescription(targetDescriptions?.[vital])
-      if (target) {
-        attributes[vital] = target
-      }
+    case 'view':
+      return getViewAttributes(domainContext as RumViewEventDomainContext)
+    case 'resource': {
+      const context = (domainContext as RumResourceEventDomainContext).requestStartContext?.react as
+        ReactContext | undefined
+      const attribution = context
+        ? fromContext(context, 'captured')
+        : fromActionWindow(startTime, findActionTargetDescriptions)
+      return attribution && { a: attribution }
     }
-    return Object.keys(attributes).length ? attributes : undefined
+    case 'error': {
+      const { error } = domainContext as RumErrorEventDomainContext
+      const tagged = getErrorReactContext(error)
+      const current = tagged ? undefined : getCurrentReactContext()
+      const attribution = tagged
+        ? fromContext(tagged, 'error_tag')
+        : current
+          ? fromContext(current, 'captured')
+          : fromActionWindow(startTime, findActionTargetDescriptions)
+      return attribution && { a: attribution }
+    }
   }
+}
+
+function getViewAttributes({ location, targetDescriptions }: RumViewEventDomainContext) {
+  const attributes: ReactEventAttributes = {}
+  const route = getViewRouteComponentIds(location.pathname)
+  if (route) {
+    attributes.route = route
+  }
+  for (const vital of ['lcp', 'cls', 'inp'] as const) {
+    const target = getReactTargetDescription(targetDescriptions?.[vital])
+    if (target) {
+      attributes[vital] = target
+    }
+  }
+  return Object.keys(attributes).length ? attributes : undefined
+}
+
+function fromContext(context: ReactContext, method: 'captured' | 'error_tag'): ReactAttribution {
+  return { c: [context.c], ...(context.hk && { hk: context.hk }), m: method, q: 'exact' }
+}
+
+// RUM already links events that start during a click action to it (`action.id`): they inherit
+// the clicked component's path. Clicks are listed most recent first.
+function fromActionWindow(
+  startTime: RelativeTime,
+  findActionTargetDescriptions: FindActionTargetDescriptions | undefined
+): ReactAttribution | undefined {
+  const paths = (findActionTargetDescriptions?.(startTime) ?? [])
+    .map((description) => getReactTargetDescription(description)?.c)
+    .filter((path): path is string[] => !!path)
+  if (paths.length === 0) {
+    return
+  }
+  const isAmbiguous = paths.some((path) => path.join() !== paths[0].join())
+  return { c: paths[0], m: 'action_window', q: isAmbiguous ? 'weak' : 'probable' }
 }

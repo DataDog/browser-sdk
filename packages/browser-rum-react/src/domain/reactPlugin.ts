@@ -5,6 +5,8 @@ import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-r
 import { getReactBuildId } from './components/reactBuild'
 import { describeReactElement } from './components/describeReactElement'
 import { getReactEventAttributes } from './components/reactEventAttributes'
+import type { FindActionTargetDescriptions } from './components/reactEventAttributes'
+import { getCurrentReactContext } from './components/reactRuntime'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
@@ -13,6 +15,7 @@ type StartSubscriber = (addError: StartRumResult['addError']) => void
 let globalPublicApi: RumPublicApi | undefined
 let globalConfiguration: ReactPluginConfiguration | undefined
 let globalAddError: StartRumResult['addError'] | undefined
+let globalFindActionTargetDescriptions: FindActionTargetDescriptions | undefined
 let routerType: ReactRouterType | undefined
 
 const onRumInitSubscribers: InitSubscriber[] = []
@@ -64,12 +67,22 @@ export type ReactPlugin = Required<RumPlugin>
 export function reactPlugin(configuration: ReactPluginConfiguration = {}): ReactPlugin {
   return {
     name: 'react',
-    onInit({ publicApi, initConfiguration, registerAssembleEventHook, registerElementDescriber }) {
+    onInit({
+      publicApi,
+      initConfiguration,
+      registerAssembleEventHook,
+      registerElementDescriber,
+      registerRequestStartHook,
+    }) {
       registerElementDescriber(describeReactElement)
+      registerRequestStartHook(() => {
+        const context = getCurrentReactContext()
+        return context && { react: context }
+      })
       // The build ID keys the component catalogue the backend resolves component IDs with.
-      registerAssembleEventHook(({ eventType, domainContext }) => {
+      registerAssembleEventHook(({ eventType, domainContext, startTime }) => {
         const buildId = getReactBuildId()
-        const react = getReactEventAttributes(eventType, domainContext)
+        const react = getReactEventAttributes(eventType, domainContext, startTime, globalFindActionTargetDescriptions)
         if (!buildId && !react) {
           return SKIPPED
         }
@@ -88,8 +101,9 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
         initConfiguration.trackViewsManually = true
       }
     },
-    onRumStart({ addError }) {
+    onRumStart({ addError, findActionTargetDescriptions }) {
       globalAddError = addError
+      globalFindActionTargetDescriptions = findActionTargetDescriptions
       for (const subscriber of onRumStartSubscribers) {
         if (addError) {
           subscriber(addError)
@@ -130,6 +144,7 @@ export function resetReactPlugin() {
   globalPublicApi = undefined
   globalConfiguration = undefined
   globalAddError = undefined
+  globalFindActionTargetDescriptions = undefined
   routerType = undefined
   onRumInitSubscribers.length = 0
   onRumStartSubscribers.length = 0

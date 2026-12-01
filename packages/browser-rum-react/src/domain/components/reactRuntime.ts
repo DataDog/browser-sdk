@@ -1,0 +1,32 @@
+import { globalObject } from '@datadog/js-core/util'
+
+/**
+ * Component context recorded by the build plugins' instrumentation: `c` is the component ID,
+ * `hk` the custom hook the running function was created in, if any.
+ */
+export interface ReactContext {
+  c: string
+  hk?: string
+}
+
+// The runtime injected at the top of every chunk by the build plugins (`rum.react`), version 2+.
+interface ReactRuntime {
+  v: number
+  current: () => ReactContext | undefined
+  tag: (error: unknown) => ReactContext | undefined
+}
+
+function getReactRuntime(): ReactRuntime | undefined {
+  const runtime = (globalObject as { $dd_rc?: ReactRuntime }).$dd_rc
+  return runtime && runtime.v >= 2 ? runtime : undefined
+}
+
+// The component whose code is running now, read synchronously when a request or an error starts.
+export function getCurrentReactContext(): ReactContext | undefined {
+  return getReactRuntime()?.current()
+}
+
+// The component an error was thrown in, tagged when it propagated out of instrumented code.
+export function getErrorReactContext(error: unknown): ReactContext | undefined {
+  return getReactRuntime()?.tag(error)
+}
