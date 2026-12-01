@@ -805,6 +805,46 @@ Error: foo
     })
   })
 
+  it('should parse Firefox errors with moz-extension: URLs', () => {
+    const stackFrames = computeStackTrace(CapturedExceptions.FIREFOX_EXTENSION_URL)
+
+    expect(stackFrames.stack.length).toEqual(2)
+    expect(stackFrames.stack[0]).toEqual({
+      args: [],
+      column: 37379,
+      func: 'injected',
+      line: 85,
+      url: 'moz-extension://<id>/content/index.js',
+    })
+    expect(stackFrames.stack[1]).toEqual({
+      args: [],
+      column: 5,
+      func: '?',
+      line: 12,
+      url: 'https://example.com/js/app.js',
+    })
+  })
+
+  it('should parse Safari errors with safari-web-extension: URLs', () => {
+    const stackFrames = computeStackTrace(CapturedExceptions.SAFARI_EXTENSION_URL)
+
+    expect(stackFrames.stack.length).toEqual(2)
+    expect(stackFrames.stack[0]).toEqual({
+      args: [],
+      column: 37379,
+      func: 'injected',
+      line: 85,
+      url: 'safari-web-extension://<id>/content/index.js',
+    })
+    expect(stackFrames.stack[1]).toEqual({
+      args: [],
+      column: 5,
+      func: '?',
+      line: 12,
+      url: 'https://example.com/js/app.js',
+    })
+  })
+
   it('should parse Firefox errors with eval URLs', () => {
     const stackFrames = computeStackTrace(CapturedExceptions.FIREFOX_43_EVAL)
 
