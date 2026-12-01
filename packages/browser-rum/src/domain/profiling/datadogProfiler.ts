@@ -9,13 +9,7 @@ import { monitorError } from '@datadog/js-core/monitor'
 
 import type { LifeCycle, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
 import { LifeCycleEventType } from '@datadog/browser-rum-core'
-import type {
-  RumProfilerInstance,
-  RumProfilerRunningInstance,
-  RUMProfiler,
-  RUMProfilerConfiguration,
-  RumProfilerStoppedInstance,
-} from './types'
+import type { RumProfilerInstance, RumProfilerRunningInstance, RUMProfiler, RUMProfilerConfiguration } from './types'
 import type { ProfilingContextManager } from './profilingContext'
 import { takeEarlyCollectionProfiler } from './earlyCollectionProfiler'
 import type { EarlyCollectionProfiler } from './earlyCollectionProfiler'
@@ -51,24 +45,35 @@ export function createRumProfiler(
     emitPayload
   )
 
-  // Global clean-up tasks for listeners that are not specific to a profiler instance (eg. visibility change, before unload)
-  const globalCleanupTasks: Array<() => void> = []
+  const cleanupTasks: Array<() => void> = []
 
-  let instance: RumProfilerInstance = { state: 'stopped', stateReason: 'initializing' }
+  let instance: RumProfilerInstance = { state: 'stopped' }
   let quotaCheckGeneration = 0
 
-  // Stops the profiler when session expires
-  lifeCycle.subscribe(LifeCycleEventType.SESSION_EXPIRED, () => {
-    stopProfiling('session-expired')
-  })
+  function start() {
+    if (!cleanupTasks.length) {
+      cleanupTasks.push(
+        addEventListener(window, DOM_EVENT.VISIBILITY_CHANGE, handleVisibilityChange).stop,
+        addEventListener(window, DOM_EVENT.BEFORE_UNLOAD, handleBeforeUnload).stop,
+        lifeCycle.subscribe(LifeCycleEventType.SESSION_EXPIRED, () => stopProfiling()).unsubscribe,
+        lifeCycle.subscribe(LifeCycleEventType.SESSION_RENEWED, handleSessionRenewed).unsubscribe
+      )
+    }
+    startProfiling()
+  }
+
+  function stop() {
+    cleanupTasks.forEach((task) => task())
+    cleanupTasks.length = 0
+    stopProfiling()
+  }
 
   // Start the profiler again when session is renewed
-  lifeCycle.subscribe(LifeCycleEventType.SESSION_RENEWED, () => {
+  function handleSessionRenewed() {
     const newSession = session.findTrackedSession()
 
     if (
       instance.state === 'stopped' &&
-      (instance.stateReason === 'session-expired' || instance.stateReason === 'quota_ko') &&
       newSession &&
       isSampled(
         newSession.id,
@@ -77,18 +82,12 @@ export function createRumProfiler(
     ) {
       startProfiling()
     }
-  })
+  }
 
   function startProfiling(): void {
     if (instance.state === 'running') {
       return
     }
-
-    // Add global clean-up tasks for listeners that are not specific to a profiler instance (eg. visibility change, before unload)
-    globalCleanupTasks.push(
-      addEventListener(window, DOM_EVENT.VISIBILITY_CHANGE, handleVisibilityChange).stop,
-      addEventListener(window, DOM_EVENT.BEFORE_UNLOAD, handleBeforeUnload).stop
-    )
 
     // Start profiler instance. When collection was started by the early
     // collection package (a standalone snippet evaluated before the SDK
@@ -105,7 +104,7 @@ export function createRumProfiler(
     }
     // Optimistic: profiler already recording, only gates sending.
     // Generation counter invalidates results from a prior session (incremented on each start() call).
-    // State guard handles within-session cancellation (user stop, session expiry, etc.).
+    // State guard handles cancellation within the session (cleanup, session expiry, etc.).
     const checkGeneration = ++quotaCheckGeneration
     const sessionId = session.findTrackedSession()?.id
     if (sessionId) {
@@ -116,29 +115,22 @@ export function createRumProfiler(
             (instance.state === 'running' || instance.state === 'paused') &&
             result.decision === 'quota_ko'
           ) {
-            stopProfiling('quota_ko', result.reason)
+            stopProfiling(result.reason)
           }
         })
         .catch(monitorError)
     }
   }
 
-  function stopProfiling(reason: RumProfilerStoppedInstance['stateReason'], quotaReason?: QuotaReason) {
-    // Preserve the stop reason unless the user explicitly stops the profiler.
-    if (instance.state !== 'stopped' || reason === 'stopped-by-user') {
-      const previousInstance = instance
+  function stopProfiling(quotaReason?: QuotaReason) {
+    const previousInstance = instance
 
-      // Update state synchronously so SESSION_RENEWED check works immediately
-      instance = { state: 'stopped', stateReason: reason }
+    // Update state synchronously so SESSION_RENEWED check works immediately
+    instance = { state: 'stopped' }
 
-      if (previousInstance.state === 'running') {
-        stopRunningProfiler(previousInstance, { discard: reason === 'quota_ko' })
-      }
+    if (previousInstance.state === 'running') {
+      stopRunningProfiler(previousInstance, { discard: quotaReason !== undefined })
     }
-
-    // Cleanup global listeners and reset the array to prevent accumulation across start/stop cycles
-    globalCleanupTasks.forEach((task) => task())
-    globalCleanupTasks.length = 0
 
     // Update Profiling status once the Profiler has been stopped.
     profilingContextManager.set({ status: 'stopped', error_reason: undefined, quota_reason: quotaReason })
@@ -278,6 +270,10 @@ export function createRumProfiler(
   }
 
   function handleBeforeUnload(): void {
+    if (instance.state === 'stopped') {
+      return
+    }
+
     // `unload` can in some cases be triggered while the page is still active (link to a different protocol like mailto:).
     // We can immediately flush (by starting a new profiler instance) to make sure we receive the data, and at the same time keep the profiler active.
     // In case of the regular unload, the profiler will be shut down anyway.
@@ -296,5 +292,5 @@ export function createRumProfiler(
     return instance.state === 'paused'
   }
 
-  return { start: startProfiling, stop: () => stopProfiling('stopped-by-user'), isStopped, isRunning, isPaused }
+  return { start, stop, isStopped, isRunning, isPaused }
 }
