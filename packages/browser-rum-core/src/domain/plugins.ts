@@ -1,8 +1,12 @@
 import { isThenable } from '@datadog/browser-core'
+import type { DeflateEncoderStreamId, Encoder, SessionManager } from '@datadog/browser-core'
+import type { EndpointBuilder } from '@datadog/js-core/transport'
 import type { RumPublicApi } from '../boot/rumPublicApi'
 import type { StartRumResult } from '../boot/startRum'
-import type { RumInitConfiguration } from './configuration'
+import type { RumConfiguration, RumInitConfiguration } from './configuration'
 import type { AssembleHook, EventCollectedHook } from './hooks'
+import type { LifeCycle } from './lifeCycle'
+import type { ViewHistory } from './contexts/viewHistory'
 
 /**
  * onInit plugin API options.
@@ -45,6 +49,34 @@ export interface OnRumStartOptions {
    * Add a custom error to the RUM browser SDK.
    */
   addError?: StartRumResult['addError']
+  /**
+   * Endpoint builder for the profiling intake. Can be used by plugins to send profiling events
+   * to the same endpoint as the browser CPU profiler.
+   */
+  profilingEndpointBuilder?: EndpointBuilder
+  /**
+   * RUM configuration. Can be used by plugins to access SDK settings such as applicationId,
+   * profilingSampleRate, and other profiling endpoint options.
+   */
+  configuration?: RumConfiguration
+  /**
+   * LifeCycle instance. Can be used by plugins to subscribe to RUM lifecycle events such as
+   * SESSION_EXPIRED, SESSION_RENEWED, and VIEW_CREATED.
+   */
+  lifeCycle?: LifeCycle
+  /**
+   * Session manager. Can be used by plugins to find the currently tracked session.
+   */
+  session?: SessionManager
+  /**
+   * View history. Can be used by plugins to find the current view context.
+   */
+  viewHistory?: ViewHistory
+  /**
+   * Factory function to create a deflate encoder for a given stream. Can be used by plugins
+   * to compress profile attachments using the same encoder as the browser CPU profiler.
+   */
+  createEncoder?: (streamId: DeflateEncoderStreamId) => Encoder
 }
 
 /**

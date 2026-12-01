@@ -34,6 +34,7 @@ import {
   display,
 } from '@datadog/browser-core'
 import { monitor, callMonitored } from '@datadog/js-core/monitor'
+import { createEndpointBuilder } from '@datadog/js-core/transport'
 
 import type { LifeCycle } from '../domain/lifeCycle'
 import type { ViewHistory } from '../domain/contexts/viewHistory'
@@ -761,6 +762,12 @@ export function makeRumPublicApi(
       callPluginsOnRumStart(configuration.plugins, {
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        profilingEndpointBuilder: createEndpointBuilder(configuration, 'profile'),
+        configuration,
+        lifeCycle: startRumResult.lifeCycle,
+        session: startRumResult.sessionManager,
+        viewHistory: startRumResult.viewHistory,
+        createEncoder,
       })
 
       return startRumResult
