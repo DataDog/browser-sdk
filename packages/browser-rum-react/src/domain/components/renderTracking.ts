@@ -2,6 +2,7 @@ import { globalObject } from '@datadog/js-core/util'
 import { relativeNow } from '@datadog/js-core/time'
 import type { RelativeTime } from '@datadog/js-core/time'
 import { getStampId } from './componentPath'
+import { isSupportedReactVersion, reportUnsupportedReact } from './reactVersion'
 import type { CommitTrigger } from './renderTriggers'
 import { getCommitTrigger, startTriggerTracking, stopTriggerTracking } from './renderTriggers'
 
@@ -113,7 +114,6 @@ const MAX_COMMITS_PER_VIEW = 50
 const MAX_COMPONENTS_PER_COMMIT = 5
 const MAX_ORIGINS_PER_COMMIT = 5
 const RECORD_RETENTION = 5 * 60 * 1000
-const SUPPORTED_MAJORS = ['18', '19']
 
 let commits: CommitRecord[] = []
 let isTracking = false
@@ -128,7 +128,8 @@ export function startRenderTracking(sampleRate: number) {
   devtools.onCommit((root, rendererId) => {
     const renderer = devtools.renderers.find((candidate) => candidate.id === rendererId)
     // Fail closed on React versions the walk wasn't checked against.
-    if (!renderer?.version || !SUPPORTED_MAJORS.includes(renderer.version.split('.')[0])) {
+    if (!isSupportedReactVersion(renderer?.version)) {
+      reportUnsupportedReact([renderer?.version])
       return
     }
     recordCommit(root.current)

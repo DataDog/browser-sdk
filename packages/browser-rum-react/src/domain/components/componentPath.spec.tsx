@@ -79,4 +79,24 @@ describe('getComponentPath', () => {
   it('returns undefined for elements React did not render', () => {
     expect(getComponentPath(document.createElement('div'))).toBeUndefined()
   })
+
+  describe('on React versions the readers were not checked against', () => {
+    afterEach(() => {
+      delete (window as { $dd_rc?: unknown }).$dd_rc
+    })
+
+    it('returns no path', () => {
+      ;(window as { $dd_rc?: unknown }).$dd_rc = { devtools: { renderers: [{ id: 1, version: '20.0.0' }] } }
+      const container = appendComponent(<Page>text</Page>)
+
+      expect(getComponentPath(container.querySelector('main')!)).toBeUndefined()
+    })
+
+    it('returns paths when every renderer is a supported major', () => {
+      ;(window as { $dd_rc?: unknown }).$dd_rc = { devtools: { renderers: [{ id: 1, version: '19.3.1' }] } }
+      const container = appendComponent(<Page>text</Page>)
+
+      expect(getComponentPath(container.querySelector('main')!)?.ids).toEqual(['page0001'])
+    })
+  })
 })

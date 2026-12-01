@@ -4,8 +4,10 @@
  * `return` chain, root first.
  *
  * React internals used here, stable from React 17 to 19: the `__reactFiber$<random>` key on host
- * nodes, and the fiber `tag`, `type` and `return` fields.
+ * nodes, and the fiber `tag`, `type` and `return` fields. Paths are only read on supported majors.
  */
+
+import { isReactAdapterEnabled, reportFiberFound } from './reactVersion'
 
 interface Stamp {
   id: string
@@ -62,9 +64,15 @@ export function getStampId(type: unknown): string | undefined {
 }
 
 export function getComponentPath(element: Element): ComponentPath | undefined {
+  if (!isReactAdapterEnabled()) {
+    return
+  }
   const ids: string[] = []
   const host: string[] = []
   let fiber: Fiber | null | undefined = getFiber(element)
+  if (fiber) {
+    reportFiberFound()
+  }
 
   for (let depth = 0; fiber && depth < MAX_FIBER_DEPTH; depth += 1, fiber = fiber.return) {
     if (COMPOSITE_TAGS.has(fiber.tag)) {
