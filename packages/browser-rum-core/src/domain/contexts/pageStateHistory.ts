@@ -88,8 +88,10 @@ export function startPageStateHistory(
     { capture: true }
   )
 
-  // The page exit listener fires before the listener above, so record the state here first, or the
-  // view update sent on that exit would end with the previous state.
+  // Record the exit state here, before later subscribers such as trackViews build the view update
+  // in the same urgent flush. The DOM listener above can run too late: the page exit observable
+  // registers its visibilitychange and freeze listeners first, and for pagehide the order would rely
+  // on capture listeners running first at the target.
   const urgentFlushSubscription =
     lifeCycle && isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)
       ? lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
@@ -97,6 +99,9 @@ export function startPageStateHistory(
             addPageState(PageState.HIDDEN)
           } else if (reason === PageExitReason.FROZEN) {
             addPageState(PageState.FROZEN)
+          } else if (reason === PageExitReason.PAGE_TERMINATED) {
+            // Emitted only for a pagehide that does not enter the back/forward cache.
+            addPageState(PageState.TERMINATED)
           }
         })
       : undefined

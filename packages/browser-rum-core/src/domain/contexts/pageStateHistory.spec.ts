@@ -269,7 +269,32 @@ describe('pageStateHistory', () => {
     ;[
       { reason: PageExitReason.HIDDEN, state: PageState.HIDDEN },
       { reason: PageExitReason.FROZEN, state: PageState.FROZEN },
+      { reason: PageExitReason.PAGE_TERMINATED, state: PageState.TERMINATED },
     ].forEach(({ reason, state }) => {
+      it(`ends the page states of a view assembled later in the ${reason} urgent flush with ${state}`, () => {
+        addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+        const lifeCycle = new LifeCycle()
+        const pageStateHistory = startPageStateHistory(hook, undefined, lifeCycle)
+        registerCleanupTask(pageStateHistory.stop)
+        // trackViews subscribes after pageStateHistory (startRum creates it first) and assembles its
+        // view update inside the same urgent flush, so it must already see the exit state.
+        let pageStates: Array<{ state: PageState }> | undefined
+        const subscription = lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, () => {
+          const attributes = hook.trigger({
+            eventType: 'view',
+            startTime: clock.relative(0),
+            duration: 10 as Duration,
+          } as AssembleHookParams) as unknown as { _dd: { page_states: Array<{ state: PageState }> } }
+          pageStates = attributes._dd.page_states
+        })
+        registerCleanupTask(() => subscription.unsubscribe())
+
+        clock.tick(10)
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, reason)
+
+        expect(pageStates?.[pageStates.length - 1].state).toBe(state)
+      })
+
       it(`records ${state} on the ${reason} urgent flush with view_update_on_page_exit`, () => {
         addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
         const lifeCycle = new LifeCycle()
