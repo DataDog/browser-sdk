@@ -1,3 +1,4 @@
+import '@datadog/browser-rum-react/devtools-hook'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { datadogRum } from '@datadog/browser-rum'
