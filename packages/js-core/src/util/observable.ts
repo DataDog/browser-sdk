@@ -130,11 +130,11 @@ export class BufferedObservable<T> extends Observable<T> {
    * @param maxBufferSize - Maximum number of values kept in the buffer. When exceeded, the oldest
    * value is dropped.
    * @param onDrop - Called on {@link BufferedObservable.unbuffer} with the number of values that
-   * were dropped because the buffer was full, if any, and the values that were kept.
+   * were dropped because the buffer was full, if any.
    */
   constructor(
     private maxBufferSize: number,
-    private onDrop?: (count: number, keptValues: readonly T[]) => void
+    private onDrop?: (count: number) => void
   ) {
     super()
   }
@@ -200,7 +200,7 @@ export class BufferedObservable<T> extends Observable<T> {
   unbuffer() {
     queueMicrotask(() => {
       if (this.droppedCount > 0 && this.onDrop) {
-        this.onDrop(this.droppedCount, this.buffer.slice())
+        this.onDrop(this.droppedCount)
       }
       this.maxBufferSize = this.buffer.length = 0
     })

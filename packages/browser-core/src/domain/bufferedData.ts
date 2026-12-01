@@ -33,12 +33,14 @@ export type BufferedData =
  * each instrumented call serializes its parameters.
  */
 export function startBufferingData(consoleApis: ConsoleApiName[] = Object.values(ConsoleApiName)) {
-  // Values notified per type, for the dropped data telemetry
+  // Per-type counts for the dropped data telemetry. `bufferedTypes` mirrors the types of the
+  // values kept by `observable` (same limit, oldest dropped first), to know which ones are dropped.
+  // It is removed once `observable` is unbuffered.
   const notifiedCountByType = [0, 0, 0, 0]
+  const droppedCountByType = [0, 0, 0, 0]
+  let bufferedTypes: BufferedDataType[] | undefined = []
 
-  const observable = new BufferedObservable<BufferedData>(BUFFER_LIMIT, (count, keptValues) => {
-    const droppedCountByType = notifiedCountByType.slice()
-    keptValues.forEach(({ type }) => droppedCountByType[type]--)
+  const observable = new BufferedObservable<BufferedData>(BUFFER_LIMIT, (count) => {
     // monitor-until: 2027-05-31 (see if early runtime errors are dropped, and the effect of #5206)
     addTelemetryDebug('Early data collection dropped data on unbuffer', {
       count,
@@ -52,8 +54,24 @@ export function startBufferingData(consoleApis: ConsoleApiName[] = Object.values
     source: Observable<Extract<BufferedData, { type: T }>['data']>
   ) {
     return source.subscribe((data) => {
-      notifiedCountByType[type]++
+      if (bufferedTypes) {
+        notifiedCountByType[type]++
+        bufferedTypes.push(type)
+        if (bufferedTypes.length > BUFFER_LIMIT) {
+          droppedCountByType[bufferedTypes.shift()!]++
+        }
+      }
       observable.notify({ type, data } as BufferedData)
+    })
+  }
+
+  // The observable calls `onDrop` in a microtask. Queue the removal after it, so that `onDrop` reads
+  // the counts of all the values notified until then.
+  const unbuffer = observable.unbuffer.bind(observable)
+  observable.unbuffer = () => {
+    unbuffer()
+    queueMicrotask(() => {
+      bufferedTypes = undefined
     })
   }
 
