@@ -170,6 +170,9 @@ export function onEntry(
  * so the handle doesn't keep them alive once the function has exited. The exit hooks get them again
  * when they may have changed: the arguments when the function may reassign a parameter, and the
  * receiver when it's the alias that `super()` sets in a derived class constructor.
+ *
+ * The exit hooks release them once they've reported every probe: if one throws first, the generated
+ * catch hands the same handle to the throw hook, which reports the remaining probes with them.
  */
 function releaseInvocationContext(invocation: InvocationHandle): void {
   invocation.self = undefined
@@ -221,7 +224,10 @@ export function onReturn(
   args: Record<string, any> = invocation.args ?? {},
   self: any = invocation.self
 ): any {
-  releaseInvocationContext(invocation)
+  // Still the function's probes if `onEntry` threw
+  if (Array.isArray(invocation)) {
+    return value
+  }
   const end = performance.now()
   const captureCtx: CaptureContext = { deadline: performance.now() + SNAPSHOT_TIMEOUT_MS, timedOut: false }
   const entries = invocation.entries
@@ -299,6 +305,7 @@ export function onReturn(
     queueDebuggerSnapshot(result)
   }
 
+  releaseInvocationContext(invocation)
   return value
 }
 
@@ -320,7 +327,10 @@ export function onThrow(
   args: Record<string, any> = invocation.args ?? {},
   self: any = invocation.self
 ): void {
-  releaseInvocationContext(invocation)
+  // Still the function's probes if `onEntry` threw
+  if (Array.isArray(invocation)) {
+    return
+  }
   const end = performance.now()
   const captureCtx: CaptureContext = { deadline: performance.now() + SNAPSHOT_TIMEOUT_MS, timedOut: false }
   const entries = invocation.entries
@@ -401,6 +411,8 @@ export function onThrow(
 
     queueDebuggerSnapshot(result)
   }
+
+  releaseInvocationContext(invocation)
 }
 
 /**
@@ -474,8 +486,8 @@ export interface ExceptionSnapshot {
   timestamp: number
   message: string
   /**
-   * ID of the instrumented function. It's opaque, so Datadog finds the function's file and name in
-   * the symbols that the build plugin uploads.
+   * ID of the instrumented function, as the build plugin generates it. It's opaque: the SDK doesn't
+   * know the function's file and name.
    */
   functionId: string
   stack: StackFrame[]

@@ -118,12 +118,16 @@ export function onCatch(
   functionId: string,
   error: unknown,
   self: unknown,
-  args: Record<string, unknown> = {},
+  args?: Record<string, unknown>,
   handle?: InvocationHandle | InitializedProbe[]
 ): void {
-  // The probes come first: none of Exception Replay's checks apply to them
+  // The probes come first: none of Exception Replay's checks apply to them. Capturing for them reads
+  // application values too, so Exception Replay ignores the exceptions that capture throws.
   if (handle && !Array.isArray(handle)) {
+    const wasCatchInProgress = catchInProgress
+    catchInProgress = true
     callMonitored(onThrow, undefined, [handle, error, args, self])
+    catchInProgress = wasCatchInProgress
   }
 
   if (!pluginRegistered) {
@@ -173,7 +177,7 @@ export function onCatch(
       exception.frames.push({
         functionId,
         timestamp: timeStampNow(),
-        arguments: captureArguments(args, self, {}, captureCtx),
+        arguments: captureArguments(args ?? {}, self, {}, captureCtx),
         callStack: new Error(),
       })
     } finally {

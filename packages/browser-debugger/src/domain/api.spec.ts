@@ -2,6 +2,7 @@ import { globalObject } from '@datadog/js-core/util'
 import { mockClock, mockSourceCodeContext, registerCleanupTask } from '@datadog/browser-core/test'
 import { onEntry, onReturn, onThrow, initDebuggerTransport, resetDebuggerTransport } from './api'
 import { display } from './display'
+import type { InvocationHandle } from './invocation'
 import { addProbe, removeProbe, getProbes, clearProbes } from './probes'
 import type { Probe } from './probes'
 import { createProbe } from './probe.specHelper'
@@ -1508,6 +1509,61 @@ describe('api', () => {
       onThrow(invocation, new Error('boom'), { a: 2 }, self)
 
       expect(exitArguments()).toEqual({ a: { type: 'number', value: '2' }, this: capturedSelf })
+    })
+
+    it('should capture the receiver that the throw hook gets', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, undefined, { a: 1 })!
+
+      onThrow(invocation, new Error('boom'), undefined, self)
+
+      expect(exitArguments()).toEqual({ a: { type: 'number', value: '1' }, this: capturedSelf })
+    })
+
+    it('should report a return without a value', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+
+      onReturn(invocation)
+
+      const snapshot = mockBatchAdd.calls.mostRecent().args[0].debugger.snapshot
+      expect(snapshot.captures.return.locals).toEqual({ '@return': { type: 'undefined' } })
+      expect(exitArguments()).toEqual({ a: { type: 'number', value: '1' }, this: capturedSelf })
+    })
+
+    // The generated catch then hands the same handle to the throw hook
+    it('should keep the arguments and the receiver for the probes left when the return hook throws', () => {
+      clearProbes()
+      addProbe(createProbe({ id: 'first-probe' }))
+      addProbe(createProbe({ id: 'second-probe' }))
+      const batchError = new Error('batch')
+      let addCount = 0
+      mockBatchAdd.and.callFake(() => {
+        addCount++
+        if (addCount === 1) {
+          throw batchError
+        }
+      })
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+
+      expect(() => {
+        onReturn(invocation, 'result')
+      }).toThrow(batchError)
+      onThrow(invocation, batchError)
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(2)
+      expect(exitArguments()).toEqual({ a: { type: 'number', value: '1' }, this: capturedSelf })
+      expect(invocation).toEqual({ entries: [undefined, undefined], self: undefined, args: undefined })
+    })
+
+    it('should ignore a handle that is still the probes of the function', () => {
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const registeredProbes = [...probes]
+      const handle = probes as unknown as InvocationHandle
+
+      expect(onReturn(handle, 'result')).toBe('result')
+      onThrow(handle, new Error('boom'))
+
+      expect(mockBatchAdd).not.toHaveBeenCalled()
+      expect(getProbes(DEFAULT_PROBE_FUNCTION_ID)).toEqual(registeredProbes)
     })
 
     it('should keep the arguments and the receiver in the handle until the function exits', () => {

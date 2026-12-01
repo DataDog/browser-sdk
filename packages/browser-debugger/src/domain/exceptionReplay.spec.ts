@@ -1,7 +1,7 @@
 import { computeStackTrace } from '@datadog/browser-core'
 import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import type { Clock } from '@datadog/browser-core/test'
-import { initDebuggerTransport, onEntry, resetDebuggerTransport } from './api'
+import { initDebuggerTransport, onEntry, onReturn, resetDebuggerTransport } from './api'
 import {
   collectExceptionReplay,
   onCatch,
@@ -14,7 +14,7 @@ import { addProbe, checkGlobalSnapshotBudget, clearProbes, getProbes } from './p
 import type { InitializedProbe } from './probes'
 import { createProbe } from './probe.specHelper'
 
-// Function IDs are opaque hashes, as the build plugin generates them
+// The build plugin generates opaque hashes as function IDs, like these
 const THROWING_FUNCTION_ID = 'm1pJX-uI2AIf'
 const CALLING_FUNCTION_ID = 'Qc4vT9_wLs0e'
 
@@ -682,6 +682,7 @@ describe('exceptionReplay', () => {
   // Builds with Exception Replay call the catch hook instead of the throw hook
   describe('probes', () => {
     const PROBED_FUNCTION_ID = 'Zk2rN7cQe-1u'
+    const GETTER_FUNCTION_ID = 'Hb8sW3yPq_2d'
     const thisArg = { name: 'receiver' }
 
     // Like the code that the build plugin generates with Exception Replay
@@ -701,7 +702,7 @@ describe('exceptionReplay', () => {
     interface ProbeSnapshot {
       captures: {
         entry: { arguments: Record<string, unknown> }
-        return: { arguments: Record<string, unknown>; throwable: { message: string } }
+        return: { arguments: Record<string, unknown>; throwable: { message: string; stacktrace: unknown[] } }
       }
     }
 
@@ -756,7 +757,7 @@ describe('exceptionReplay', () => {
         try {
           throw new Error('outer')
         } catch (e) {
-          onCatch('src/getter.ts;throwingFunctionWithGetter', e, undefined, {
+          onCatch(GETTER_FUNCTION_ID, e, undefined, {
             get value() {
               catchError(() => probedFunction(1))
               return 1
@@ -782,6 +783,67 @@ describe('exceptionReplay', () => {
         value: { type: 'number', value: '2' },
         this: { type: 'Object', fields: { name: { type: 'string', value: 'receiver' } } },
       })
+    })
+
+    it('should not capture the exceptions thrown while capturing for the probes', () => {
+      const nestedErrors: unknown[] = []
+      function probedFunctionWithGetter() {
+        let handle: InvocationHandle | InitializedProbe[] | undefined = getProbes(PROBED_FUNCTION_ID)
+        try {
+          if (handle) {
+            handle = onEntry(handle, thisArg)
+          }
+          throw new Error('boom')
+        } catch (e) {
+          onCatch(
+            PROBED_FUNCTION_ID,
+            e,
+            thisArg,
+            {
+              get value() {
+                // Capturing this argument runs instrumented code that throws
+                nestedErrors.push(catchError(() => throwingFunction(1)))
+                return 1
+              },
+            },
+            handle
+          )
+          throw e
+        }
+      }
+
+      const error = catchError(probedFunctionWithGetter)
+
+      expect(nestedErrors.length).toBeGreaterThan(0)
+      expect(nestedErrors.map(reportError)).toEqual(nestedErrors.map(() => undefined))
+      expect(reportError(error)!.frames.length).toBe(1)
+    })
+
+    it('should still capture the frame for Exception Replay when reporting to the probes fails', () => {
+      mockBatchAdd.and.throwError(new Error('batch'))
+
+      const error = catchError(() => probedFunction(1))
+
+      expect((error as Error).message).toBe('boom')
+      expect(collectExceptionReplay(error)!.frames.length).toBe(1)
+    })
+
+    it('should report a call once when the return hook already reported it', () => {
+      const handle = onEntry(getProbes(PROBED_FUNCTION_ID)!, thisArg, { value: 1 })!
+      onReturn(handle, 'result')
+      mockBatchAdd.calls.reset()
+
+      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 1 }, handle)
+
+      expect(mockBatchAdd).not.toHaveBeenCalled()
+    })
+
+    it('should release the arguments and the receiver of the handle', () => {
+      const handle = onEntry(getProbes(PROBED_FUNCTION_ID)!, thisArg, { value: 1 })!
+
+      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 1 }, handle)
+
+      expect(handle).toEqual({ entries: [undefined], self: undefined, args: undefined })
     })
 
     it('should not report to probes when no probe captured the call', () => {
