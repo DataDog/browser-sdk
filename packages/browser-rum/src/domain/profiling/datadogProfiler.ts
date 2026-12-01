@@ -257,14 +257,9 @@ export function createRumProfiler(
   }
 
   function handleVisibilityChange(): void {
-    if (document.visibilityState === 'hidden' && instance.state === 'running') {
-      // Pause when tab is hidden. We use paused state to distinguish between
-      // paused by visibility change and stopped by user.
-      // If profiler is paused by the visibility change, we should resume when
-      // tab becomes visible again. That's not the case when user stops the profiler.
+    if (document.visibilityState === 'hidden') {
       pauseProfilerInstance()
-    } else if (document.visibilityState === 'visible' && instance.state === 'paused') {
-      // Resume when tab becomes visible again
+    } else if (instance.state === 'paused') {
       startNextProfilerInstance()
     }
   }
