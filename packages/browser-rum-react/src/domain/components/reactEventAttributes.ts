@@ -19,10 +19,12 @@ import { getRenderSummary } from './renderTracking'
  * How a resource or an error was attributed to a component (spec §3.4):
  * - `error_tag`: the error propagated out of the component's code (exact);
  * - `captured`: it started while the component's code was running (exact);
+ * - `async`: it started after an await in an async function the component's code called (exact,
+ * with the build plugins' `asyncContext`);
  * - `action_window`: it started during a click on the component (probable, or weak when clicks
  * on several components were in progress).
  */
-export type AttributionMethod = 'error_tag' | 'captured' | 'action_window'
+export type AttributionMethod = 'error_tag' | 'captured' | 'async' | 'action_window'
 
 export interface ReactAttribution {
   // Component IDs: the component itself, or the clicked component's path for `action_window`.
@@ -115,7 +117,12 @@ function withDefinedKeys(attributes: ReactEventAttributes): ReactEventAttributes
 }
 
 function fromContext(context: ReactContext, method: 'captured' | 'error_tag'): ReactAttribution {
-  return { c: [context.c], ...(context.hk && { hk: context.hk }), m: method, q: 'exact' }
+  return {
+    c: [context.c],
+    ...(context.hk && { hk: context.hk }),
+    m: method === 'captured' && context.a ? 'async' : method,
+    q: 'exact',
+  }
 }
 
 // RUM already links events that start during a click action to it (`action.id`): they inherit

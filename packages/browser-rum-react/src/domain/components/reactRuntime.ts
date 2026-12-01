@@ -7,6 +7,8 @@ import { globalObject } from '@datadog/js-core/util'
 export interface ReactContext {
   c: string
   hk?: string
+  // Set when an async function outside components inherited the context (`asyncContext`).
+  a?: number
 }
 
 // The runtime injected at the top of every chunk by the build plugins (`rum.react`), version 2+.
