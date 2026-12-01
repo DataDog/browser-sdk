@@ -9,8 +9,10 @@ import {
 } from '../../../browser/performanceObservable'
 import { ViewLoadingType } from '../../../rawRumEvent.types'
 import { getSelectorFromElement } from '../../getSelectorFromElement'
+import { describeElement } from '../../elementDescription'
+import type { ElementDescription } from '../../elementDescription'
 import { isElementNode } from '../../../browser/htmlDomUtils'
-import { getInteractionSelector } from '../../action/interactionSelectorCache'
+import { getInteractionDescription, getInteractionSelector } from '../../action/interactionSelectorCache'
 import type { RumConfiguration } from '../../configuration'
 import { getInteractionCount, initInteractionCountPolyfill } from './interactionCountPolyfill'
 import { createSoftNavigationEntryFilter } from './softNavigationEntryFilter'
@@ -26,6 +28,7 @@ const RENDER_TIME_GROUPING_THRESHOLD = 8 as Duration
 export interface InteractionToNextPaint {
   value: Duration
   targetSelector?: string
+  targetDescription?: ElementDescription
   time?: Duration
   subParts?: {
     inputDelay: Duration
@@ -68,6 +71,7 @@ export function trackInteractionToNextPaint(
         duration: Duration
         startTime: Duration
         targetSelector?: string
+        targetDescription?: ElementDescription
         subParts?: InteractionToNextPaint['subParts']
       }
     | undefined
@@ -120,10 +124,15 @@ export function trackInteractionToNextPaint(
       if (!targetSelector && candidate.target && isElementNode(candidate.target)) {
         targetSelector = getSelectorFromElement(candidate.target, configuration.actionNameAttribute)
       }
+      let targetDescription = getInteractionDescription(candidate.startTime)
+      if (!targetDescription && candidate.target && isElementNode(candidate.target)) {
+        targetDescription = describeElement(candidate.target)
+      }
       currentInp = {
         duration: candidate.duration,
         startTime: newStartTime,
         targetSelector,
+        ...(targetDescription && { targetDescription }),
       }
     }
     // Recomputed on every batch: the group for the p98 interaction may have been updated
@@ -139,6 +148,7 @@ export function trackInteractionToNextPaint(
         return {
           value: sanitizeInpValue(currentInp.duration),
           targetSelector: currentInp.targetSelector,
+          ...(currentInp.targetDescription && { targetDescription: currentInp.targetDescription }),
           time: currentInp.startTime,
           subParts: currentInp.subParts,
         }

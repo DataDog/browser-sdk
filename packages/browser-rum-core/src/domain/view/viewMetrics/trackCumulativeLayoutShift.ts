@@ -11,6 +11,8 @@ import {
   createPerformanceObservable,
 } from '../../../browser/performanceObservable'
 import { getSelectorFromElement } from '../../getSelectorFromElement'
+import { describeElement } from '../../elementDescription'
+import type { ElementDescription } from '../../elementDescription'
 import type { RumConfiguration } from '../../configuration'
 import type { RumRect } from '../../../rumEvent.types'
 import { getClsAttributionImpactedArea } from './getClsAttributionImpactedArea'
@@ -21,6 +23,7 @@ declare const WeakRef: WeakRefConstructor
 export interface CumulativeLayoutShift {
   value: number
   targetSelector?: string
+  targetDescription?: ElementDescription
   time?: Duration
   previousRect?: RumRect
   currentRect?: RumRect
@@ -106,6 +109,7 @@ export function trackCumulativeLayoutShift(
         callback({
           value: round(maxClsValue, 4),
           targetSelector: target && getSelectorFromElement(target, configuration.actionNameAttribute),
+          ...describeClsTarget(target),
           time: biggestShift?.time,
           previousRect: biggestShift?.previousRect ? asRumRect(biggestShift.previousRect) : undefined,
           currentRect: biggestShift?.currentRect ? asRumRect(biggestShift.currentRect) : undefined,
@@ -195,4 +199,9 @@ function slidingSessionWindow() {
  */
 export function isLayoutShiftSupported() {
   return supportPerformanceTimingEvent(RumPerformanceEntryType.LAYOUT_SHIFT) && 'WeakRef' in window
+}
+
+function describeClsTarget(target: Element | undefined): { targetDescription?: ElementDescription } {
+  const targetDescription = target && describeElement(target)
+  return targetDescription ? { targetDescription } : {}
 }

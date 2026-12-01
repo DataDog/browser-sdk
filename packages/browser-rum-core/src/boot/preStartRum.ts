@@ -43,6 +43,7 @@ import {
 import type { ViewOptions } from '../domain/view/trackViews'
 import type { OperationOptions, FailureReason } from '../domain/vital/vitalCollection'
 import type { RumPlugin, RumPluginOnInitOptions } from '../domain/plugins'
+import { registerElementDescriber } from '../domain/elementDescription'
 import { callPluginsOnInit, callPluginsOnRumStart } from '../domain/plugins'
 import { startTrackingConsentContext } from '../domain/contexts/trackingConsentContext'
 import type { StartRumResult } from './startRum'
@@ -370,6 +371,7 @@ export function createPreStartStrategy(
         registerAssembleEventHook: hooks.assembleEvent.register,
         registerEventCollectedHook: hooks.eventCollected.register,
         isTrackingConsentGranted: trackingConsentState.isGranted,
+        registerElementDescriber,
       }
       const shouldContinue = callPluginsOnInit(initConfiguration.plugins, onInitOptions)
 

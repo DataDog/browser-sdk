@@ -7,6 +7,8 @@ import { createPerformanceObservable, RumPerformanceEntryType } from '../../../b
 import { findLcpResourceEntry, getNavigationEntry, sanitizeFirstByte } from '../../../browser/performanceUtils'
 import type { RumLargestContentfulPaintTiming } from '../../../browser/performanceObservable'
 import { getSelectorFromElement } from '../../getSelectorFromElement'
+import { describeElement } from '../../elementDescription'
+import type { ElementDescription } from '../../elementDescription'
 import type { FirstHidden } from './trackFirstHidden'
 
 // Discard LCP timings above a certain delay to avoid incorrect data
@@ -16,6 +18,7 @@ export const LCP_MAXIMUM_DELAY = 10 * ONE_MINUTE
 export interface LargestContentfulPaint {
   value: RelativeTime
   targetSelector?: string
+  targetDescription?: ElementDescription
   resourceUrl?: string
   subParts?: {
     loadDelay: RelativeTime
@@ -67,8 +70,10 @@ export function trackLargestContentfulPaint(
     )
     if (lcpEntry) {
       let lcpTargetSelector
+      let lcpTargetDescription
       if (lcpEntry.element) {
         lcpTargetSelector = getSelectorFromElement(lcpEntry.element, configuration.actionNameAttribute)
+        lcpTargetDescription = describeElement(lcpEntry.element)
       }
 
       const resourceUrl = computeLcpEntryUrl(lcpEntry)
@@ -79,6 +84,7 @@ export function trackLargestContentfulPaint(
       callback({
         value: lcpValue,
         targetSelector: lcpTargetSelector,
+        ...(lcpTargetDescription && { targetDescription: lcpTargetDescription }),
         resourceUrl,
         subParts,
       })

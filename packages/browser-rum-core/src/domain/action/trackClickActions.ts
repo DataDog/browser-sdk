@@ -10,6 +10,8 @@ import type { LifeCycle } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
 import { PAGE_ACTIVITY_VALIDATION_DELAY, waitPageActivityEnd } from '../waitPageActivityEnd'
 import { getSelectorFromElement } from '../getSelectorFromElement'
+import { describeElement } from '../elementDescription'
+import type { ElementDescription } from '../elementDescription'
 import { getNodePrivacyLevel } from '../privacy'
 import { NodePrivacyLevel } from '../privacyConstants'
 import type { RumConfiguration } from '../configuration'
@@ -25,7 +27,11 @@ import type { ActionNameSource } from './actionNameConstants'
 import type { MouseEventOnElement, UserActivity } from './listenActionEvents'
 import { listenActionEvents } from './listenActionEvents'
 import { computeFrustration } from './computeFrustration'
-import { CLICK_ACTION_MAX_DURATION, updateInteractionSelector } from './interactionSelectorCache'
+import {
+  CLICK_ACTION_MAX_DURATION,
+  updateInteractionDescription,
+  updateInteractionSelector,
+} from './interactionSelectorCache'
 import { isActionChildEvent } from './isActionChildEvent'
 
 interface ActionCounts {
@@ -42,6 +48,7 @@ export interface ClickAction {
   target?: {
     selector: string | undefined
     composedPathSelector?: string
+    description?: ElementDescription
     width: number
     height: number
   }
@@ -194,6 +201,10 @@ function startClickAction(
   if (selector) {
     updateInteractionSelector(startEvent.timeStamp, selector)
   }
+  const description = clickActionBase?.target?.description
+  if (description) {
+    updateInteractionDescription(startEvent.timeStamp, description)
+  }
 
   const { stop: stopWaitPageActivityEnd } = waitPageActivityEnd(
     lifeCycle,
@@ -261,6 +272,11 @@ function computeClickActionBase(
     updateInteractionSelector(event.timeStamp, selector)
   }
 
+  const description = describeElement(target)
+  if (description) {
+    updateInteractionDescription(event.timeStamp, description)
+  }
+
   const { name, nameSource } = getActionNameFromElement(target, configuration, nodePrivacyLevel)
 
   return {
@@ -270,6 +286,7 @@ function computeClickActionBase(
       height: Math.round(rect.height),
       selector,
       composedPathSelector: composedPathSelector || undefined,
+      ...(description && { description }),
     },
     position: {
       // Use clientX and Y because for SVG element offsetX and Y are relatives to the <svg> element

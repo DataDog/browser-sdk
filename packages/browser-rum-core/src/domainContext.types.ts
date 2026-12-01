@@ -3,6 +3,7 @@
  */
 
 import type { RumEventType } from './rawRumEvent.types'
+import type { ElementDescription } from './domain/elementDescription'
 
 export type RumEventDomainContext<T extends RumEventType = any> = T extends typeof RumEventType.VIEW
   ? RumViewEventDomainContext
@@ -21,11 +22,27 @@ export type RumEventDomainContext<T extends RumEventType = any> = T extends type
 export interface RumViewEventDomainContext {
   location: Readonly<Location>
   handlingStack?: string
+  /**
+   * Plugin descriptions of the LCP, CLS and INP target elements.
+   *
+   * @experimental
+   */
+  targetDescriptions?: {
+    lcp?: ElementDescription
+    cls?: ElementDescription
+    inp?: ElementDescription
+  }
 }
 
 export interface RumActionEventDomainContext {
   events?: Event[]
   handlingStack?: string
+  /**
+   * Plugin description of the click target element.
+   *
+   * @experimental
+   */
+  targetDescription?: ElementDescription
 }
 
 export interface RumResourceEventDomainContext {

@@ -13,6 +13,7 @@ import type { LocationChange } from '../../browser/locationChangeObservable'
 import type { RumConfiguration } from '../configuration'
 import type { ViewHistory } from '../contexts/viewHistory'
 import type { DefaultRumEventAttributes, DefaultTelemetryEventAttributes, Hooks } from '../hooks'
+import type { RumViewEventDomainContext } from '../../domainContext.types'
 import { trackViews } from './trackViews'
 import type { ViewEvent, ViewOptions } from './trackViews'
 import type { CommonViewMetrics } from './viewMetrics/trackCommonViewMetrics'
@@ -163,6 +164,7 @@ function processViewUpdate(
     domainContext: {
       location: view.location,
       handlingStack: view.handlingStack,
+      ...getTargetDescriptions(view),
     },
   }
 }
@@ -205,4 +207,11 @@ function computeViewPerformanceData(
         : undefined,
     },
   }
+}
+
+function getTargetDescriptions(view: ViewEvent): Pick<RumViewEventDomainContext, 'targetDescriptions'> {
+  const lcp = view.initialViewMetrics.largestContentfulPaint?.targetDescription
+  const cls = view.commonViewMetrics.cumulativeLayoutShift?.targetDescription
+  const inp = view.commonViewMetrics.interactionToNextPaint?.targetDescription
+  return lcp || cls || inp ? { targetDescriptions: { lcp, cls, inp } } : {}
 }

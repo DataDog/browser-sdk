@@ -3,6 +3,7 @@ import type { RumPublicApi } from '../boot/rumPublicApi'
 import type { StartRumResult } from '../boot/startRum'
 import type { RumInitConfiguration } from './configuration'
 import type { AssembleHook, EventCollectedHook } from './hooks'
+import type { ElementDescriber } from './elementDescription'
 
 /**
  * onInit plugin API options.
@@ -29,6 +30,11 @@ export interface RumPluginOnInitOptions {
    * or with `setTrackingConsent()`, including before init(). RUM doesn't start until it is.
    */
   isTrackingConsentGranted: () => boolean
+  /**
+   * Register a callback that describes target elements (clicks, LCP, CLS, INP) when their selector
+   * is computed. Its result is passed to assemble hooks in the event's domain context.
+   */
+  registerElementDescriber: (describer: ElementDescriber) => { unregister: () => void }
 }
 
 /**
