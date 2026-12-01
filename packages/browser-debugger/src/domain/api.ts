@@ -52,18 +52,19 @@ export function resetDebuggerTransport(): void {
 }
 
 /**
- * Called when entering an instrumented function
+ * Called when entering an instrumented function, as `$dd_entry(probes, self, args?)`
  *
  * Returns an opaque handle with this invocation's entry state, which the instrumented code hands
- * back to {@link onReturn}/{@link onThrow}, or `undefined` when no probe captured it - the exit
- * hooks are then skipped.
+ * back to {@link onReturn}, {@link onThrow} or `onCatch`, or `undefined` when no probe captured it -
+ * the exit hooks then skip the probes. The handle keeps the receiver and the arguments, which the
+ * exit hooks only get again when they may have changed.
  *
  * Never throws: the instrumented code assigns the result over the binding holding the probes array,
  * so an exception here would leave the exit hooks receiving that array as a handle.
  *
  * @param probes - Array of probes for this function
  * @param self - The 'this' context
- * @param args - Function arguments
+ * @param args - Function arguments, left out when the function has no parameters
  * @returns A handle for this invocation, or undefined if no probe captured it
  */
 export function onEntry(
@@ -144,8 +145,8 @@ export function onEntry(
         }
       }
 
-      invocation ??= []
-      invocation.push({
+      invocation ??= { entries: [], self, args }
+      invocation.entries.push({
         probe,
         start,
         timestamp,
@@ -165,6 +166,17 @@ export function onEntry(
 }
 
 /**
+ * Release the receiver and the arguments that an invocation handle keeps from the function's entry,
+ * so the handle doesn't keep them alive once the function has exited. The exit hooks get them again
+ * when they may have changed: the arguments when the function may reassign a parameter, and the
+ * receiver when it's the alias that `super()` sets in a derived class constructor.
+ */
+function releaseInvocationContext(invocation: InvocationHandle): void {
+  invocation.self = undefined
+  invocation.args = undefined
+}
+
+/**
  * Take a probe's entry state out of an invocation handle. Emptying the slot keeps one snapshot per
  * probe per invocation when a function reaches two exit hooks (`try { return a } finally
  * { return b }`, or an exit hook that throws into the generated catch): the first exit wins.
@@ -172,16 +184,16 @@ export function onEntry(
  * Also stops the entry's RUM action, even if the probe was discarded, so it isn't left open.
  */
 function consumeEntry(
-  invocation: InvocationHandle,
+  entries: InvocationHandle['entries'],
   index: number,
   outcome: 'return' | 'throw',
   error?: unknown
 ): ActiveEntry | undefined {
-  const entry = invocation[index]
+  const entry = entries[index]
   if (!entry) {
     return undefined
   }
-  invocation[index] = undefined
+  entries[index] = undefined
   if (entry.rumAction) {
     stopProbeRumAction(entry.rumAction, outcome, error)
   }
@@ -189,28 +201,34 @@ function consumeEntry(
 }
 
 /**
- * Called when exiting an instrumented function normally
+ * Called when exiting an instrumented function normally, as
+ * `$dd_return(handle, value?, locals?, args?, self?)`
  *
  * @param invocation - Handle returned by {@link onEntry} for the invocation that is exiting
  * @param value - Return value
- * @param self - The 'this' context
- * @param args - Function arguments
  * @param locals - Local variables
+ * @param args - Function arguments, only passed when the function may have reassigned a parameter.
+ * Defaults to the ones the function got at entry.
+ * @param self - The 'this' context, only passed by arrow functions in derived class constructors,
+ * whose alias for it is only set once `super()` returns. Defaults to the one the function got at
+ * entry.
  * @returns The return value (passed through)
  */
 export function onReturn(
   invocation: InvocationHandle,
-  value: any,
-  self: any,
-  args: Record<string, any> = {},
-  locals: Record<string, any> = {}
+  value?: any,
+  locals: Record<string, any> = {},
+  args: Record<string, any> = invocation.args ?? {},
+  self: any = invocation.self
 ): any {
+  releaseInvocationContext(invocation)
   const end = performance.now()
   const captureCtx: CaptureContext = { deadline: performance.now() + SNAPSHOT_TIMEOUT_MS, timedOut: false }
+  const entries = invocation.entries
 
   // TODO: A lot of repeated work performed for each probe that could be shared between probes
-  for (let i = 0; i < invocation.length; i++) {
-    const result = consumeEntry(invocation, i, 'return')
+  for (let i = 0; i < entries.length; i++) {
+    const result = consumeEntry(entries, i, 'return')
     if (!result) {
       continue
     }
@@ -285,20 +303,31 @@ export function onReturn(
 }
 
 /**
- * Called when exiting an instrumented function via exception
+ * Called when exiting an instrumented function via exception, as `$dd_throw(handle, error, args?,
+ * self?)`. Builds with Exception Replay call `onCatch` instead, which calls this.
  *
  * @param invocation - Handle returned by {@link onEntry} for the invocation that is exiting
  * @param error - The thrown value
- * @param self - The 'this' context
- * @param args - Function arguments
+ * @param args - Function arguments, only passed when the function may have reassigned a parameter.
+ * Defaults to the ones the function got at entry.
+ * @param self - The 'this' context, only passed by arrow functions in derived class constructors,
+ * whose alias for it is only set once `super()` returns. Defaults to the one the function got at
+ * entry.
  */
-export function onThrow(invocation: InvocationHandle, error: unknown, self: any, args: Record<string, any> = {}): void {
+export function onThrow(
+  invocation: InvocationHandle,
+  error: unknown,
+  args: Record<string, any> = invocation.args ?? {},
+  self: any = invocation.self
+): void {
+  releaseInvocationContext(invocation)
   const end = performance.now()
   const captureCtx: CaptureContext = { deadline: performance.now() + SNAPSHOT_TIMEOUT_MS, timedOut: false }
+  const entries = invocation.entries
 
   // TODO: A lot of repeated work performed for each probe that could be shared between probes
-  for (let i = 0; i < invocation.length; i++) {
-    const result = consumeEntry(invocation, i, 'throw', error)
+  for (let i = 0; i < entries.length; i++) {
+    const result = consumeEntry(entries, i, 'throw', error)
     if (!result) {
       continue
     }
@@ -444,7 +473,11 @@ export interface ExceptionSnapshot {
   exceptionId: string
   timestamp: number
   message: string
-  location: { type: string; method: string }
+  /**
+   * ID of the instrumented function. It's opaque, so Datadog finds the function's file and name in
+   * the symbols that the build plugin uploads.
+   */
+  functionId: string
   stack: StackFrame[]
   arguments: Record<string, any>
   throwable: Throwable
@@ -475,8 +508,6 @@ export function queueExceptionSnapshot(snapshot: ExceptionSnapshot): void {
     ddtags: getDebuggerDDtags(version),
     _dd: (debugIds ? { debug_ids: debugIds } : undefined) as ContextValue,
     logger: {
-      name: snapshot.location.type,
-      method: snapshot.location.method,
       version,
       thread_name: threadName,
     },
@@ -491,7 +522,7 @@ export function queueExceptionSnapshot(snapshot: ExceptionSnapshot): void {
           // ID of its own
           id: generateUUID(),
           version: 0,
-          location: snapshot.location,
+          location: { functionId: snapshot.functionId },
         },
         stack: snapshot.stack,
         language: 'javascript',
