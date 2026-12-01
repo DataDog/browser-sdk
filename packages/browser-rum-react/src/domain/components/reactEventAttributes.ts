@@ -5,12 +5,15 @@ import type {
   RumResourceEventDomainContext,
   RumViewEventDomainContext,
 } from '@datadog/browser-rum-core'
-import type { RelativeTime } from '@datadog/js-core/time'
+import type { Duration, RelativeTime } from '@datadog/js-core/time'
+import { addDuration } from '@datadog/js-core/time'
 import type { ReactTargetDescription } from './describeReactElement'
 import { getReactTargetDescription } from './describeReactElement'
 import type { ReactContext } from './reactRuntime'
 import { getCurrentReactContext, getErrorReactContext } from './reactRuntime'
 import { getViewRouteComponentIds } from './routeComponents'
+import type { RenderSummary } from './renderTracking'
+import { getRenderSummary } from './renderTracking'
 
 /**
  * How a resource or an error was attributed to a component (spec §3.4):
@@ -42,23 +45,33 @@ export interface ReactEventAttributes {
   inp?: ReactTargetDescription
   // Resource and error attribution.
   a?: ReactAttribution
+  // View and action: renders of the commits during the event (sampled page loads only).
+  r?: RenderSummary
 }
 
 export type FindActionTargetDescriptions = (startTime: RelativeTime) => ElementDescription[]
+
+const MIN_ACTION_RENDER_WINDOW = 500
 
 export function getReactEventAttributes(
   eventType: string,
   domainContext: unknown,
   startTime: RelativeTime,
+  duration: Duration | undefined,
   findActionTargetDescriptions: FindActionTargetDescriptions | undefined
 ): ReactEventAttributes | undefined {
   switch (eventType) {
     case 'action': {
       const target = getReactTargetDescription((domainContext as RumActionEventDomainContext).targetDescription)
-      return target && { t: target }
+      // A click's commits can end after the action does: a click action can last a few ms.
+      const window = Math.max(duration ?? 0, MIN_ACTION_RENDER_WINDOW) as Duration
+      const renders = getRenderSummary(startTime, addDuration(startTime, window))
+      return withDefinedKeys({ t: target, r: renders })
     }
-    case 'view':
-      return getViewAttributes(domainContext as RumViewEventDomainContext)
+    case 'view': {
+      const renders = getRenderSummary(startTime, addDuration(startTime, duration ?? (0 as Duration)))
+      return withDefinedKeys({ ...getViewAttributes(domainContext as RumViewEventDomainContext), r: renders })
+    }
     case 'resource': {
       const context = (domainContext as RumResourceEventDomainContext).requestStartContext?.react as
         ReactContext | undefined
@@ -94,6 +107,11 @@ function getViewAttributes({ location, targetDescriptions }: RumViewEventDomainC
     }
   }
   return Object.keys(attributes).length ? attributes : undefined
+}
+
+function withDefinedKeys(attributes: ReactEventAttributes): ReactEventAttributes | undefined {
+  const defined = Object.fromEntries(Object.entries(attributes).filter(([, value]) => value !== undefined))
+  return Object.keys(defined).length ? defined : undefined
 }
 
 function fromContext(context: ReactContext, method: 'captured' | 'error_tag'): ReactAttribution {

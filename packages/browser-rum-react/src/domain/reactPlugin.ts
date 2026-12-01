@@ -7,6 +7,7 @@ import { describeReactElement } from './components/describeReactElement'
 import { getReactEventAttributes } from './components/reactEventAttributes'
 import type { FindActionTargetDescriptions } from './components/reactEventAttributes'
 import { getCurrentReactContext } from './components/reactRuntime'
+import { startRenderTracking, stopRenderTracking } from './components/renderTracking'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
@@ -35,6 +36,14 @@ export interface ReactPluginConfiguration {
    * ```
    */
   router?: boolean
+
+  /**
+   * Percentage of page loads where React commits are walked to count renders and their reasons
+   * (requires the build plugins' `rum.react` instrumentation). Defaults to 0.
+   *
+   * @experimental
+   */
+  renderSampleRate?: number
 }
 
 /**
@@ -75,14 +84,21 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       registerRequestStartHook,
     }) {
       registerElementDescriber(describeReactElement)
+      startRenderTracking(configuration.renderSampleRate ?? 0)
       registerRequestStartHook(() => {
         const context = getCurrentReactContext()
         return context && { react: context }
       })
       // The build ID keys the component catalogue the backend resolves component IDs with.
-      registerAssembleEventHook(({ eventType, domainContext, startTime }) => {
+      registerAssembleEventHook(({ eventType, domainContext, startTime, duration }) => {
         const buildId = getReactBuildId()
-        const react = getReactEventAttributes(eventType, domainContext, startTime, globalFindActionTargetDescriptions)
+        const react = getReactEventAttributes(
+          eventType,
+          domainContext,
+          startTime,
+          duration,
+          globalFindActionTargetDescriptions
+        )
         if (!buildId && !react) {
           return SKIPPED
         }
@@ -146,6 +162,7 @@ export function resetReactPlugin() {
   globalAddError = undefined
   globalFindActionTargetDescriptions = undefined
   routerType = undefined
+  stopRenderTracking()
   onRumInitSubscribers.length = 0
   onRumStartSubscribers.length = 0
 }
