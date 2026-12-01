@@ -7,6 +7,7 @@ import {
   mockXhr,
   registerCleanupTask,
   replaceMockable,
+  startMockTelemetry,
   waitNextMicrotask,
   withXhr,
 } from '../../test'
@@ -245,5 +246,93 @@ describe('startBufferingData', () => {
       expect(await collectConsoleMessages(first.observable)).toEqual(['collected'])
     })
     /* eslint-enable no-console */
+  })
+
+  describe('dropped data telemetry', () => {
+    it('reports the number of dropped values, and the number of dropped and notified values per type', async () => {
+      const telemetry = startMockTelemetry()
+      mockFetch()
+      mockXhr()
+      spyOn(console, 'log')
+      const runtimeErrorObservable = new Observable<RawError>()
+      replaceMockable(trackRuntimeError, () => runtimeErrorObservable)
+      const { observable, stop } = startBufferingData([ConsoleApiName.log])
+      registerCleanupTask(() => {
+        stop()
+        resetFetchObservable()
+        resetXhrObservable()
+        resetConsoleObservable()
+      })
+
+      // Use a different number of values per type, notified oldest first, so that the values of
+      // each type are counted under the right name: 1 fetch, 2 XHR, 3 errors are dropped.
+      void window.fetch('http://fake-url/')
+      withXhr({
+        setup(xhr) {
+          xhr.open('GET', 'http://fake-url/')
+          xhr.send()
+          xhr.complete(200, 'ok')
+        },
+        onComplete: noop,
+      })
+      await waitNextMicrotask()
+      for (let i = 0; i < 3; i++) {
+        runtimeErrorObservable.notify({} as RawError)
+      }
+      for (let i = 0; i < 500; i++) {
+        /* eslint-disable-next-line no-console */
+        console.log('buffered data test log')
+      }
+      observable.unbuffer()
+      await waitNextMicrotask()
+
+      expect(await telemetry.getEvents()).toEqual([
+        jasmine.objectContaining({
+          message: 'Early data collection dropped data on unbuffer',
+          count: 6,
+          dropped: { runtimeError: 3, fetch: 1, xhr: 2, console: 0 },
+          notified: { runtimeError: 3, fetch: 1, xhr: 2, console: 500 },
+        }),
+      ])
+    })
+
+    it('counts the values notified between unbuffer and the drop report', async () => {
+      const telemetry = startMockTelemetry()
+      spyOn(console, 'log')
+      const runtimeErrorObservable = new Observable<RawError>()
+      replaceMockable(trackRuntimeError, () => runtimeErrorObservable)
+      const { observable, stop } = startBufferingData([ConsoleApiName.log])
+      registerCleanupTask(() => {
+        stop()
+        resetConsoleObservable()
+      })
+
+      for (let i = 0; i < 501; i++) {
+        /* eslint-disable-next-line no-console */
+        console.log('buffered data test log')
+      }
+      observable.unbuffer()
+      runtimeErrorObservable.notify({} as RawError)
+      await waitNextMicrotask()
+
+      expect(await telemetry.getEvents()).toEqual([
+        jasmine.objectContaining({
+          count: 2,
+          dropped: { runtimeError: 0, fetch: 0, xhr: 0, console: 2 },
+          notified: { runtimeError: 1, fetch: 0, xhr: 0, console: 501 },
+        }),
+      ])
+    })
+
+    it('does not report anything when no value is dropped', async () => {
+      const telemetry = startMockTelemetry()
+      const { observable, stop } = startBufferingData([])
+      registerCleanupTask(stop)
+
+      observable.unbuffer()
+      await waitNextMicrotask()
+
+      expect(await telemetry.hasEvents()).toBeFalse()
+    })
   })
 })
