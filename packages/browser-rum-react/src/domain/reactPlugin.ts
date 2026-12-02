@@ -3,7 +3,8 @@ import { isSampled, toIntegrations, toMajorVersionIntegration } from '@datadog/b
 import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
 import type { ReactProfilingController } from './createReactProfiler'
 import { createReactProfiler, DEFAULT_REACT_PROFILER_CONFIGURATION } from './createReactProfiler'
-import { installReactDevtoolsHook, startComponentTreeCollection } from './componentTree'
+import type { RenderReasonsLevel } from './componentTree'
+import { installReactDevtoolsHook, normalizeRenderReasonsLevel, startComponentTreeCollection } from './componentTree'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
@@ -55,6 +56,22 @@ export interface ReactPluginConfiguration {
    * chained without overwriting it.
    */
   collectComponentTree?: boolean
+
+  /**
+   * EXPERIMENTAL: collect per-component render reasons explaining why each component re-rendered
+   * when `collectComponentTree` is enabled.
+   *
+   * Levels are cumulative (`'off' < 'basic' < 'props' < 'hooks' <= 'full'`):
+   * - `'off'` (default): disabled; adds no extra work and leaves the payload unchanged.
+   * - `'basic'`: records `first_mount`, `parent_rendered`, `props_same`, and `context_changed`.
+   * - `'props'`: adds `changed_props` (key names only, never values, max 20) when `props_same` is `false`.
+   * - `'hooks'`: adds `changed_hooks` (0-based hook indices for stateful hooks, max 20) for function,
+   * forwardRef, and memo components, and `changed_state` (top-level state key names, max 20) for class components.
+   * - `'full'`: highest available detail (currently equivalent to `'hooks'`).
+   *
+   * Effective only when `collectComponentTree: true`. Never reads or sends prop, state, or context values.
+   */
+  renderReasons?: RenderReasonsLevel
 
   /**
    * EXPERIMENTAL: additional tags appended to `tags_profiler` on React profile events
@@ -112,15 +129,20 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       if (rumConfiguration && lifeCycle && session && viewHistory && createEncoder) {
         const sessionData = session.findTrackedSession()
         if (sessionData && isSampled(sessionData.id, rumConfiguration.profilingSampleRate)) {
+          const renderReasonsLevel = configuration.collectComponentTree
+            ? normalizeRenderReasonsLevel(configuration.renderReasons)
+            : 'off'
           const profiler = createReactProfiler(rumConfiguration, lifeCycle, session, createEncoder, viewHistory, {
             ...DEFAULT_REACT_PROFILER_CONFIGURATION,
             extraTags: configuration.profilerTags,
+            ...(renderReasonsLevel !== 'off' && { renderReasonsLevel }),
           })
           globalReactProfiler = profiler
           profiler.start()
           if (configuration.collectComponentTree) {
-            stopComponentTreeCollection = startComponentTreeCollection((commit) =>
-              profiler.addComponentTreeCommit(commit)
+            stopComponentTreeCollection = startComponentTreeCollection(
+              (commit) => profiler.addComponentTreeCommit(commit),
+              { renderReasons: renderReasonsLevel }
             )
           }
         }

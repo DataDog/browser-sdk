@@ -19,7 +19,7 @@ import {
   REACT_PROFILE_EVENT_CONTRACT,
   serializeComponentTreeCommits,
 } from './buildReactProfileEvent'
-import type { ComponentTreeCommit } from './componentTree'
+import type { ComponentTreeCommit, RenderReasonsLevel } from './componentTree'
 
 export interface ComponentRenderData {
   component: string
@@ -46,6 +46,7 @@ export interface ReactProfilingController {
 export interface ReactProfilerConfiguration {
   collectIntervalMs: number
   extraTags?: string[]
+  renderReasonsLevel?: RenderReasonsLevel
 }
 
 // Keeps the experimental component tree from growing the payload unbounded on render-heavy pages
@@ -223,6 +224,7 @@ export function createReactProfiler(
       configuration
     )
 
+    const renderReasonsLevel = profilerConfiguration.renderReasonsLevel
     void transport.send({
       event,
       [REACT_PROFILE_EVENT_CONTRACT.attachmentName]: {
@@ -231,6 +233,7 @@ export function createReactProfiler(
         endClocks,
         clocksOrigin: origin,
         ...(componentTreeTruncated && { truncated: true }),
+        ...(renderReasonsLevel && renderReasonsLevel !== 'off' && { render_reasons_level: renderReasonsLevel }),
         commits: serializeComponentTreeCommits(componentTreeCommits),
         samples,
       },
@@ -319,9 +322,7 @@ export function createReactProfiler(
     runningInstance.pendingBatchRenders = []
 
     const sampleTimestampMs = Math.min(...renders.map((r) => r.startTime))
-    const relativeStartTimes = renders
-      .map((r) => r.relativeStartTime)
-      .filter((t): t is RelativeTime => t !== undefined)
+    const relativeStartTimes = renders.map((r) => r.relativeStartTime).filter((t): t is RelativeTime => t !== undefined)
     const sampleStartTime =
       relativeStartTimes.length > 0 ? Math.min(...relativeStartTimes) : toRelativeTime(sampleTimestampMs as TimeStamp)
     const commitTimes = renders.map((r) => r.commitTime).filter((t): t is RelativeTime => t !== undefined)

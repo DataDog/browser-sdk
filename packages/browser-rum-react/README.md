@@ -172,6 +172,37 @@ createRoot(document.getElementById('root')).render(<RouterProvider router={route
 
 RUM creates a new view on every path change. The view name uses the route's `fullPath` template, so navigating to `/posts/42` is reported as `/posts/$postId`. Catch-all (splat) segments are replaced with the matched path, so `/files/$` with `_splat = "path/to/file"` becomes `/files/path/to/file`. Query string changes do not create a new view.
 
+## Experimental: React Component Tree Profiling & Render Reasons
+
+When React profiling is enabled, you can collect full component-tree renders and optional per-render reasons explaining why each component re-rendered:
+
+```javascript
+import '@datadog/browser-rum-react/devtools-hook'
+import { datadogRum } from '@datadog/browser-rum'
+import { reactPlugin } from '@datadog/browser-rum-react'
+
+datadogRum.init({
+  // ...
+  profilingSampleRate: 100,
+  plugins: [
+    reactPlugin({
+      collectComponentTree: true,
+      renderReasons: 'basic', // 'off' (default) | 'basic' | 'props' | 'hooks' | 'full'
+    }),
+  ],
+})
+```
+
+`renderReasons` is effective only with `collectComponentTree: true`, defaults to `'off'` (no extra work and unchanged payload), and uses cumulative levels:
+
+- `'off'`: Disabled (default).
+- `'basic'`: Records `first_mount`, `parent_rendered`, `props_same`, and `context_changed`.
+- `'props'`: Adds `changed_props` (sorted prop key names, max 20) when `props_same` is `false`.
+- `'hooks'`: Adds `changed_hooks` (sorted 0-based indices for stateful hooks, max 20) and `changed_state` (sorted top-level class state key names, max 20).
+- `'full'`: Highest available detail (currently equivalent to `'hooks'`).
+
+Only key names and hook indices are recorded—prop, state, and context values are never serialized or sent.
+
 ## Go further with Datadog React integration
 
 ### Traces

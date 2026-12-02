@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { datadogRum } from '@datadog/browser-rum'
 import { reactPlugin } from '@datadog/browser-rum-react'
+import type { RenderReasonsLevel } from '@datadog/browser-rum-react'
 import App from './App.tsx'
 
 // Staging / hotdog upload config (disabled by default; never hardcode a real client token here).
@@ -17,6 +18,22 @@ const isStagingEnabled = env.VITE_DD_STAGING === 'true'
 const site = env.VITE_DD_SITE || (isStagingEnabled ? 'datad0g.com' : 'datadoghq.com')
 const hotdogName = env.VITE_DD_HOTDOG || (isStagingEnabled ? 'teocomp' : undefined)
 const profileIntakeOrigin = env.VITE_DD_PROFILE_INTAKE_ORIGIN as string | undefined
+
+const VALID_RENDER_REASONS_LEVELS = new Set<RenderReasonsLevel>(['off', 'basic', 'props', 'hooks', 'full'])
+
+function resolveRenderReasonsLevel(): RenderReasonsLevel | undefined {
+  const queryLevel = new URLSearchParams(window.location.search).get('renderReasons')
+  if (queryLevel && VALID_RENDER_REASONS_LEVELS.has(queryLevel as RenderReasonsLevel)) {
+    return queryLevel as RenderReasonsLevel
+  }
+  const envLevel = env.VITE_DD_RENDER_REASONS as string | undefined
+  if (envLevel && VALID_RENDER_REASONS_LEVELS.has(envLevel as RenderReasonsLevel)) {
+    return envLevel as RenderReasonsLevel
+  }
+  return undefined
+}
+
+const renderReasons = resolveRenderReasonsLevel()
 
 datadogRum.init({
   applicationId: env.VITE_DD_APPLICATION_ID || 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
@@ -44,6 +61,7 @@ datadogRum.init({
     reactPlugin({
       router: true,
       collectComponentTree: true,
+      ...(renderReasons && { renderReasons }),
       ...(hotdogName && { profilerTags: [`dd.hotdog:${hotdogName}`] }),
     }),
   ],

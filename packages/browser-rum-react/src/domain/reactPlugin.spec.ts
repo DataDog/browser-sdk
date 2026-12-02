@@ -1,8 +1,24 @@
 import { version as reactVersion } from 'react'
-import { toMajorVersionIntegration } from '@datadog/browser-core'
-import { registerCleanupTask } from '@datadog/browser-core/test'
+import { createIdentityEncoder, toMajorVersionIntegration } from '@datadog/browser-core'
+import {
+  createSessionManagerMock,
+  DEFAULT_FETCH_MOCK,
+  interceptRequests,
+  readFormDataRequest,
+  registerCleanupTask,
+  waitNextMicrotask,
+} from '@datadog/browser-core/test'
 import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
-import { onRumInit, onRumStart, reactPlugin, resetReactPlugin, setReactRouterType } from './reactPlugin'
+import { LifeCycle } from '@datadog/browser-rum-core'
+import { mockRumConfiguration, mockViewHistory } from '@datadog/browser-rum-core/test'
+import {
+  getRunningReactProfiler,
+  onRumInit,
+  onRumStart,
+  reactPlugin,
+  resetReactPlugin,
+  setReactRouterType,
+} from './reactPlugin'
 
 const PUBLIC_API = {} as RumPublicApi
 const INIT_CONFIGURATION = {} as RumInitConfiguration
@@ -152,6 +168,40 @@ describe('reactPlugin', () => {
       } as RumPluginOnInitOptions)
 
       expect((window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__).toBeUndefined()
+    })
+
+    it('ignores renderReasons when collectComponentTree is not enabled', async () => {
+      const interceptor = interceptRequests()
+      interceptor.withFetch(DEFAULT_FETCH_MOCK, DEFAULT_FETCH_MOCK)
+      const plugin = reactPlugin({ renderReasons: 'full' })
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises
+      plugin.onInit({
+        publicApi: PUBLIC_API,
+        initConfiguration: { ...INIT_CONFIGURATION },
+      } as RumPluginOnInitOptions)
+      plugin.onRumStart({
+        addError: jasmine.createSpy(),
+        configuration: mockRumConfiguration({ applicationId: 'app-1', profilingSampleRate: 100 }),
+        lifeCycle: new LifeCycle(),
+        session: createSessionManagerMock().setId('session-1'),
+        viewHistory: mockViewHistory({ id: 'view-1', name: '/' }),
+        createEncoder: createIdentityEncoder,
+      })
+
+      expect((window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__).toBeUndefined()
+      const profiler = getRunningReactProfiler()!
+      profiler.addComponentRender({
+        component: 'Comp',
+        startTime: Date.now(),
+        duration: 1 as any,
+        phase: 'mount',
+      })
+      profiler.stop()
+      await waitNextMicrotask()
+      await waitNextMicrotask()
+
+      const payload = await readFormDataRequest<Record<string, any>>(interceptor.requests[0])
+      expect('render_reasons_level' in payload['react-profiling.json']).toBe(false)
     })
   })
 })

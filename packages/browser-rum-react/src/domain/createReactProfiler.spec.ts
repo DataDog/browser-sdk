@@ -10,12 +10,7 @@ import {
   registerCleanupTask,
   waitNextMicrotask,
 } from '@datadog/browser-core/test'
-import {
-  acquireProfileWindowId,
-  LifeCycle,
-  LifeCycleEventType,
-  resetProfileWindowId,
-} from '@datadog/browser-rum-core'
+import { acquireProfileWindowId, LifeCycle, LifeCycleEventType, resetProfileWindowId } from '@datadog/browser-rum-core'
 import { mockRumConfiguration, mockViewHistory } from '@datadog/browser-rum-core/test'
 import type { SerializedComponentTreeCommit } from './buildReactProfileEvent'
 import type { ComponentTreeCommit } from './componentTree'
@@ -29,6 +24,7 @@ interface DecodedReactProfileRequest {
     endClocks: { relative: number; timeStamp: number }
     clocksOrigin: { relative: number; timeStamp: number }
     truncated?: boolean
+    render_reasons_level?: string
     commits: SerializedComponentTreeCommit[]
     samples: Array<Record<string, any>>
   }
@@ -146,5 +142,53 @@ describe('createReactProfiler', () => {
     const payload = await readFormDataRequest<DecodedReactProfileRequest>(interceptor.requests[0])
     expect(payload['react-profiling.json'].truncated).toBe(true)
     expect(payload['react-profiling.json'].commits.length).toBe(1)
+  })
+
+  it('emits render_reasons_level on react-profiling.json when enabled and omits it when off', async () => {
+    const lifeCycle = new LifeCycle()
+    const sessionManager = createSessionManagerMock().setId('session-1')
+    const viewHistory = mockViewHistory({ id: 'view-1', name: '/' })
+    const configuration = mockRumConfiguration({ applicationId: 'app-1', profilingSampleRate: 100 })
+
+    const profilerOff = createReactProfiler(
+      configuration,
+      lifeCycle,
+      sessionManager,
+      createIdentityEncoder,
+      viewHistory,
+      {
+        collectIntervalMs: 60_000,
+        renderReasonsLevel: 'off',
+      }
+    )
+    registerCleanupTask(() => profilerOff.stop())
+    profilerOff.start()
+    profilerOff.addComponentTreeCommit(makeCommit(1))
+    profilerOff.stop()
+
+    const profilerProps = createReactProfiler(
+      configuration,
+      lifeCycle,
+      sessionManager,
+      createIdentityEncoder,
+      viewHistory,
+      {
+        collectIntervalMs: 60_000,
+        renderReasonsLevel: 'props',
+      }
+    )
+    registerCleanupTask(() => profilerProps.stop())
+    profilerProps.start()
+    profilerProps.addComponentTreeCommit(makeCommit(1))
+    profilerProps.stop()
+
+    await waitNextMicrotask()
+    await waitNextMicrotask()
+
+    const offPayload = await readFormDataRequest<DecodedReactProfileRequest>(interceptor.requests[0])
+    expect('render_reasons_level' in offPayload['react-profiling.json']).toBe(false)
+
+    const propsPayload = await readFormDataRequest<DecodedReactProfileRequest>(interceptor.requests[1])
+    expect(propsPayload['react-profiling.json'].render_reasons_level).toBe('props')
   })
 })

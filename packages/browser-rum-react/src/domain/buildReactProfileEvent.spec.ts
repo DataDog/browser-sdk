@@ -116,4 +116,116 @@ describe('buildReactProfileEvent', () => {
       },
     ])
   })
+
+  it('serializes render reasons and reasons_truncated to snake_case wire format', () => {
+    const serialized = serializeComponentTreeCommits([
+      {
+        timestamp: '2023-11-14T22:13:21.000Z',
+        startTime: 100 as RelativeTime,
+        endTime: 105 as RelativeTime,
+        commitTime: 105 as RelativeTime,
+        duration: 5_000_000 as ServerDuration,
+        reasonsTruncated: true,
+        renders: [
+          {
+            id: 0,
+            parentId: -1,
+            component: 'App',
+            tag: 'FunctionComponent',
+            phase: 'update',
+            duration: 2_000_000 as ServerDuration,
+            selfDuration: 1_000_000 as ServerDuration,
+            baseDuration: 2_000_000 as ServerDuration,
+            reason: {
+              parentRendered: false,
+              propsSame: false,
+              contextChanged: true,
+              changedProps: ['a', 'b'],
+              changedHooks: [0, 2],
+            },
+          },
+          {
+            id: 1,
+            parentId: 0,
+            component: 'LegacyClass',
+            tag: 'ClassComponent',
+            phase: 'update',
+            duration: 1_000_000 as ServerDuration,
+            selfDuration: 1_000_000 as ServerDuration,
+            baseDuration: 1_000_000 as ServerDuration,
+            reason: {
+              parentRendered: true,
+              propsSame: true,
+              changedState: ['count'],
+            },
+          },
+          {
+            id: 2,
+            parentId: 0,
+            component: 'SkippedAfterBudget',
+            tag: 'FunctionComponent',
+            phase: 'mount',
+            duration: 1_000_000 as ServerDuration,
+            selfDuration: 1_000_000 as ServerDuration,
+            baseDuration: 1_000_000 as ServerDuration,
+          },
+        ],
+      },
+    ])
+
+    expect(serialized).toEqual([
+      {
+        start_time: 100,
+        end_time: 105,
+        commit_time: 105,
+        timestamp: '2023-11-14T22:13:21.000Z',
+        duration: 5_000_000,
+        reasons_truncated: true,
+        renders: [
+          {
+            id: 0,
+            parent_id: -1,
+            component: 'App',
+            tag: 'FunctionComponent',
+            phase: 'update',
+            duration: 2_000_000,
+            self_duration: 1_000_000,
+            base_duration: 2_000_000,
+            reason: {
+              parent_rendered: false,
+              props_same: false,
+              context_changed: true,
+              changed_props: ['a', 'b'],
+              changed_hooks: [0, 2],
+            },
+          },
+          {
+            id: 1,
+            parent_id: 0,
+            component: 'LegacyClass',
+            tag: 'ClassComponent',
+            phase: 'update',
+            duration: 1_000_000,
+            self_duration: 1_000_000,
+            base_duration: 1_000_000,
+            reason: {
+              parent_rendered: true,
+              props_same: true,
+              changed_state: ['count'],
+            },
+          },
+          {
+            id: 2,
+            parent_id: 0,
+            component: 'SkippedAfterBudget',
+            tag: 'FunctionComponent',
+            phase: 'mount',
+            duration: 1_000_000,
+            self_duration: 1_000_000,
+            base_duration: 1_000_000,
+          },
+        ],
+      },
+    ])
+  })
 })

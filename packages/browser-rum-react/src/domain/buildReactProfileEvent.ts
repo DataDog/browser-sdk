@@ -3,7 +3,7 @@ import { clockDrift } from '@datadog/js-core/time'
 import { buildTag, buildTags, sanitizeTag } from '@datadog/browser-core'
 import type { RumConfiguration } from '@datadog/browser-rum-core'
 import type { ReactProfileEvent } from '../types/reactProfiling'
-import type { ComponentTreeCommit } from './componentTree'
+import type { ComponentTreeCommit, ComponentTreeRenderReason } from './componentTree'
 
 /**
  * Isolated metadata contract for React profile `event.json` payloads.
@@ -33,6 +33,16 @@ export interface ReactProfileEventInput {
   extraTags?: string[]
 }
 
+export interface SerializedComponentTreeRenderReason {
+  first_mount?: true
+  parent_rendered?: boolean
+  props_same?: boolean
+  context_changed?: boolean
+  changed_props?: string[]
+  changed_hooks?: number[]
+  changed_state?: string[]
+}
+
 export interface SerializedComponentTreeRender {
   id: number
   parent_id: number
@@ -43,6 +53,7 @@ export interface SerializedComponentTreeRender {
   duration: number
   self_duration: number
   base_duration: number
+  reason?: SerializedComponentTreeRenderReason
 }
 
 export interface SerializedComponentTreeCommit {
@@ -51,6 +62,7 @@ export interface SerializedComponentTreeCommit {
   commit_time: number
   timestamp: string
   duration: number
+  reasons_truncated?: true
   renders: SerializedComponentTreeRender[]
 }
 
@@ -87,6 +99,7 @@ export function serializeComponentTreeCommits(commits: ComponentTreeCommit[]): S
     commit_time: commit.commitTime,
     timestamp: commit.timestamp,
     duration: commit.duration,
+    ...(commit.reasonsTruncated && { reasons_truncated: true as const }),
     renders: commit.renders.map((render) => ({
       id: render.id,
       parent_id: render.parentId,
@@ -97,8 +110,21 @@ export function serializeComponentTreeCommits(commits: ComponentTreeCommit[]): S
       duration: render.duration,
       self_duration: render.selfDuration,
       base_duration: render.baseDuration,
+      ...(render.reason !== undefined && { reason: serializeRenderReason(render.reason) }),
     })),
   }))
+}
+
+function serializeRenderReason(reason: ComponentTreeRenderReason): SerializedComponentTreeRenderReason {
+  return {
+    ...(reason.firstMount && { first_mount: true as const }),
+    ...(reason.parentRendered !== undefined && { parent_rendered: reason.parentRendered }),
+    ...(reason.propsSame !== undefined && { props_same: reason.propsSame }),
+    ...(reason.contextChanged !== undefined && { context_changed: reason.contextChanged }),
+    ...(reason.changedProps !== undefined && { changed_props: reason.changedProps }),
+    ...(reason.changedHooks !== undefined && { changed_hooks: reason.changedHooks }),
+    ...(reason.changedState !== undefined && { changed_state: reason.changedState }),
+  }
 }
 
 function extractViewAttributes(views: ReactProfileViewEntry[]) {

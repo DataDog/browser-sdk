@@ -1,6 +1,8 @@
-import { clocksNow, toServerDuration } from '@datadog/js-core/time'
+import { clocksNow, relativeNow, toServerDuration } from '@datadog/js-core/time'
 import type { Duration, RelativeTime, ServerDuration } from '@datadog/js-core/time'
 import { installReactDevtoolsHook } from './installReactDevtoolsHook'
+import type { ComponentTreeRenderReason, RenderReasonsLevel } from './renderReasons'
+import { analyzeRenderReason, DEFAULT_RENDER_REASONS_BUDGET_MS, normalizeRenderReasonsLevel } from './renderReasons'
 
 /**
  * EXPERIMENTAL: component-level render data collected from `__REACT_DEVTOOLS_GLOBAL_HOOK__`.
@@ -18,6 +20,7 @@ export interface ComponentTreeRender {
   duration: ServerDuration
   selfDuration: ServerDuration
   baseDuration: ServerDuration
+  reason?: ComponentTreeRenderReason
 }
 
 export interface ComponentTreeCommit {
@@ -26,7 +29,14 @@ export interface ComponentTreeCommit {
   endTime: RelativeTime
   commitTime: RelativeTime
   duration: ServerDuration
+  reasonsTruncated?: true
   renders: ComponentTreeRender[]
+}
+
+export interface ComponentTreeCollectionOptions {
+  renderReasons?: RenderReasonsLevel
+  reasonBudgetMs?: number
+  now?: () => number
 }
 
 interface Fiber {
@@ -36,10 +46,20 @@ interface Fiber {
   child: Fiber | null
   sibling: Fiber | null
   alternate: Fiber | null
-  memoizedState: { element?: unknown } | null
+  memoizedProps?: unknown
+  memoizedState?: unknown
+  dependencies?: unknown
   actualDuration?: number
   actualStartTime?: number
   selfBaseDuration?: number
+}
+
+interface CommitWalkContext {
+  renders: ComponentTreeRender[]
+  renderReasonsLevel: RenderReasonsLevel
+  reasonBudgetDeadline: number
+  reasonsTruncated: boolean
+  now: () => number
 }
 
 const COMPONENT_TAGS: Record<number, string> = {
@@ -59,19 +79,25 @@ const PERFORMED_WORK_FLAG = 0b1
  * with a hook present when `react-dom` evaluates, so a hook installed here is used only if `react-dom`
  * loads later (or if `installReactDevtoolsHook` / `@datadog/browser-rum-react/devtools-hook` ran first).
  */
-export function startComponentTreeCollection(onCommit: (commit: ComponentTreeCommit) => void): () => void {
+export function startComponentTreeCollection(
+  onCommit: (commit: ComponentTreeCommit) => void,
+  options: ComponentTreeCollectionOptions = {}
+): () => void {
   const hook = installReactDevtoolsHook()
   if (!hook) {
     return () => undefined
   }
 
+  const renderReasonsLevel = normalizeRenderReasonsLevel(options.renderReasons)
+  const reasonBudgetMs = options.reasonBudgetMs ?? DEFAULT_RENDER_REASONS_BUDGET_MS
+  const now = options.now ?? relativeNow
   const originalOnCommitFiberRoot = hook.onCommitFiberRoot
   let isStopped = false
 
   function wrappedOnCommitFiberRoot(this: unknown, rendererId: number, root: { current: Fiber }, ...rest: unknown[]) {
     if (!isStopped) {
       try {
-        const commit = collectCommit(root.current)
+        const commit = collectCommit(root.current, renderReasonsLevel, reasonBudgetMs, now)
         if (commit) {
           onCommit(commit)
         }
@@ -91,23 +117,35 @@ export function startComponentTreeCollection(onCommit: (commit: ComponentTreeCom
   }
 }
 
-function collectCommit(current: Fiber): ComponentTreeCommit | undefined {
+function collectCommit(
+  current: Fiber,
+  renderReasonsLevel: RenderReasonsLevel,
+  reasonBudgetMs: number,
+  now: () => number
+): ComponentTreeCommit | undefined {
   if (current.actualDuration === undefined) {
     return // production build: no timings
   }
   const commitClocks = clocksNow()
-  const renders: ComponentTreeRender[] = []
-  const previous = current.alternate
-  if (!previous?.memoizedState?.element) {
-    walkMount(current, -1, renders)
-  } else {
-    walkUpdate(current, previous, -1, renders)
+  const context: CommitWalkContext = {
+    renders: [],
+    renderReasonsLevel,
+    reasonBudgetDeadline: renderReasonsLevel === 'off' ? 0 : now() + reasonBudgetMs,
+    reasonsTruncated: false,
+    now,
   }
-  if (renders.length === 0) {
+  const previous = current.alternate
+  const previousRootState = previous?.memoizedState as { element?: unknown } | null | undefined
+  if (!previousRootState?.element) {
+    walkMount(current, -1, false, context)
+  } else {
+    walkUpdate(current, previous!, -1, false, context)
+  }
+  if (context.renders.length === 0) {
     return
   }
 
-  const startTime = resolveCommitStartTime(current, renders, commitClocks.relative)
+  const startTime = resolveCommitStartTime(current, context.renders, commitClocks.relative)
 
   return {
     timestamp: new Date(commitClocks.timeStamp).toISOString(),
@@ -115,7 +153,8 @@ function collectCommit(current: Fiber): ComponentTreeCommit | undefined {
     endTime: commitClocks.relative,
     commitTime: commitClocks.relative,
     duration: toNs(current.actualDuration),
-    renders,
+    ...(context.reasonsTruncated && { reasonsTruncated: true }),
+    renders: context.renders,
   }
 }
 
@@ -149,24 +188,30 @@ function isValidStartTime(value: number | undefined): value is number {
   return typeof value === 'number' && value >= 0
 }
 
-function walkMount(fiber: Fiber, parentId: number, renders: ComponentTreeRender[]) {
-  const nextParentId = record(fiber, 'mount', parentId, renders)
+function walkMount(fiber: Fiber, parentId: number, parentRendered: boolean, context: CommitWalkContext) {
+  const { nextParentId, nextParentRendered } = record(fiber, 'mount', parentId, parentRendered, context)
   for (let child = fiber.child; child; child = child.sibling) {
-    walkMount(child, nextParentId, renders)
+    walkMount(child, nextParentId, nextParentRendered, context)
   }
 }
 
 // Same pruning as React DevTools: a subtree whose child pointer did not change was not rendered.
-function walkUpdate(fiber: Fiber, previous: Fiber, parentId: number, renders: ComponentTreeRender[]) {
-  const nextParentId = record(fiber, 'update', parentId, renders)
+function walkUpdate(
+  fiber: Fiber,
+  previous: Fiber,
+  parentId: number,
+  parentRendered: boolean,
+  context: CommitWalkContext
+) {
+  const { nextParentId, nextParentRendered } = record(fiber, 'update', parentId, parentRendered, context)
   if (fiber.child === previous.child) {
     return
   }
   for (let child = fiber.child; child; child = child.sibling) {
     if (child.alternate) {
-      walkUpdate(child, child.alternate, nextParentId, renders)
+      walkUpdate(child, child.alternate, nextParentId, nextParentRendered, context)
     } else {
-      walkMount(child, nextParentId, renders)
+      walkMount(child, nextParentId, nextParentRendered, context)
     }
   }
 }
@@ -175,26 +220,42 @@ function record(
   fiber: Fiber,
   phase: ComponentTreeRender['phase'],
   parentId: number,
-  renders: ComponentTreeRender[]
-): number {
+  parentRendered: boolean,
+  context: CommitWalkContext
+): { nextParentId: number; nextParentRendered: boolean } {
   const tag = COMPONENT_TAGS[fiber.tag]
+  if (!tag) {
+    return { nextParentId: parentId, nextParentRendered: parentRendered }
+  }
   // eslint-disable-next-line no-bitwise
-  if (!tag || (phase === 'update' && (fiber.flags & PERFORMED_WORK_FLAG) === 0)) {
-    return parentId
+  if (phase === 'update' && (fiber.flags & PERFORMED_WORK_FLAG) === 0) {
+    if (context.renderReasonsLevel !== 'off' && SDK_WRAPPER_COMPONENTS.has(getComponentName(fiber.type))) {
+      return { nextParentId: parentId, nextParentRendered: parentRendered }
+    }
+    return { nextParentId: parentId, nextParentRendered: false }
   }
   const component = getComponentName(fiber.type)
   if (SDK_WRAPPER_COMPONENTS.has(component)) {
-    return parentId
+    return { nextParentId: parentId, nextParentRendered: parentRendered }
   }
   let childrenDuration = 0
   for (let child = fiber.child; child; child = child.sibling) {
     childrenDuration += child.actualDuration ?? 0
   }
   const duration = fiber.actualDuration ?? 0
-  const id = renders.length
+  const id = context.renders.length
   const startTime = isValidStartTime(fiber.actualStartTime) ? (fiber.actualStartTime as RelativeTime) : undefined
 
-  renders.push({
+  let reason: ComponentTreeRenderReason | undefined
+  if (context.renderReasonsLevel !== 'off' && !context.reasonsTruncated) {
+    if (context.now() >= context.reasonBudgetDeadline) {
+      context.reasonsTruncated = true
+    } else {
+      reason = analyzeRenderReason(fiber, phase, parentRendered, context.renderReasonsLevel)
+    }
+  }
+
+  context.renders.push({
     id,
     parentId,
     component,
@@ -204,9 +265,10 @@ function record(
     duration: toNs(duration),
     selfDuration: toNs(Math.max(0, duration - childrenDuration)),
     baseDuration: toNs(fiber.selfBaseDuration ?? 0),
+    ...(reason !== undefined && { reason }),
   })
 
-  return id
+  return { nextParentId: id, nextParentRendered: true }
 }
 
 function getComponentName(type: unknown): string {
