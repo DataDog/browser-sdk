@@ -11,6 +11,26 @@ function createSnapshot(
     routeConfig: path !== undefined ? { path } : null,
     children,
     outlet,
+    params: {},
+    url,
+  }
+}
+
+/**
+ * Create a snapshot for a matcher route: a route config without `path`
+ * (see https://angular.dev/api/router/UrlMatcher), whose matched segments are stored on the snapshot's
+ * `url` property and whose named parameters (`posParams`) are stored in `params`.
+ */
+function createMatcherSnapshot(
+  url: Array<{ path: string }>,
+  params: { [paramName: string]: string } = {},
+  children: RouteSnapshot[] = []
+): RouteSnapshot {
+  return {
+    routeConfig: {},
+    children,
+    outlet: 'primary',
+    params,
     url,
   }
 }
@@ -66,6 +86,36 @@ describe('computeViewName', () => {
     const namedChild = createSnapshot('sidebar', [], 'sidebar')
     const root = createSnapshot(undefined, [namedChild, primaryChild])
     expect(computeViewName(root)).toBe('/users')
+  })
+
+  it('derives a route pattern from named params for matcher routes, then appends child paths', () => {
+    const matcher = createMatcherSnapshot(
+      [{ path: 'foo' }, { path: 'bar' }, { path: 'p' }, { path: '42' }],
+      { category: 'foo', name: 'bar', code: '42' },
+      [createSnapshot('details')]
+    )
+    const root = createSnapshot(undefined, [matcher])
+    expect(computeViewName(root)).toBe('/:category/:name/p/:code/details')
+  })
+
+  it('derives a route pattern for matcher routes declared with a null path', () => {
+    const matcher = { ...createMatcherSnapshot([{ path: 'foo' }], { name: 'foo' }), routeConfig: { path: null } }
+    const root = createSnapshot(undefined, [matcher])
+    expect(computeViewName(root)).toBe('/:name')
+  })
+
+  it('keeps static segments that collide with a param value', () => {
+    // `/p/p/42`: the `name` param value equals the static `p` segment. The first unclaimed
+    // occurrence wins, so the first `p` is parametrized and the second one is kept as is.
+    const matcher = createMatcherSnapshot([{ path: 'p' }, { path: 'p' }, { path: '42' }], { name: 'p', code: '42' })
+    const root = createSnapshot(undefined, [matcher])
+    expect(computeViewName(root)).toBe('/:name/p/:code')
+  })
+
+  it('uses the matched segments when a matcher route has no named params', () => {
+    const matcher = createMatcherSnapshot([{ path: 'foo' }, { path: 'p' }, { path: '42' }])
+    const root = createSnapshot(undefined, [matcher])
+    expect(computeViewName(root)).toBe('/foo/p/42')
   })
 
   // prettier-ignore

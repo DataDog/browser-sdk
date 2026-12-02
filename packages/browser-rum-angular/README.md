@@ -135,6 +135,8 @@ export class AppModule {}
 
 When enabled, the integration uses route patterns as view names instead of resolved URLs. For example, navigating to `/article/2` generates a view named `/article/:articleId` instead.
 
+Routes that cannot be expressed with `path` and use a custom `matcher` (see Angular's [`UrlMatcher`](https://angular.dev/api/router/UrlMatcher)) are named after the pattern their matcher matched: segments named through `posParams` are parametrized like path parameters. For example, a matcher matching `/foo/p/42` with `name` and `code` as `posParams` generates a view named `/:name/p/:code`. If the matcher doesn't name its segments, the matched URL is used as-is, like for `**` wildcard routes.
+
 ## Server-side rendering
 
 RUM does not run during server-side rendering. If you use `provideDatadogRouter()` or `provideDatadogErrorHandler()`, add their no-op versions to your server application config, so they don't keep data from each render in memory:

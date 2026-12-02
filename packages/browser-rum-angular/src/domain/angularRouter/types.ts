@@ -3,8 +3,10 @@
  * that we need for view name computation. Avoids importing @angular/router at runtime.
  */
 export interface RouteSnapshot {
-  routeConfig: { path?: string } | null
+  routeConfig: { path?: string | null } | null
   children: RouteSnapshot[]
   outlet: string
+  /** Route parameters matched by this route level: path parameters, or `posParams` for matcher routes. */
+  params: { [paramName: string]: string }
   url: Array<{ path: string }>
 }
