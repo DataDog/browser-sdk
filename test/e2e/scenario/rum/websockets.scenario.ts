@@ -585,7 +585,14 @@ test.describe('rum websockets', () => {
       })
 
     createTest('reports a connection opened before RUM starts as soon as it starts, then periodically')
-      .withRum({ ...RUM_CONFIGURATION, trackingConsent: 'not-granted' })
+      .withRum({
+        ...RUM_CONFIGURATION,
+        trackingConsent: 'not-granted',
+        // waiting for tracking consent and jumping forward in time doesn't
+        // let enough time for the SR worker to be ready, this logs an error
+        // and causes the test to fail
+        startSessionReplayRecordingManually: true,
+      })
       .withBody(WebSocketPage.testBody())
       .withMockClock()
       .run(async ({ intakeRegistry, flushEvents, page }) => {
