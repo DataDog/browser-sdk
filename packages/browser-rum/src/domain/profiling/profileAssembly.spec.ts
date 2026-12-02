@@ -1,6 +1,6 @@
 import { deepClone } from '@datadog/js-core/util'
 import { clocksNow, clocksOrigin } from '@datadog/js-core/time'
-import type { Duration } from '@datadog/js-core/time'
+import type { Duration, RelativeTime, TimeStamp } from '@datadog/js-core/time'
 import { LifeCycle, LifeCycleEventType, RumEventType, RumPerformanceEntryType } from '@datadog/browser-rum-core'
 import { mockClock } from '@datadog/browser-core/test'
 import { createRawRumEvent, mockRumConfiguration, mockViewHistory } from '../../../../browser-rum-core/test'
@@ -9,7 +9,7 @@ import { createProfileAssembly } from './profileAssembly'
 import type { ProfilingPayload } from './types'
 
 describe('createProfileAssembly', () => {
-  function setupAssembly() {
+  function setupAssembly(mainThreadId = 'main-thread-1') {
     const emitPayload = jasmine.createSpy<(payload: ProfilingPayload) => void>('emitPayload')
     const lifeCycle = new LifeCycle()
     const assembly = createProfileAssembly(
@@ -17,7 +17,8 @@ describe('createProfileAssembly', () => {
       lifeCycle,
       mockViewHistory({ id: 'view-id', name: 'Home', startClocks: clocksNow() }),
       { sampleIntervalMs: 10, collectIntervalMs: 60000, minProfileDurationMs: 100 },
-      emitPayload
+      emitPayload,
+      mainThreadId
     )
     return { assembly, emitPayload, lifeCycle }
   }
@@ -83,5 +84,90 @@ describe('createProfileAssembly', () => {
     assembly.assemble(deepClone(mockedTrace), startClocks, clocksNow(), 'session-id')
 
     expect(emitPayload).not.toHaveBeenCalled()
+  })
+
+  it('adds main thread correlation tags to main-thread profiles', () => {
+    const clock = mockClock()
+    const { assembly, emitPayload } = setupAssembly('main-uuid-42')
+    const startClocks = clocksNow()
+    clock.tick(100)
+
+    assembly.assemble(deepClone(mockedTrace), startClocks, clocksNow(), 'session-id')
+
+    const tags = emitPayload.calls.mostRecent().args[0].profile.tags_profiler.split(',')
+    expect(tags).toContain('thread_type:main')
+    expect(tags).toContain('thread_id:main-uuid-42')
+    expect(tags).toContain('main_thread_id:main-uuid-42')
+  })
+
+  describe('assembleWorker', () => {
+    it('emits short worker profiles with no minimum duration, omits longTasks, and correlates RUM views/actions/vitals and debugIds', () => {
+      const clock = mockClock()
+      const { assembly, emitPayload, lifeCycle } = setupAssembly('main-uuid-99')
+      const pageStartClocks = clocksNow()
+      const duration = 20 as Duration
+
+      for (const rawRumEvent of [
+        createRawRumEvent(RumEventType.LONG_TASK, { long_task: { id: 'main-long-task-id' } }),
+        createRawRumEvent(RumEventType.ACTION, { action: { id: 'action-id' } }),
+        createRawRumEvent(RumEventType.VITAL, { vital: { id: 'vital-id', name: 'Compute' } }),
+      ]) {
+        lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+          rawRumEvent,
+          startClocks: pageStartClocks,
+          duration,
+          domainContext: { performanceEntry: {} as PerformanceEntry },
+        })
+      }
+
+      const workerTimeOrigin = pageStartClocks.timeStamp - 10
+      const workerStartClocks = { relative: 10 as RelativeTime, timeStamp: pageStartClocks.timeStamp }
+      clock.tick(25) // Well below main-thread minProfileDurationMs (100ms)
+      const workerEndClocks = {
+        relative: 35 as RelativeTime,
+        timeStamp: (pageStartClocks.timeStamp + 25) as TimeStamp,
+      }
+
+      const workerUrl = 'https://example.com/worker.js'
+      const trace = { ...deepClone(mockedTrace), resources: [workerUrl] }
+
+      assembly.assembleWorker({
+        trace,
+        startClocks: workerStartClocks,
+        endClocks: workerEndClocks,
+        timeOrigin: workerTimeOrigin,
+        sessionId: 'session-id',
+        workerId: 'worker-uuid-1',
+        parentThreadId: 'main-uuid-99',
+        workerName: 'compute',
+        sourceCodeContext: {
+          [`Error: ctx\n    at work (${workerUrl}:1:1)`]: { ddDebugId: 'worker-debug-1' },
+        },
+      })
+
+      expect(emitPayload.calls.count()).toBe(1)
+      const payload = emitPayload.calls.mostRecent().args[0]
+
+      expect(payload.trace.clocksOrigin).toEqual({
+        relative: 0 as RelativeTime,
+        timeStamp: Math.floor(workerTimeOrigin) as TimeStamp,
+      })
+      expect(payload.trace.longTasks).toEqual([])
+      expect(payload.trace.views).toEqual([{ viewId: 'view-id', viewName: 'Home', startClocks: pageStartClocks }])
+      expect(payload.trace.actions).toEqual([{ id: 'action-id', label: '', startClocks: pageStartClocks, duration }])
+      expect(payload.trace.vitals).toEqual([
+        { id: 'vital-id', label: 'Compute', startClocks: pageStartClocks, duration },
+      ])
+      expect(payload.trace.debugIds).toEqual([{ resourceId: 0, debugId: 'worker-debug-1' }])
+
+      expect(payload.profile.long_task).toBeUndefined()
+      expect(payload.profile.view).toEqual({ id: ['view-id'], name: ['Home'] })
+      const tags = payload.profile.tags_profiler.split(',')
+      expect(tags).toContain('thread_type:worker')
+      expect(tags).toContain('thread_id:worker-uuid-1')
+      expect(tags).toContain('main_thread_id:main-uuid-99')
+      expect(tags).toContain('parent_thread_id:main-uuid-99')
+      expect(tags).toContain('worker_name:compute')
+    })
   })
 })

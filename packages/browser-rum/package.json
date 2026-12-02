@@ -12,6 +12,7 @@
     "src",
     "internal",
     "internal-synthetics",
+    "worker-profiling",
     "!src/**/*.spec.ts",
     "!src/**/*.specHelper.ts"
   ],

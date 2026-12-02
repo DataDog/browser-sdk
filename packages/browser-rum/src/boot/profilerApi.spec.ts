@@ -249,4 +249,121 @@ describe('profilerApi', () => {
       expect(takeEarlyCollectionProfiler()).toBeUndefined()
     })
   })
+
+  describe('worker profiling', () => {
+    function createMockWorker() {
+      const receivedPorts: MessagePort[] = []
+      const postMessage = jasmine.createSpy('postMessage').and.callFake((_data: unknown, transfer?: Transferable[]) => {
+        if (transfer?.[0]) {
+          receivedPorts.push(transfer[0] as MessagePort)
+        }
+      })
+      const terminate = jasmine.createSpy('terminate')
+      return {
+        worker: { postMessage, terminate } as unknown as Worker,
+        postMessage,
+        terminate,
+        receivedPorts,
+      }
+    }
+
+    it('buffers profileWorker() calls made before onRumStart and attaches them once the profiler chunk loads', async () => {
+      const attachWorkerPortSpy = jasmine.createSpy('attachWorkerPort')
+      const stopWorkerSpy = jasmine.createSpy('stopWorker').and.returnValue(Promise.resolve())
+      const createRumProfilerSpy = jasmine.createSpy('createRumProfiler').and.returnValue({
+        start: jasmine.createSpy(),
+        stop: jasmine.createSpy(),
+        attachWorkerPort: attachWorkerPortSpy,
+        stopWorker: stopWorkerSpy,
+      })
+      replaceMockable(isProfilingSupported, () => true)
+      replaceMockable(lazyLoadProfiler, () => Promise.resolve(createRumProfilerSpy))
+
+      const api = makeProfilerApi()
+      const { worker, terminate } = createMockWorker()
+      const handle = api.profileWorker(worker, { name: 'pre-init-worker' })
+
+      expect(attachWorkerPortSpy).not.toHaveBeenCalled()
+
+      api.onRumStart(
+        new LifeCycle(),
+        createHooks(),
+        mockRumConfiguration({ profilingSampleRate: 100 }),
+        createSessionManagerMock().setId('session-id-1'),
+        mockViewHistory(),
+        createIdentityEncoder
+      )
+      await waitNextMicrotask()
+
+      expect(attachWorkerPortSpy).toHaveBeenCalledTimes(1)
+      expect(attachWorkerPortSpy.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({ name: 'pre-init-worker', worker })
+      )
+
+      await handle.terminate(250)
+      expect(stopWorkerSpy).toHaveBeenCalledWith(attachWorkerPortSpy.calls.mostRecent().args[0].workerId, {
+        flush: true,
+        timeoutMs: 250,
+      })
+      expect(terminate).toHaveBeenCalledTimes(1)
+    })
+
+    it('immediately sends stop(discard: true) to workers when the session is not sampled', async () => {
+      const api = makeProfilerApi()
+      api.onRumStart(
+        new LifeCycle(),
+        createHooks(),
+        mockRumConfiguration({ sessionSampleRate: 60, profilingSampleRate: 60 }),
+        createSessionManagerMock().setId(MID_HASH_UUID),
+        mockViewHistory(),
+        createIdentityEncoder
+      )
+
+      const { worker, receivedPorts, terminate } = createMockWorker()
+      const handle = api.profileWorker(worker)
+      const workerPort = receivedPorts[0]
+      expect(workerPort).toBeDefined()
+
+      const receivedMessage = await new Promise<unknown>((resolve) => {
+        workerPort.onmessage = (event) => resolve(event.data)
+      })
+      expect(receivedMessage).toEqual({ type: 'stop', discard: true })
+      workerPort.close()
+
+      await handle.terminate()
+      expect(terminate).toHaveBeenCalledTimes(1)
+    })
+
+    it('supports createWorkerProfilingPort() before onRumStart', async () => {
+      const attachWorkerPortSpy = jasmine.createSpy('attachWorkerPort')
+      const stopWorkerSpy = jasmine.createSpy('stopWorker').and.returnValue(Promise.resolve())
+      const createRumProfilerSpy = jasmine.createSpy('createRumProfiler').and.returnValue({
+        start: jasmine.createSpy(),
+        stop: jasmine.createSpy(),
+        attachWorkerPort: attachWorkerPortSpy,
+        stopWorker: stopWorkerSpy,
+      })
+      replaceMockable(isProfilingSupported, () => true)
+      replaceMockable(lazyLoadProfiler, () => Promise.resolve(createRumProfilerSpy))
+
+      const api = makeProfilerApi()
+      const portHandle = api.createWorkerProfilingPort({ name: 'custom-port-worker' })
+      expect(portHandle.port).toBeInstanceOf(MessagePort)
+
+      api.onRumStart(
+        new LifeCycle(),
+        createHooks(),
+        mockRumConfiguration({ profilingSampleRate: 100 }),
+        createSessionManagerMock().setId('session-id-1'),
+        mockViewHistory(),
+        createIdentityEncoder
+      )
+      await waitNextMicrotask()
+
+      expect(attachWorkerPortSpy).toHaveBeenCalledTimes(1)
+      await portHandle.stop()
+      expect(stopWorkerSpy).toHaveBeenCalledTimes(1)
+      portHandle.port.close()
+    })
+  })
 })

@@ -1,5 +1,5 @@
 import { mockSourceCodeContext } from '@datadog/browser-core/test'
-import { buildProfilerDebugIds } from './profilerDebugIds'
+import { buildProfilerDebugIds, buildWorkerProfilerDebugIds } from './profilerDebugIds'
 
 describe('buildProfilerDebugIds', () => {
   it('should resolve matching resources to { resourceId, debugId }', () => {
@@ -38,5 +38,22 @@ describe('buildProfilerDebugIds', () => {
 
   it('should return undefined for an empty resources array', () => {
     expect(buildProfilerDebugIds([])).toBeUndefined()
+  })
+})
+
+describe('buildWorkerProfilerDebugIds', () => {
+  it('resolves worker resource debug IDs from forwarded sourceCodeContext', () => {
+    const workerUrl = 'http://example.com/worker.js'
+    const otherUrl = 'http://example.com/other.js'
+
+    const debugIds = buildWorkerProfilerDebugIds([otherUrl, workerUrl], {
+      [`Error: ctx\n    at fn (${workerUrl}:1:1)`]: { ddDebugId: 'worker-debug-id' },
+    })
+
+    expect(debugIds).toEqual([{ resourceId: 1, debugId: 'worker-debug-id' }])
+  })
+
+  it('returns undefined when no sourceCodeContext is provided', () => {
+    expect(buildWorkerProfilerDebugIds(['http://example.com/worker.js'])).toBeUndefined()
   })
 })
