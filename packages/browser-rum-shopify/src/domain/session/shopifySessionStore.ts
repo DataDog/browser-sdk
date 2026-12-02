@@ -28,7 +28,7 @@ export const createShopifySessionStore: SessionStoreFactory = async (configurati
   const createAccess: CookieAccessFactory = (cookieName, options) =>
     createShopifyCookieAccess(shopifyBrowserApi.cookie, cookieName, options)
   const cookieOptions = buildCookieOptions(configuration)!
-  
+
   if (!(await areCookiesAuthorized(createAccess, cookieOptions))) {
     return initMemorySessionStoreStrategy()
   }
