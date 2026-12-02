@@ -407,6 +407,28 @@ describe('view lifecycle', () => {
       })
     })
 
+    it('should not trigger a view update for a page exit after the page is terminated with view_update_on_page_exit', () => {
+      addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+      const { getViewUpdateCount } = viewTest
+
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.PAGE_TERMINATED)
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.FROZEN)
+
+      expect(getViewUpdateCount()).toEqual(2)
+    })
+
+    it('should trigger a view update for each page exit before the page is terminated with view_update_on_page_exit', () => {
+      addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+      const { getViewUpdateCount } = viewTest
+
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.FROZEN)
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.PAGE_TERMINATED)
+
+      expect(getViewUpdateCount()).toEqual(4)
+    })
+
     describe('when the system clock is behind the monotonic clock', () => {
       beforeEach(() => {
         clock.tick(10)
