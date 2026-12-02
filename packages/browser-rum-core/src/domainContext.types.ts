@@ -2,6 +2,7 @@
  * Keep these types in a separate file in order to reference it from the official doc
  */
 
+import type { Duration, RelativeTime } from '@datadog/js-core/time'
 import type { RumEventType } from './rawRumEvent.types'
 import type { ElementDescription } from './domain/elementDescription'
 import type { RequestStartContext } from './domain/requestStartHook'
@@ -32,6 +33,17 @@ export interface RumViewEventDomainContext {
     lcp?: ElementDescription
     cls?: ElementDescription
     inp?: ElementDescription
+  }
+  /**
+   * Timing of the INP entry. `startTime` is the `event.timeStamp` of the event it measures, in the
+   * `performance.now()` clock.
+   *
+   * @experimental
+   */
+  interactionToNextPaint?: {
+    startTime: RelativeTime
+    duration: Duration
+    interactionId?: number
   }
 }
 

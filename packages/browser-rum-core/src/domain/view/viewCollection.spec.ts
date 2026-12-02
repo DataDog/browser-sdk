@@ -217,6 +217,39 @@ describe('viewCollection', () => {
     expect(rawRumViewEvent.display?.scroll).toBeUndefined()
   })
 
+  describe('domain context', () => {
+    it("should include the INP entry's timing", () => {
+      setupViewCollection()
+      lifeCycle.notify(LifeCycleEventType.VIEW_UPDATED, {
+        ...VIEW,
+        commonViewMetrics: {
+          interactionToNextPaint: {
+            value: 48 as Duration,
+            time: 100 as Duration,
+            startTime: 1334.5 as RelativeTime,
+            interactionId: 3,
+          },
+        },
+      })
+
+      expect(rawRumEvents[rawRumEvents.length - 1].domainContext).toEqual({
+        location: VIEW.location,
+        handlingStack: undefined,
+        interactionToNextPaint: { startTime: 1334.5 as RelativeTime, duration: 48 as Duration, interactionId: 3 },
+      })
+    })
+
+    it('should not include an INP timing without an INP entry', () => {
+      setupViewCollection()
+      lifeCycle.notify(LifeCycleEventType.VIEW_UPDATED, VIEW)
+
+      expect(rawRumEvents[rawRumEvents.length - 1].domainContext).toEqual({
+        location: VIEW.location,
+        handlingStack: undefined,
+      })
+    })
+  })
+
   describe('with configuration.start_session_replay_recording_manually set', () => {
     it('should include startSessionReplayRecordingManually false', () => {
       // when configured to false

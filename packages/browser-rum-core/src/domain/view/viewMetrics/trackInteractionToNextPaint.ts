@@ -30,6 +30,9 @@ export interface InteractionToNextPaint {
   targetSelector?: string
   targetDescription?: ElementDescription
   time?: Duration
+  // The INP entry's start time: the `event.timeStamp` of the event it measures.
+  startTime?: RelativeTime
+  interactionId?: number
   subParts?: {
     inputDelay: Duration
     processingDuration: Duration
@@ -70,6 +73,8 @@ export function trackInteractionToNextPaint(
     | {
         duration: Duration
         startTime: Duration
+        entryStartTime: RelativeTime
+        interactionId: number | undefined
         targetSelector?: string
         targetDescription?: ElementDescription
         subParts?: InteractionToNextPaint['subParts']
@@ -131,6 +136,8 @@ export function trackInteractionToNextPaint(
       currentInp = {
         duration: candidate.duration,
         startTime: newStartTime,
+        entryStartTime: candidate.startTime,
+        interactionId: candidate.interactionId,
         targetSelector,
         ...(targetDescription && { targetDescription }),
       }
@@ -150,6 +157,8 @@ export function trackInteractionToNextPaint(
           targetSelector: currentInp.targetSelector,
           ...(currentInp.targetDescription && { targetDescription: currentInp.targetDescription }),
           time: currentInp.startTime,
+          startTime: currentInp.entryStartTime,
+          ...(currentInp.interactionId !== undefined && { interactionId: currentInp.interactionId }),
           subParts: currentInp.subParts,
         }
       } else if (getViewInteractionCount()) {

@@ -165,6 +165,7 @@ function processViewUpdate(
       location: view.location,
       handlingStack: view.handlingStack,
       ...getTargetDescriptions(view),
+      ...getInteractionToNextPaintTiming(view),
     },
   }
 }
@@ -214,4 +215,18 @@ function getTargetDescriptions(view: ViewEvent): Pick<RumViewEventDomainContext,
   const cls = view.commonViewMetrics.cumulativeLayoutShift?.targetDescription
   const inp = view.commonViewMetrics.interactionToNextPaint?.targetDescription
   return lcp || cls || inp ? { targetDescriptions: { lcp, cls, inp } } : {}
+}
+
+function getInteractionToNextPaintTiming(view: ViewEvent): Pick<RumViewEventDomainContext, 'interactionToNextPaint'> {
+  const inp = view.commonViewMetrics.interactionToNextPaint
+  if (inp?.startTime === undefined) {
+    return {}
+  }
+  return {
+    interactionToNextPaint: {
+      startTime: inp.startTime,
+      duration: inp.value,
+      ...(inp.interactionId !== undefined && { interactionId: inp.interactionId }),
+    },
+  }
 }

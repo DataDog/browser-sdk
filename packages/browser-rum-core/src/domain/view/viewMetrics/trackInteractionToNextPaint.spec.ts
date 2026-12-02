@@ -109,6 +109,8 @@ describe('trackInteractionToNextPaint', () => {
       value: 100 as Duration,
       targetSelector: undefined,
       time: 1 as RelativeTime,
+      startTime: 1 as RelativeTime,
+      interactionId: 1,
       subParts: { inputDelay: 1099 as Duration, processingDuration: 0 as Duration, presentationDelay: 0 as Duration },
     })
   })
@@ -173,6 +175,8 @@ describe('trackInteractionToNextPaint', () => {
       value: MAX_INP_VALUE,
       targetSelector: undefined,
       time: 1 as RelativeTime,
+      startTime: 1 as RelativeTime,
+      interactionId: 1,
       subParts: {
         inputDelay: 1099 as Duration,
         processingDuration: 100 as Duration,
@@ -194,6 +198,8 @@ describe('trackInteractionToNextPaint', () => {
       value: 98 as Duration,
       targetSelector: undefined,
       time: 98 as RelativeTime,
+      startTime: 98 as RelativeTime,
+      interactionId: 98,
       subParts: { inputDelay: 1004 as Duration, processingDuration: 0 as Duration, presentationDelay: 0 as Duration },
     })
   })
@@ -216,6 +222,8 @@ describe('trackInteractionToNextPaint', () => {
       value: 40 as Duration,
       targetSelector: undefined,
       time: 1 as RelativeTime,
+      startTime: 1 as RelativeTime,
+      interactionId: 1,
       subParts: { inputDelay: 1099 as Duration, processingDuration: 0 as Duration, presentationDelay: 0 as Duration },
     })
   })
@@ -234,6 +242,8 @@ describe('trackInteractionToNextPaint', () => {
       value: 100 as Duration,
       targetSelector: undefined,
       time: 100 as RelativeTime,
+      startTime: 100 as RelativeTime,
+      interactionId: 1,
       subParts: { inputDelay: 1099 as Duration, processingDuration: 0 as Duration, presentationDelay: 0 as Duration },
     })
   })
@@ -249,6 +259,19 @@ describe('trackInteractionToNextPaint', () => {
       startTime: interactionStart,
     })
     expect(getInteractionToNextPaint()!.time).toEqual(elapsed(viewStart, interactionStart))
+  })
+
+  it("should return the INP entry's start time and interaction ID", () => {
+    startINPTracking(100 as RelativeTime)
+    newInteraction({
+      interactionId: 7,
+      duration: 10 as Duration,
+      startTime: 110.3 as RelativeTime,
+    })
+
+    expect(getInteractionToNextPaint()).toEqual(
+      jasmine.objectContaining({ startTime: 110.3 as RelativeTime, interactionId: 7 })
+    )
   })
 
   describe('target selector', () => {
