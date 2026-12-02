@@ -1,8 +1,13 @@
-import { clearTimeout, generateUUID, globalObject, setTimeout } from '@datadog/js-core/util'
-import type { Profiler, ProfilerConstructor, ProfilerTrace, TimeoutId } from '@datadog/js-core/util'
-import { clocksNow } from '@datadog/js-core/time'
-import type { ClocksState } from '@datadog/js-core/time'
+import type { Profiler, ProfilerConstructor, ProfilerTrace } from '@datadog/js-core/util'
+import type { ClocksState, RelativeTime, TimeStamp } from '@datadog/js-core/time'
 import type { ProfileWorkerOptions, WorkerProfilerHandle, WorkerProfilingPortHandle } from '@datadog/browser-rum-core'
+import type {
+  MainToWorkerMessage,
+  WorkerProfilerErrorReason,
+  WorkerSourceCodeContextEntry,
+  WorkerToMainMessage,
+  WorkerTraceReason,
+} from './workerProtocol'
 import {
   DEFAULT_WORKER_ORPHAN_TIMEOUT_MS,
   DEFAULT_WORKER_TERMINATE_TIMEOUT_MS,
@@ -11,16 +16,11 @@ import {
   WORKER_PROFILING_HANDSHAKE_KEY,
   WORKER_PROFILING_PROTOCOL_VERSION,
 } from './workerProtocol'
-import type {
-  MainToWorkerMessage,
-  WorkerProfilerErrorReason,
-  WorkerSourceCodeContextEntry,
-  WorkerToMainMessage,
-  WorkerTraceReason,
-} from './workerProtocol'
 
 const DEFAULT_SAMPLE_INTERVAL_MS = 10
 const DEFAULT_COLLECT_INTERVAL_MS = 60_000
+
+type WorkerTimeoutId = ReturnType<typeof setTimeout>
 
 export interface StartWorkerProfilingOptions {
   /**
@@ -29,7 +29,8 @@ export interface StartWorkerProfilingOptions {
   name?: string
 
   /**
-   * Safety timeout (ms) after which an unconnected eager profiler stops and discards its buffer.
+   * Safety timeout (ms) after which an eager profiler that has not received a main-thread
+   * `start`/`stop` decision stops and discards its buffer.
    * Defaults to 30000ms.
    */
   orphanTimeoutMs?: number
@@ -77,6 +78,7 @@ interface BufferedTrace {
   readonly trace: ProfilerTrace
   readonly startClocks: ClocksState
   readonly endClocks: ClocksState
+  readonly sampleInterval: number
   readonly reason: WorkerTraceReason
   readonly requestId?: string
 }
@@ -89,17 +91,48 @@ interface PendingSubWorker {
 
 interface PendingSubWorkerStop {
   readonly resolve: () => void
-  readonly timeoutId: TimeoutId
+  readonly timeoutId: WorkerTimeoutId
 }
 
 let activeWorkerProfiler: WorkerProfiler | undefined
+
+function workerClocksNow(): ClocksState {
+  return {
+    relative: performance.now() as RelativeTime,
+    timeStamp: new Date().getTime() as TimeStamp,
+  }
+}
+
+function workerGenerateUUID(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16)
+    const value = char === 'x' ? random : (random % 4) + 8
+    return value.toString(16)
+  })
+}
+
+function workerSetTimeout(callback: () => void, delayMs: number): WorkerTimeoutId {
+  // Zone.js does not run in Web Workers; using native timers keeps the worker bundle dependency-free.
+  // eslint-disable-next-line local-rules/disallow-zone-js-patched-values
+  return setTimeout(callback, delayMs)
+}
+
+function workerClearTimeout(timeoutId: WorkerTimeoutId | undefined): void {
+  if (timeoutId !== undefined) {
+    // eslint-disable-next-line local-rules/disallow-zone-js-patched-values
+    clearTimeout(timeoutId)
+  }
+}
 
 /**
  * Start profiling inside a dedicated Web Worker.
  *
  * Call this at the top of your worker script before registering `onmessage` handlers.
  * Profiling begins immediately (eagerly) so worker startup work is captured; if the RUM
- * session is not sampled or no connection arrives, the profiler stops and discards its buffer.
+ * session is not sampled or no main-thread decision arrives, the profiler stops and discards its buffer.
  */
 export function startWorkerProfiling(options?: StartWorkerProfilingOptions): WorkerProfiler {
   if (activeWorkerProfiler) {
@@ -125,9 +158,10 @@ export function resetWorkerProfiler(): void {
  */
 export function createWorkerProfiler(
   options: StartWorkerProfilingOptions = {},
-  target: WorkerGlobalTarget = globalObject
+  // eslint-disable-next-line no-restricted-syntax
+  target: WorkerGlobalTarget = globalThis
 ): WorkerProfiler {
-  let workerId = generateUUID()
+  let workerId = workerGenerateUUID()
   let explicitName = options.name
   let sampleIntervalMs = DEFAULT_SAMPLE_INTERVAL_MS
   let collectIntervalMs = DEFAULT_COLLECT_INTERVAL_MS
@@ -145,17 +179,21 @@ export function createWorkerProfiler(
   let errorReason: WorkerProfilerErrorReason | undefined
   let currentProfiler: Profiler | undefined
   let currentStartClocks: ClocksState | undefined
-  let collectTimeoutId: TimeoutId | undefined
+  let collectTimeoutId: WorkerTimeoutId | undefined
 
   let port: MessagePort | undefined
   let pendingTraces: BufferedTrace[] = []
   let pendingSubWorkers: PendingSubWorker[] = []
   const pendingSubWorkerStops = new Map<string, PendingSubWorkerStop>()
+  const attachedSubWorkers = new WeakMap<Worker, WorkerProfilerHandle>()
   let lastSentContextKeyCount = 0
 
-  let orphanTimeoutId: TimeoutId | undefined = setTimeout(() => {
+  // Keep the orphan timeout armed until the main thread explicitly sends `start` or `stop`
+  // (not cleared on `connect()`), so workers on pages that never call `datadogRum.init()`
+  // still stop and discard their eager profiler.
+  let orphanTimeoutId: WorkerTimeoutId | undefined = workerSetTimeout(() => {
     orphanTimeoutId = undefined
-    if (!port && state === 'pending') {
+    if (state === 'pending') {
       shutdownLocal(true)
     }
   }, options.orphanTimeoutMs ?? DEFAULT_WORKER_ORPHAN_TIMEOUT_MS)
@@ -189,7 +227,7 @@ export function createWorkerProfiler(
 
   function clearOrphanTimeout(): void {
     if (orphanTimeoutId !== undefined) {
-      clearTimeout(orphanTimeoutId)
+      workerClearTimeout(orphanTimeoutId)
       orphanTimeoutId = undefined
     }
   }
@@ -222,8 +260,8 @@ export function createWorkerProfiler(
 
     errorReason = undefined
     currentProfiler = nextProfiler
-    currentStartClocks = clocksNow()
-    collectTimeoutId = setTimeout(() => {
+    currentStartClocks = workerClocksNow()
+    collectTimeoutId = workerSetTimeout(() => {
       void rolloverProfiler('interval')
     }, collectIntervalMs)
 
@@ -244,7 +282,7 @@ export function createWorkerProfiler(
     }: { discard?: boolean; forceEmit?: boolean; requestId?: string } = {}
   ): Promise<void> {
     if (collectTimeoutId !== undefined) {
-      clearTimeout(collectTimeoutId)
+      workerClearTimeout(collectTimeoutId)
       collectTimeoutId = undefined
     }
 
@@ -259,7 +297,9 @@ export function createWorkerProfiler(
 
     // eslint-disable-next-line local-rules/disallow-zone-js-patched-values
     runningProfiler.removeEventListener('samplebufferfull', handleSampleBufferFull)
-    const endClocks = clocksNow()
+    const endClocks = workerClocksNow()
+    const actualSampleInterval =
+      typeof runningProfiler.sampleInterval === 'number' ? runningProfiler.sampleInterval : sampleIntervalMs
 
     return runningProfiler
       .stop()
@@ -267,7 +307,14 @@ export function createWorkerProfiler(
         if (discard) {
           return
         }
-        const completed: BufferedTrace = { trace, startClocks, endClocks, reason, requestId }
+        const completed: BufferedTrace = {
+          trace,
+          startClocks,
+          endClocks,
+          sampleInterval: actualSampleInterval,
+          reason,
+          requestId,
+        }
         if (forceEmit && port) {
           sendTrace(completed)
         } else {
@@ -325,6 +372,7 @@ export function createWorkerProfiler(
       startClocks: completed.startClocks,
       endClocks: completed.endClocks,
       timeOrigin,
+      sampleInterval: completed.sampleInterval,
       sourceCodeContext: readUpdatedSourceCodeContext(),
       reason: completed.reason,
       requestId: completed.requestId,
@@ -358,6 +406,7 @@ export function createWorkerProfiler(
         if (state === 'closed') {
           return
         }
+        clearOrphanTimeout()
         const configChanged =
           data.config.sampleIntervalMs !== sampleIntervalMs || data.config.collectIntervalMs !== collectIntervalMs
         sampleIntervalMs = data.config.sampleIntervalMs
@@ -374,10 +423,8 @@ export function createWorkerProfiler(
           startNextProfilerInstance()
         } else if (configChanged) {
           // Reschedule timer if collectIntervalMs differs from default
-          if (collectTimeoutId !== undefined) {
-            clearTimeout(collectTimeoutId)
-          }
-          collectTimeoutId = setTimeout(() => {
+          workerClearTimeout(collectTimeoutId)
+          collectTimeoutId = workerSetTimeout(() => {
             void rolloverProfiler('interval')
           }, collectIntervalMs)
         }
@@ -387,6 +434,7 @@ export function createWorkerProfiler(
         if (state === 'closed') {
           return
         }
+        clearOrphanTimeout()
         const wasRunning = state === 'running'
         state = 'stopped'
         if (data.discard) {
@@ -415,7 +463,7 @@ export function createWorkerProfiler(
         const pending = pendingSubWorkerStops.get(data.requestId)
         if (pending) {
           pendingSubWorkerStops.delete(data.requestId)
-          clearTimeout(pending.timeoutId)
+          workerClearTimeout(pending.timeoutId)
           pending.resolve()
         }
         break
@@ -436,7 +484,7 @@ export function createWorkerProfiler(
 
     // Capture current profiler and emit directly even though state transitioned to 'closed'
     if (collectTimeoutId !== undefined) {
-      clearTimeout(collectTimeoutId)
+      workerClearTimeout(collectTimeoutId)
       collectTimeoutId = undefined
     }
     const runningProfiler = currentProfiler
@@ -460,7 +508,7 @@ export function createWorkerProfiler(
       })
       pendingSubWorkers = []
       pendingSubWorkerStops.forEach((pending) => {
-        clearTimeout(pending.timeoutId)
+        workerClearTimeout(pending.timeoutId)
         pending.resolve()
       })
       pendingSubWorkerStops.clear()
@@ -473,13 +521,15 @@ export function createWorkerProfiler(
 
     // eslint-disable-next-line local-rules/disallow-zone-js-patched-values
     runningProfiler.removeEventListener('samplebufferfull', handleSampleBufferFull)
-    const endClocks = clocksNow()
+    const endClocks = workerClocksNow()
+    const actualSampleInterval =
+      typeof runningProfiler.sampleInterval === 'number' ? runningProfiler.sampleInterval : sampleIntervalMs
 
     return runningProfiler
       .stop()
       .then((trace) => {
         if (shouldEmit && port) {
-          sendTrace({ trace, startClocks, endClocks, reason, requestId })
+          sendTrace({ trace, startClocks, endClocks, sampleInterval: actualSampleInterval, reason, requestId })
         }
       })
       .catch(() => {
@@ -494,7 +544,10 @@ export function createWorkerProfiler(
     removeHandshakeListener()
     pendingTraces = []
     void stopCurrentProfilerInstance('stop', { discard })
-    closePort()
+    if (port) {
+      postToMain({ type: 'closed', workerId })
+      closePort()
+    }
   }
 
   function closePort(): void {
@@ -533,7 +586,6 @@ export function createWorkerProfiler(
       return
     }
 
-    clearOrphanTimeout()
     removeHandshakeListener()
     port = receivedPort
     // eslint-disable-next-line local-rules/disallow-zone-js-patched-values
@@ -587,9 +639,9 @@ export function createWorkerProfiler(
     }
 
     return new Promise<void>((resolve) => {
-      const requestId = generateUUID()
+      const requestId = workerGenerateUUID()
       // Add a small buffer over main-thread timeout so main thread's own timeout resolves first
-      const timeoutId = setTimeout(() => {
+      const timeoutId = workerSetTimeout(() => {
         pendingSubWorkerStops.delete(requestId)
         resolve()
       }, timeoutMs + 100)
@@ -607,7 +659,7 @@ export function createWorkerProfiler(
 
   function createWorkerProfilingPort(subOptions?: ProfileWorkerOptions): WorkerProfilingPortHandle {
     const channel = new MessageChannel()
-    const subWorkerId = generateUUID()
+    const subWorkerId = workerGenerateUUID()
 
     if (state === 'closed') {
       channel.port1.postMessage({ type: 'stop', discard: true })
@@ -643,7 +695,12 @@ export function createWorkerProfiler(
   }
 
   function profileWorker(subWorker: Worker, subOptions?: ProfileWorkerOptions): WorkerProfilerHandle {
-    const subWorkerId = generateUUID()
+    const existingHandle = attachedSubWorkers.get(subWorker)
+    if (existingHandle) {
+      return existingHandle
+    }
+
+    const subWorkerId = workerGenerateUUID()
     const channel = new MessageChannel()
 
     if (state === 'closed') {
@@ -657,13 +714,15 @@ export function createWorkerProfiler(
         },
         [channel.port2]
       )
-      return {
+      const handle: WorkerProfilerHandle = {
         stop: () => Promise.resolve(),
         terminate: () => {
           subWorker.terminate()
           return Promise.resolve()
         },
       }
+      attachedSubWorkers.set(subWorker, handle)
+      return handle
     }
 
     if (port) {
@@ -693,13 +752,15 @@ export function createWorkerProfiler(
       [channel.port2]
     )
 
-    return {
+    const handle: WorkerProfilerHandle = {
       stop: () => stopSubWorker(subWorkerId),
       terminate: (timeoutMs?: number) =>
         stopSubWorker(subWorkerId, timeoutMs).then(() => {
           subWorker.terminate()
         }),
     }
+    attachedSubWorkers.set(subWorker, handle)
+    return handle
   }
 
   function stop(): Promise<void> {

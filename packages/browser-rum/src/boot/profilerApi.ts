@@ -14,6 +14,8 @@ import {
   bridgeSupports,
   canUseEventBridge,
   correctedChildSampleRate,
+  ExperimentalFeature,
+  isExperimentalFeatureEnabled,
   isSampled,
 } from '@datadog/browser-core'
 import { generateUUID, mockable } from '@datadog/js-core/util'
@@ -31,7 +33,9 @@ import { lazyLoadProfiler } from './lazyLoadProfiler'
 export function makeProfilerApi(): ProfilerApi {
   let profiler: RUMProfiler | undefined
   let state: 'pre-start' | 'loading' | 'running' | 'not-sampled' | 'stopped' = 'pre-start'
+  let workerProfilingEnabled: boolean | undefined
   const pendingWorkers = new Map<string, WorkerPortRegistration>()
+  const attachedWorkers = new WeakMap<Worker, WorkerProfilerHandle>()
 
   function discardPendingWorkers(): void {
     pendingWorkers.forEach((registration) => {
@@ -65,7 +69,7 @@ export function makeProfilerApi(): ProfilerApi {
     worker: Worker | undefined,
     options?: ProfileWorkerOptions
   ): void {
-    if (state === 'not-sampled' || state === 'stopped') {
+    if (state === 'not-sampled' || state === 'stopped' || workerProfilingEnabled === false) {
       try {
         port1.postMessage({ type: 'stop', discard: true })
         port1.close()
@@ -101,6 +105,11 @@ export function makeProfilerApi(): ProfilerApi {
   }
 
   function profileWorker(worker: Worker, options?: ProfileWorkerOptions): WorkerProfilerHandle {
+    const existingHandle = attachedWorkers.get(worker)
+    if (existingHandle) {
+      return existingHandle
+    }
+
     const workerId = generateUUID()
     const channel = new MessageChannel()
 
@@ -115,13 +124,15 @@ export function makeProfilerApi(): ProfilerApi {
       [channel.port2]
     )
 
-    return {
+    const handle: WorkerProfilerHandle = {
       stop: () => stopRegisteredWorker(workerId, { flush: true }),
       terminate: (timeoutMs?: number) =>
         stopRegisteredWorker(workerId, { flush: true, timeoutMs }).then(() => {
           worker.terminate()
         }),
     }
+    attachedWorkers.set(worker, handle)
+    return handle
   }
 
   function createWorkerProfilingPort(options?: ProfileWorkerOptions): WorkerProfilingPortHandle {
@@ -144,6 +155,11 @@ export function makeProfilerApi(): ProfilerApi {
     viewHistory: ViewHistory,
     createEncoder: (streamId: DeflateEncoderStreamId) => Encoder
   ) {
+    workerProfilingEnabled = isExperimentalFeatureEnabled(ExperimentalFeature.WORKER_PROFILING)
+    if (!workerProfilingEnabled) {
+      discardPendingWorkers()
+    }
+
     const session = sessionManager.findTrackedSession() // Check if the session is tracked.
 
     if (!session) {
@@ -207,10 +223,14 @@ export function makeProfilerApi(): ProfilerApi {
         )
         state = 'running'
 
-        pendingWorkers.forEach((registration) => {
-          profiler?.attachWorkerPort(registration)
-        })
-        pendingWorkers.clear()
+        if (workerProfilingEnabled) {
+          pendingWorkers.forEach((registration) => {
+            profiler?.attachWorkerPort(registration)
+          })
+          pendingWorkers.clear()
+        } else {
+          discardPendingWorkers()
+        }
 
         profiler.start()
       })

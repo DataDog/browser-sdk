@@ -56,6 +56,7 @@ export interface WorkerTraceMessage {
   readonly startClocks: ClocksState
   readonly endClocks: ClocksState
   readonly timeOrigin: number
+  readonly sampleInterval?: number
   readonly sourceCodeContext?: Record<string, WorkerSourceCodeContextEntry>
   readonly reason: WorkerTraceReason
   readonly requestId?: string

@@ -346,6 +346,47 @@ describe('workerProfilerCoordinator', () => {
     expect(workerTags).toContain('worker_name:bg-worker')
 
     await sim.profiler.close()
+    await waitForCondition(() => emittedPayloads.length === 3)
     rumProfiler.stop()
+    await new Promise((r) => setTimeout(r, 10))
+  })
+
+  it('flushes active worker traces before closing ports when rumProfiler.stop() is called', async () => {
+    const emittedPayloads: ProfilingPayload[] = []
+    mockEventBridge()
+    replaceMockableWithSpy(createBridgeEmitter).and.returnValue((payload: ProfilingPayload) => {
+      emittedPayloads.push(payload)
+    })
+    replaceMockableWithSpy(checkProfilingQuota).and.returnValue(
+      Promise.resolve({ decision: 'quota_ok', reason: 'quota_ok' })
+    )
+    mockProfiler(deepClone(mockedTrace))
+
+    const lifeCycle = new LifeCycle()
+    const hooks = createHooks()
+    const rumProfiler = createRumProfiler(
+      mockRumConfiguration({ applicationId: 'app-1' }),
+      lifeCycle,
+      createSessionManagerMock().setId('session-1'),
+      startProfilingContext(hooks),
+      createIdentityEncoder,
+      mockViewHistory(),
+      { sampleIntervalMs: 10, collectIntervalMs: 60_000, minProfileDurationMs: 5000 }
+    )
+    rumProfiler.start()
+
+    const sim = createSimulatedWorker({ name: 'flushed-on-stop' })
+    const channel = new MessageChannel()
+    rumProfiler.attachWorkerPort({ workerId: 'flushed-worker-id', port: channel.port1, worker: sim.worker })
+    sim.profiler.connect(channel.port2)
+
+    await new Promise((r) => setTimeout(r, 15))
+
+    // Explicit user stop should still receive the worker's flushed final trace before port cleanup
+    rumProfiler.stop()
+
+    await waitForCondition(() => emittedPayloads.some((p) => p.profile.tags_profiler.includes('flushed-worker-id')))
+    expect(emittedPayloads.some((p) => p.profile.tags_profiler.includes('worker_name:flushed-on-stop'))).toBeTrue()
+    await new Promise((r) => setTimeout(r, 10))
   })
 })

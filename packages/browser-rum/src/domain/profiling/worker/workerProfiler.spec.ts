@@ -20,6 +20,7 @@ function createFakeWorkerEnv(
   overrides: {
     name?: string
     url?: string
+    sampleInterval?: number
     profilerError?: Error
     noProfiler?: boolean
   } = {}
@@ -36,7 +37,7 @@ function createFakeWorkerEnv(
         }
         const listeners = new Set<() => void>()
         let stopped = false
-        Object.defineProperty(this, 'sampleInterval', { value: 10 })
+        Object.defineProperty(this, 'sampleInterval', { value: overrides.sampleInterval ?? 10 })
         Object.defineProperty(this, 'stopped', { get: () => stopped })
         this.stop = jasmine.createSpy('profiler.stop').and.callFake(() => {
           stopped = true
@@ -229,6 +230,61 @@ describe('workerProfiler', () => {
     clock.tick(5000)
 
     expect(instances[0].stopped).toBeTrue()
+  })
+
+  it('keeps orphanTimeoutMs armed after connect(port) if main thread never sends start/stop', () => {
+    const clock = mockClock()
+    const { target, instances } = createFakeWorkerEnv()
+    const workerProfiler = createWorkerProfiler({ orphanTimeoutMs: 5000 }, target)
+    const channel = new MessageChannel()
+
+    workerProfiler.connect(channel.port2)
+    clock.tick(4999)
+    expect(instances[0].stopped).toBeFalse()
+
+    clock.tick(1)
+    expect(instances[0].stopped).toBeTrue()
+    channel.port1.close()
+  })
+
+  it('reports the actual browser-clamped profiler.sampleInterval in trace messages', async () => {
+    const { target, instances } = createFakeWorkerEnv(undefined, { sampleInterval: 16 })
+    const workerProfiler = createWorkerProfiler({}, target)
+    const channel = new MessageChannel()
+    const collector = collectPortMessages(channel.port1)
+
+    workerProfiler.connect(channel.port2)
+    await collector.waitForMessage('hello')
+    channel.port1.postMessage({
+      type: 'start',
+      config: { sampleIntervalMs: 10, collectIntervalMs: 60_000 },
+    } satisfies MainToWorkerMessage)
+    await new Promise((r) => setTimeout(r, 10))
+
+    instances[0].triggerBufferFull()
+    const traceMsg = await collector.waitForMessage('trace')
+    expect(traceMsg.data.sampleInterval).toBe(16)
+
+    await workerProfiler.stop()
+    channel.port1.close()
+  })
+
+  it('makes duplicate profileWorker(sameSubWorker) idempotent without sending a second handshake', async () => {
+    const { target } = createFakeWorkerEnv()
+    const parentProfiler = createWorkerProfiler({}, target)
+    const subWorkerPostMessage = jasmine.createSpy('subWorker.postMessage')
+    const fakeSubWorker = {
+      postMessage: subWorkerPostMessage,
+      terminate: jasmine.createSpy('subWorker.terminate'),
+    } as unknown as Worker
+
+    const firstHandle = parentProfiler.profileWorker(fakeSubWorker, { name: 'sub' })
+    const secondHandle = parentProfiler.profileWorker(fakeSubWorker, { name: 'sub' })
+
+    expect(secondHandle).toBe(firstHandle)
+    expect(subWorkerPostMessage).toHaveBeenCalledTimes(1)
+
+    await parentProfiler.stop()
   })
 
   it('flushes final trace and calls self.close() on workerProfiler.close()', async () => {

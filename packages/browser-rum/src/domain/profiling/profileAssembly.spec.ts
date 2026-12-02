@@ -136,6 +136,7 @@ describe('createProfileAssembly', () => {
         startClocks: workerStartClocks,
         endClocks: workerEndClocks,
         timeOrigin: workerTimeOrigin,
+        sampleInterval: 16,
         sessionId: 'session-id',
         workerId: 'worker-uuid-1',
         parentThreadId: 'main-uuid-99',
@@ -148,15 +149,26 @@ describe('createProfileAssembly', () => {
       expect(emitPayload.calls.count()).toBe(1)
       const payload = emitPayload.calls.mostRecent().args[0]
 
+      // pageStartClocks is 10ms after workerTimeOrigin, so rebased relative time is 10ms
+      const expectedRebasedStartClocks = {
+        relative: 10 as RelativeTime,
+        timeStamp: pageStartClocks.timeStamp,
+      }
+
       expect(payload.trace.clocksOrigin).toEqual({
         relative: 0 as RelativeTime,
         timeStamp: Math.floor(workerTimeOrigin) as TimeStamp,
       })
+      expect(payload.trace.sampleInterval).toBe(16)
       expect(payload.trace.longTasks).toEqual([])
-      expect(payload.trace.views).toEqual([{ viewId: 'view-id', viewName: 'Home', startClocks: pageStartClocks }])
-      expect(payload.trace.actions).toEqual([{ id: 'action-id', label: '', startClocks: pageStartClocks, duration }])
+      expect(payload.trace.views).toEqual([
+        { viewId: 'view-id', viewName: 'Home', startClocks: expectedRebasedStartClocks },
+      ])
+      expect(payload.trace.actions).toEqual([
+        { id: 'action-id', label: '', startClocks: expectedRebasedStartClocks, duration },
+      ])
       expect(payload.trace.vitals).toEqual([
-        { id: 'vital-id', label: 'Compute', startClocks: pageStartClocks, duration },
+        { id: 'vital-id', label: 'Compute', startClocks: expectedRebasedStartClocks, duration },
       ])
       expect(payload.trace.debugIds).toEqual([{ resourceId: 0, debugId: 'worker-debug-1' }])
 

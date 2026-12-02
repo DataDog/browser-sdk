@@ -185,6 +185,7 @@ export function createWorkerProfilerCoordinator(
       startClocks: message.startClocks,
       endClocks: message.endClocks,
       timeOrigin: message.timeOrigin,
+      sampleInterval: message.sampleInterval,
       sessionId: activeSessionId ?? getSessionId(),
       workerId: managed.workerId,
       parentThreadId: managed.parentThreadId,
@@ -244,15 +245,45 @@ export function createWorkerProfilerCoordinator(
   }
 
   function stop({ discard = false, closePorts = false } = {}): void {
+    const wasRunning = state === 'running'
     state = 'stopped'
     discardTraces = discard
+
+    const workerIds = Array.from(workers.keys())
+    if (closePorts && !discard && wasRunning) {
+      // Flush each running worker and close its port once the final trace + `closed` arrive
+      // (bounded by DEFAULT_WORKER_TERMINATE_TIMEOUT_MS so unresponsive workers don't leak ports).
+      workerIds.forEach((workerId) => {
+        const managed = workers.get(workerId)
+        if (!managed) {
+          return
+        }
+        const requestId = generateUUID()
+        const timeoutId = setTimeout(() => {
+          managed.pendingStopRequests.delete(requestId)
+          cleanupWorker(workerId)
+        }, DEFAULT_WORKER_TERMINATE_TIMEOUT_MS)
+
+        managed.pendingStopRequests.set(requestId, {
+          resolve: () => {
+            clearTimeout(timeoutId)
+          },
+          timeoutId,
+        })
+
+        postToPort(managed.port, {
+          type: 'flush_and_stop',
+          requestId,
+        })
+      })
+      return
+    }
 
     const stopMessage: MainToWorkerMessage = {
       type: 'stop',
       discard,
     }
 
-    const workerIds = Array.from(workers.keys())
     workerIds.forEach((workerId) => {
       const managed = workers.get(workerId)
       if (!managed) {

@@ -1,7 +1,7 @@
 import type { ProfilerTrace } from '@datadog/js-core/util'
 import { generateUUID, mockable } from '@datadog/js-core/util'
-import type { ClocksState } from '@datadog/js-core/time'
-import { elapsed, clocksOrigin, toRelativeTime } from '@datadog/js-core/time'
+import type { ClocksState, RelativeTime } from '@datadog/js-core/time'
+import { elapsed, clocksOrigin, getTimeOrigin } from '@datadog/js-core/time'
 import type { LifeCycle, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
 import type { BrowserProfilerTrace } from '../../types'
 import type { ProfilingPayload, RUMProfilerConfiguration } from './types'
@@ -18,11 +18,22 @@ export interface WorkerTraceAssemblyParams {
   startClocks: ClocksState
   endClocks: ClocksState
   timeOrigin: number
+  sampleInterval?: number
   sessionId: string | undefined
   workerId: string
   parentThreadId: string
   workerName?: string
   sourceCodeContext?: Record<string, WorkerSourceCodeContextEntry>
+}
+
+function rebaseClocksToWorkerOrigin(
+  clocks: { readonly relative: number; readonly timeStamp: number },
+  workerOriginOffsetMs: number
+) {
+  return {
+    relative: clocks.relative - workerOriginOffsetMs,
+    timeStamp: clocks.timeStamp,
+  }
 }
 
 export function createProfileAssembly(
@@ -89,6 +100,7 @@ export function createProfileAssembly(
     startClocks,
     endClocks,
     timeOrigin,
+    sampleInterval,
     sessionId,
     workerId,
     parentThreadId,
@@ -96,13 +108,24 @@ export function createProfileAssembly(
     sourceCodeContext,
   }: WorkerTraceAssemblyParams) {
     const duration = elapsed(startClocks.relative, endClocks.relative)
-    const pageStartRelative = toRelativeTime(startClocks.timeStamp)
-    const views = profilerViewHistory.findAll(pageStartRelative, duration).reverse()
-    const actions = actionHistory.findAll(pageStartRelative, duration)
+    const workerOriginTimeStamp = Math.floor(timeOrigin)
+    const workerOriginOffsetMs = workerOriginTimeStamp - getTimeOrigin()
+    const pageStartRelative = (workerOriginOffsetMs + startClocks.relative) as RelativeTime
+    const views = profilerViewHistory
+      .findAll(pageStartRelative, duration)
+      .reverse()
+      .map((view) => ({
+        ...view,
+        startClocks: rebaseClocksToWorkerOrigin(view.startClocks, workerOriginOffsetMs),
+      }))
+    const actions = actionHistory.findAll(pageStartRelative, duration).map((action) => ({
+      ...action,
+      startClocks: rebaseClocksToWorkerOrigin(action.startClocks, workerOriginOffsetMs),
+    }))
     const vitals = vitalHistory.findAll(pageStartRelative, duration).map((vital) => ({
       id: vital.id,
       label: vital.label,
-      startClocks: vital.startClocks,
+      startClocks: rebaseClocksToWorkerOrigin(vital.startClocks, workerOriginOffsetMs),
       duration: vital.duration,
     }))
 
@@ -113,13 +136,13 @@ export function createProfileAssembly(
       endClocks,
       clocksOrigin: {
         relative: 0,
-        timeStamp: Math.floor(timeOrigin),
+        timeStamp: workerOriginTimeStamp,
       },
       longTasks: [],
       actions,
       vitals,
       views,
-      sampleInterval: profilerConfiguration.sampleIntervalMs,
+      sampleInterval: sampleInterval ?? profilerConfiguration.sampleIntervalMs,
       debugIds: buildWorkerProfilerDebugIds(trace.resources, sourceCodeContext),
     }
     emitPayload({
