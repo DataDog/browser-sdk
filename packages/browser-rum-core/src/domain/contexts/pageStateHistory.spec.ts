@@ -1,4 +1,5 @@
-import type { RelativeTime, Duration, ServerDuration } from '@datadog/js-core/time'
+import type { RelativeTime, Duration, ServerDuration, ClocksState } from '@datadog/js-core/time'
+import { elapsed, timeStampNow } from '@datadog/js-core/time'
 import { addExperimentalFeatures, ExperimentalFeature, PageExitReason } from '@datadog/browser-core'
 import { createHook } from '@datadog/js-core/assembly'
 import type { Clock } from '../../../../browser-core/test'
@@ -8,6 +9,7 @@ import { RumEventType } from '../../rawRumEvent.types'
 import * as performanceObservable from '../../browser/performanceObservable'
 import type { AssembleHook, AssembleHookParams } from '../hooks'
 import { LifeCycle, LifeCycleEventType } from '../lifeCycle'
+import { computeViewDuration } from '../view/trackViews'
 import type { PageStateHistory } from './pageStateHistory'
 import { PageState, startPageStateHistory } from './pageStateHistory'
 
@@ -314,6 +316,44 @@ describe('pageStateHistory', () => {
         lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, reason)
 
         expect(pageStateHistory.wasInPageStateDuringPeriod(state, clock.relative(0), 0 as Duration)).toBe(false)
+      })
+    })
+
+    describe('when the system clock is behind the monotonic clock', () => {
+      // A view started with the test: its update ends where trackViews says it ends.
+      const viewStartClocks = (): ClocksState => ({ relative: clock.relative(0), timeStamp: clock.timeStamp(0) })
+
+      function getViewPageStates(duration: Duration) {
+        const attributes = hook.trigger({
+          eventType: 'view',
+          startTime: clock.relative(0),
+          duration,
+        } as AssembleHookParams) as unknown as { _dd: { page_states: Array<{ state: PageState }> } }
+        return attributes._dd.page_states.map(({ state }) => state)
+      }
+
+      beforeEach(() => {
+        addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+        const lifeCycle = new LifeCycle()
+        const pageStateHistory = startPageStateHistory(hook, undefined, lifeCycle)
+        registerCleanupTask(pageStateHistory.stop)
+
+        clock.tick(10)
+        // Date.now() steps back 1 ms while performance.now() carries on.
+        clock.jumpSystemClock(-1)
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
+      })
+
+      it('should end the page states of the page exit view update with the exit state', () => {
+        const pageStates = getViewPageStates(computeViewDuration(viewStartClocks()))
+
+        expect(pageStates[pageStates.length - 1]).toBe(PageState.HIDDEN)
+      })
+
+      it('should leave the exit state out of a view update measured with the system clock only', () => {
+        const pageStates = getViewPageStates(elapsed(viewStartClocks().timeStamp, timeStampNow()))
+
+        expect(pageStates).not.toContain(PageState.HIDDEN)
       })
     })
   })

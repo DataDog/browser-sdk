@@ -2,6 +2,7 @@ import {
   ONE_MINUTE,
   elapsed,
   timeStampNow,
+  relativeNow,
   clocksNow,
   clocksOrigin,
   relativeToClocks,
@@ -351,7 +352,6 @@ function newView(
     triggerBeforeViewUpdate()
 
     documentVersion += 1
-    const currentEnd = endClocks === undefined ? timeStampNow() : endClocks.timeStamp
     const commonViewMetrics = commonViewMetricsTracking?.getCommonViewMetrics() ?? {}
     if (manualLoadingTime !== undefined) {
       commonViewMetrics.loadingTime = manualLoadingTime
@@ -370,7 +370,7 @@ function newView(
       startClocks,
       commonViewMetrics,
       initialViewMetrics: viewMetricsTracking?.initialViewMetrics ?? {},
-      duration: elapsed(startClocks.timeStamp, currentEnd),
+      duration: computeViewDuration(startClocks, endClocks),
       isActive: endClocks === undefined,
       sessionIsActive,
       eventCounts,
@@ -436,6 +436,22 @@ function newView(
       triggerViewUpdate()
     },
   }
+}
+
+/**
+ * The view duration is measured with the system clock (`Date.now()`, whole milliseconds), while page
+ * states are timed with the monotonic clock (`performance.now()`). With view_update_on_page_exit, use
+ * the longer of the two, so a page exit update covers the exit state recorded just before it. With the
+ * system clock alone, the page states assemble hook can leave that state out: it starts a fraction of
+ * a millisecond (or more, when the system clock drifted) after the end of the view.
+ */
+export function computeViewDuration(startClocks: ClocksState, endClocks?: ClocksState): Duration {
+  const duration = elapsed(startClocks.timeStamp, endClocks === undefined ? timeStampNow() : endClocks.timeStamp)
+  if (!isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)) {
+    return duration
+  }
+  const relativeDuration = elapsed(startClocks.relative, endClocks === undefined ? relativeNow() : endClocks.relative)
+  return Math.max(duration, relativeDuration) as Duration
 }
 
 /**
