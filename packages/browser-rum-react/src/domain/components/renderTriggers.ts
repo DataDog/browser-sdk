@@ -13,15 +13,24 @@ export interface CommitTrigger {
   q: 'exact' | 'probable'
 }
 
+export interface CommitTriggerRecord {
+  trigger: CommitTrigger
+  // `event.timeStamp` of each event of the trigger's interaction (pointerdown to click, keydown to
+  // keyup), growing until the interaction ends: an INP entry can measure any of them.
+  interactionTimeStamps: readonly number[]
+}
+
 interface UserEvent {
   type: string
   target: EventTarget | null
   time: RelativeTime
   inTask: boolean
   description?: ReactTargetDescription | null
+  interactionTimeStamps: number[]
 }
 
-const TRIGGER_EVENTS = [
+// The events of user interactions. Each one but keypress and keyup can trigger a commit.
+const USER_EVENTS = [
   DOM_EVENT.POINTER_DOWN,
   DOM_EVENT.POINTER_UP,
   DOM_EVENT.MOUSE_DOWN,
@@ -32,14 +41,26 @@ const TRIGGER_EVENTS = [
   DOM_EVENT.TOUCH_START,
   DOM_EVENT.TOUCH_END,
   DOM_EVENT.KEY_DOWN,
+  'keypress' as const,
+  'keyup' as const,
   DOM_EVENT.INPUT,
   DOM_EVENT.CHANGE,
+  DOM_EVENT.POP_STATE,
+  DOM_EVENT.HASH_CHANGE,
+]
+// Touch events follow the pointer events of the same touch, so they don't start an interaction.
+const INTERACTION_START_EVENTS: string[] = [
+  DOM_EVENT.POINTER_DOWN,
+  DOM_EVENT.KEY_DOWN,
   DOM_EVENT.POP_STATE,
   DOM_EVENT.HASH_CHANGE,
 ]
 const PROBABLE_TRIGGER_WINDOW = 1000
 
 let lastEvent: UserEvent | undefined
+let currentInteraction: number[] | undefined
+// Interactions of the keys held down, by `KeyboardEvent.code`: a keyup belongs to its keydown's.
+const keyInteractions = new Map<string, number[]>()
 let stopListening: (() => void) | undefined
 
 export function startTriggerTracking() {
@@ -48,9 +69,19 @@ export function startTriggerTracking() {
   }
   ;({ stop: stopListening } = addEventListeners(
     window,
-    TRIGGER_EVENTS,
+    USER_EVENTS,
     (event) => {
-      const userEvent: UserEvent = { type: event.type, target: event.target, time: relativeNow(), inTask: true }
+      const interactionTimeStamps = addToInteraction(event.type, event.timeStamp, (event as KeyboardEvent).code)
+      if (event.type === 'keypress' || event.type === 'keyup') {
+        return
+      }
+      const userEvent: UserEvent = {
+        type: event.type,
+        target: event.target,
+        time: relativeNow(),
+        inTask: true,
+        interactionTimeStamps,
+      }
       lastEvent = userEvent
       // React commits discrete updates in the event's task; a timeout runs in a later one.
       setTimeout(() => (userEvent.inTask = false))
@@ -63,9 +94,27 @@ export function stopTriggerTracking() {
   stopListening?.()
   stopListening = undefined
   lastEvent = undefined
+  currentInteraction = undefined
+  keyInteractions.clear()
 }
 
-export function getCommitTrigger(now: RelativeTime): CommitTrigger | undefined {
+function addToInteraction(type: (typeof USER_EVENTS)[number], timeStamp: number, code: string) {
+  if (!currentInteraction || INTERACTION_START_EVENTS.includes(type)) {
+    currentInteraction = []
+    if (type === DOM_EVENT.KEY_DOWN) {
+      keyInteractions.set(code, currentInteraction)
+    }
+  }
+  let interaction = currentInteraction
+  if (type === 'keyup') {
+    interaction = keyInteractions.get(code) ?? interaction
+    keyInteractions.delete(code)
+  }
+  interaction.push(timeStamp)
+  return interaction
+}
+
+export function getCommitTrigger(now: RelativeTime): CommitTriggerRecord | undefined {
   const event = lastEvent
   if (!event || (!event.inTask && elapsed(event.time, now) > PROBABLE_TRIGGER_WINDOW)) {
     return
@@ -75,8 +124,11 @@ export function getCommitTrigger(now: RelativeTime): CommitTrigger | undefined {
       event.target instanceof Element ? (getReactTargetDescription(describeReactElement(event.target)) ?? null) : null
   }
   return {
-    e: event.type,
-    ...(event.description && { t: event.description }),
-    q: event.inTask ? 'exact' : 'probable',
+    trigger: {
+      e: event.type,
+      ...(event.description && { t: event.description }),
+      q: event.inTask ? 'exact' : 'probable',
+    },
+    interactionTimeStamps: event.interactionTimeStamps,
   }
 }

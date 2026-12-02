@@ -69,6 +69,7 @@ interface CommitRecord {
   // Components whose own state changed: where the commit's update started.
   origin: Set<string>
   trigger: CommitTrigger | undefined
+  interactionTimeStamps: readonly number[] | undefined
   // The RUM click action created for the click that caused the commit, in the same task: the
   // click's ID and its rage-click clone's, one of which is emitted.
   actionIds: string[] | undefined
@@ -190,7 +191,7 @@ export function stopRenderTracking() {
 function recordCommit(hostRoot: Fiber) {
   const start = performance.now()
   const time = relativeNow()
-  const trigger = getCommitTrigger(time)
+  const { trigger, interactionTimeStamps } = getCommitTrigger(time) ?? {}
   commitSequence += 1
   const record: CommitRecord = {
     id: commitSequence,
@@ -201,6 +202,7 @@ function recordCommit(hostRoot: Fiber) {
     contexts: new Map(),
     origin: new Set(),
     trigger,
+    interactionTimeStamps,
     // RUM creates the click's action in its own listener, before React handles the click.
     actionIds:
       trigger?.q === 'exact' && CLICK_TRIGGERS.includes(trigger.e) ? findLatestClickActionIds?.(time) : undefined,
@@ -477,6 +479,20 @@ export function getCommitTimeline(start: RelativeTime, end: RelativeTime): Commi
           .sort((a, b) => a.time - b.time)
       : inRange
   return { commits: kept.map((commit) => toCommitEntry(commit, start)), dropped: inRange.length - kept.length }
+}
+
+// The commits caused by the interaction whose events include one dispatched at `eventTimeStamp`:
+// those in its event tasks, and later ones up to `paintTime`. A navigation's are in the next view.
+export function getInteractionCommitIds(eventTimeStamp: RelativeTime, paintTime: RelativeTime): number[] | undefined {
+  if (!isTracking) {
+    return
+  }
+  return commits
+    .filter(
+      ({ trigger, time, interactionTimeStamps }) =>
+        interactionTimeStamps?.includes(eventTimeStamp) && (trigger?.q === 'exact' || time <= paintTime)
+    )
+    .map(({ id }) => id)
 }
 
 function getCommitsInRange(start: RelativeTime, end: RelativeTime) {

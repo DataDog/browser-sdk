@@ -13,7 +13,7 @@ import type { ReactContext } from './reactRuntime'
 import { getCurrentReactContext, getErrorReactContext } from './reactRuntime'
 import { getViewRouteComponentIds } from './routeComponents'
 import type { CommitEntry, RenderSummary } from './renderTracking'
-import { getCommitTimeline, getLastCommitId, getRenderSummary } from './renderTracking'
+import { getCommitTimeline, getInteractionCommitIds, getLastCommitId, getRenderSummary } from './renderTracking'
 import type { InstancePath } from './componentInstances'
 import { getInstancePath } from './componentInstances'
 
@@ -45,6 +45,12 @@ export interface ReactAttribution {
   q: 'exact' | 'probable' | 'weak'
 }
 
+// The INP target's path, and `k` the commits of the INP interaction when the page load is sampled
+// for renders.
+export interface ReactInpAttributes extends Partial<ReactTargetDescription> {
+  k?: number[]
+}
+
 // Wire format, under `_dd.react`. Only component IDs leave the browser: the backend resolves
 // them to names against the build's catalogue.
 export interface ReactEventAttributes {
@@ -54,7 +60,7 @@ export interface ReactEventAttributes {
   route?: string[]
   lcp?: ReactTargetDescription
   cls?: ReactTargetDescription
-  inp?: ReactTargetDescription
+  inp?: ReactInpAttributes
   // Resource and error attribution.
   a?: ReactAttribution
   // View and action: renders of the commits during the event (sampled page loads only).
@@ -118,17 +124,22 @@ export function getReactEventAttributes(
   }
 }
 
-function getViewAttributes({ location, targetDescriptions }: RumViewEventDomainContext) {
+function getViewAttributes({ location, targetDescriptions, interactionToNextPaint: inp }: RumViewEventDomainContext) {
   const attributes: ReactEventAttributes = {}
   const route = getViewRouteComponentIds(location.pathname)
   if (route) {
     attributes.route = route
   }
-  for (const vital of ['lcp', 'cls', 'inp'] as const) {
+  for (const vital of ['lcp', 'cls'] as const) {
     const target = getReactTargetDescription(targetDescriptions?.[vital])
     if (target) {
       attributes[vital] = target
     }
+  }
+  const inpTarget = getReactTargetDescription(targetDescriptions?.inp)
+  const inpCommits = inp && getInteractionCommitIds(inp.startTime, addDuration(inp.startTime, inp.duration))
+  if (inpTarget || inpCommits) {
+    attributes.inp = { ...inpTarget, ...(inpCommits && { k: inpCommits }) }
   }
   return Object.keys(attributes).length ? attributes : undefined
 }
