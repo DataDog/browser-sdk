@@ -17,7 +17,13 @@ export interface ComponentTreeRender {
   tag: string
   phase: 'mount' | 'update'
   startTime?: RelativeTime
+  /** Inclusive render duration for this component and its rendered subtree in this commit. */
   duration: ServerDuration
+  /**
+   * Self render duration: `duration` minus the inclusive `duration` of this render's nearest
+   * separately recorded descendant components in the same commit. Native host element work stays
+   * attributed to the parent, and skipped/memoized children are not subtracted.
+   */
   selfDuration: ServerDuration
   baseDuration: ServerDuration
   reason?: ComponentTreeRenderReason
@@ -145,6 +151,8 @@ function collectCommit(
     return
   }
 
+  computeSelfDurations(context.renders)
+
   const startTime = resolveCommitStartTime(current, context.renders, commitClocks.relative)
 
   return {
@@ -238,11 +246,7 @@ function record(
   if (SDK_WRAPPER_COMPONENTS.has(component)) {
     return { nextParentId: parentId, nextParentRendered: parentRendered }
   }
-  let childrenDuration = 0
-  for (let child = fiber.child; child; child = child.sibling) {
-    childrenDuration += child.actualDuration ?? 0
-  }
-  const duration = fiber.actualDuration ?? 0
+  const duration = toNs(fiber.actualDuration ?? 0)
   const id = context.renders.length
   const startTime = isValidStartTime(fiber.actualStartTime) ? (fiber.actualStartTime as RelativeTime) : undefined
 
@@ -262,13 +266,33 @@ function record(
     tag,
     phase,
     ...(startTime !== undefined && { startTime }),
-    duration: toNs(duration),
-    selfDuration: toNs(Math.max(0, duration - childrenDuration)),
+    duration,
+    selfDuration: duration,
     baseDuration: toNs(fiber.selfBaseDuration ?? 0),
     ...(reason !== undefined && { reason }),
   })
 
   return { nextParentId: id, nextParentRendered: true }
+}
+
+/**
+ * Attribute each recorded render's `selfDuration` by subtracting only the inclusive `duration` of
+ * its direct recorded children (`child.parentId === render.id`) in the same commit. Because
+ * `parentId` skips non-recorded fibers (host elements, fragments, providers, SDK wrappers, and
+ * skipped/memoized components), host work stays with its parent, stale children are never
+ * subtracted, and each recorded descendant is subtracted exactly once from its nearest recorded
+ * ancestor.
+ */
+function computeSelfDurations(renders: ComponentTreeRender[]) {
+  const childrenDurations = new Array<number>(renders.length).fill(0)
+  for (const render of renders) {
+    if (render.parentId >= 0) {
+      childrenDurations[render.parentId] += render.duration
+    }
+  }
+  for (let i = 0; i < renders.length; i++) {
+    renders[i].selfDuration = Math.max(0, renders[i].duration - childrenDurations[i]) as ServerDuration
+  }
 }
 
 function getComponentName(type: unknown): string {

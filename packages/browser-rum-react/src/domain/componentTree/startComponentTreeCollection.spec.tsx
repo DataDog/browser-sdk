@@ -10,6 +10,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react'
+import type { ServerDuration } from '@datadog/js-core/time'
 import { registerCleanupTask } from '@datadog/browser-core/test'
 import { appendComponent } from '../../../test/appendComponent'
 import type { ComponentTreeCollectionOptions, ComponentTreeCommit } from './startComponentTreeCollection'
@@ -31,11 +32,39 @@ function Parent() {
   return <Child />
 }
 
+interface TestFiber {
+  tag: number
+  type: unknown
+  flags: number
+  child: TestFiber | null
+  sibling: TestFiber | null
+  alternate: TestFiber | null
+  actualDuration?: number
+}
+
+interface TestFiberRoot {
+  current: TestFiber
+}
+
+function getFiberRoot(container: HTMLElement): TestFiberRoot {
+  const key = Object.keys(container).find((k) => k.startsWith('__reactContainer$'))!
+  return (container as unknown as Record<string, { stateNode: TestFiberRoot }>)[key].stateNode
+}
+
 // React registered with no hook when the tests loaded, so commits are replayed into the hook by hand
 function commitToHook(container: HTMLElement) {
-  const key = Object.keys(container).find((k) => k.startsWith('__reactContainer$'))!
-  const root = (container as any)[key].stateNode
+  const root = getFiberRoot(container)
   ;(window as GlobalWithHook).__REACT_DEVTOOLS_GLOBAL_HOOK__!.onCommitFiberRoot!(1, root)
+}
+
+function findFiber(fiber: TestFiber | null, predicate: (node: TestFiber) => boolean): TestFiber | undefined {
+  if (!fiber) {
+    return undefined
+  }
+  if (predicate(fiber)) {
+    return fiber
+  }
+  return findFiber(fiber.child, predicate) ?? findFiber(fiber.sibling, predicate)
 }
 
 describe('startComponentTreeCollection', () => {
@@ -487,6 +516,229 @@ describe('startComponentTreeCollection', () => {
       expect(commits[0].renders.length).toBe(2)
       expect(commits[0].renders[0].reason).toEqual({ firstMount: true, parentRendered: false })
       expect(commits[0].renders[1].reason).toBeUndefined()
+    })
+  })
+
+  describe('selfDuration', () => {
+    it('keeps native host subtree duration in selfDuration when a component has no recorded child components', () => {
+      function VoucherForm() {
+        return (
+          <form>
+            <input type="text" defaultValue="SAVE10" />
+            <button type="submit">Apply</button>
+          </form>
+        )
+      }
+
+      start()
+      const container = appendComponent(<VoucherForm />)
+      const rootFiber = getFiberRoot(container).current
+      const formComponentFiber = findFiber(rootFiber, (f) => f.type === VoucherForm)!
+      const formHostFiber = findFiber(formComponentFiber, (f) => f.type === 'form')!
+      const inputHostFiber = findFiber(formHostFiber, (f) => f.type === 'input')!
+      const buttonHostFiber = findFiber(formHostFiber, (f) => f.type === 'button')!
+
+      formComponentFiber.actualDuration = 200
+      formHostFiber.actualDuration = 100
+      inputHostFiber.actualDuration = 40
+      buttonHostFiber.actualDuration = 60
+
+      commitToHook(container)
+
+      expect(commits.length).toBe(1)
+      expect(commits[0].renders.map((r) => r.component)).toEqual(['VoucherForm'])
+      expect(commits[0].renders[0].duration).toBe(200_000_000 as ServerDuration)
+      expect(commits[0].renders[0].selfDuration).toBe(200_000_000 as ServerDuration)
+    })
+
+    it('subtracts nearest recorded descendants once through host elements, fragments, and context providers without double subtraction', () => {
+      const SampleContext = createContext('value')
+
+      function Grandchild() {
+        return <em>leaf</em>
+      }
+
+      function MiddleChild() {
+        return (
+          <section>
+            <span>label</span>
+            <Grandchild />
+          </section>
+        )
+      }
+
+      function OuterParent() {
+        return (
+          <div>
+            <SampleContext.Provider value="active">
+              <>
+                <MiddleChild />
+              </>
+            </SampleContext.Provider>
+          </div>
+        )
+      }
+
+      start()
+      const container = appendComponent(<OuterParent />)
+      const rootFiber = getFiberRoot(container).current
+      const outerFiber = findFiber(rootFiber, (f) => f.type === OuterParent)!
+      const divFiber = findFiber(outerFiber, (f) => f.type === 'div')!
+      const providerFiber = divFiber.child!
+      const fragmentFiber = providerFiber.child!
+      const middleFiber = findFiber(outerFiber, (f) => f.type === MiddleChild)!
+      const sectionFiber = findFiber(middleFiber, (f) => f.type === 'section')!
+      const spanFiber = findFiber(sectionFiber, (f) => f.type === 'span')!
+      const grandchildFiber = findFiber(sectionFiber, (f) => f.type === Grandchild)!
+      const emFiber = findFiber(grandchildFiber, (f) => f.type === 'em')!
+
+      emFiber.actualDuration = 10
+      grandchildFiber.actualDuration = 30
+      spanFiber.actualDuration = 5
+      sectionFiber.actualDuration = 45
+      middleFiber.actualDuration = 65
+      fragmentFiber.actualDuration = 65
+      providerFiber.actualDuration = 65
+      divFiber.actualDuration = 85
+      outerFiber.actualDuration = 100
+
+      commitToHook(container)
+
+      expect(commits.length).toBe(1)
+      const outer = commits[0].renders.find((r) => r.component === 'OuterParent')!
+      const middle = commits[0].renders.find((r) => r.component === 'MiddleChild')!
+      const grandchild = commits[0].renders.find((r) => r.component === 'Grandchild')!
+
+      expect(outer.duration).toBe(100_000_000 as ServerDuration)
+      expect(outer.selfDuration).toBe(35_000_000 as ServerDuration)
+      expect(middle.duration).toBe(65_000_000 as ServerDuration)
+      expect(middle.selfDuration).toBe(35_000_000 as ServerDuration)
+      expect(grandchild.duration).toBe(30_000_000 as ServerDuration)
+      expect(grandchild.selfDuration).toBe(30_000_000 as ServerDuration)
+    })
+
+    it('does not subtract skipped or memoized children with stale actualDuration on updates', () => {
+      let setParentCount!: (count: number) => void
+
+      function MemoGrandchild() {
+        return <b>inner</b>
+      }
+
+      const MemoChild = memo(function MemoChild({ label }: { label: string }) {
+        return (
+          <>
+            <span>{label}</span>
+            <MemoGrandchild />
+          </>
+        )
+      })
+
+      function RecordedChild({ count }: { count: number }) {
+        return <span>{count}</span>
+      }
+
+      function UpdateParent() {
+        const [count, setCount] = useState(0)
+        setParentCount = setCount
+        return (
+          <>
+            <MemoChild label="unchanged" />
+            <div>
+              <RecordedChild count={count} />
+            </div>
+          </>
+        )
+      }
+
+      start()
+      const container = appendComponent(<UpdateParent />)
+      act(() => setParentCount(1))
+
+      const rootFiber = getFiberRoot(container).current
+      const parentFiber = findFiber(rootFiber, (f) => f.type === UpdateParent)!
+      const memoFiber = findFiber(parentFiber, (f) => f.tag === 15)!
+      const memoGrandchildFiber = findFiber(memoFiber, (f) => f.type === MemoGrandchild)!
+      const divFiber = findFiber(parentFiber, (f) => f.type === 'div')!
+      const recordedChildFiber = findFiber(divFiber, (f) => f.type === RecordedChild)!
+      const recordedSpanFiber = findFiber(recordedChildFiber, (f) => f.type === 'span')!
+
+      // MemoChild bailed out on update and kept its uncloned child subtree
+      // eslint-disable-next-line no-bitwise
+      expect(memoFiber.flags & 0b1).toBe(0)
+      expect(memoFiber.child).toBe(memoFiber.alternate!.child)
+
+      // Simulate stale actualDuration remaining on the skipped/memoized child and its uncloned descendant
+      memoFiber.actualDuration = 40
+      memoGrandchildFiber.actualDuration = 35
+      recordedSpanFiber.actualDuration = 4
+      recordedChildFiber.actualDuration = 12
+      divFiber.actualDuration = 18
+      parentFiber.actualDuration = 50
+
+      commitToHook(container)
+
+      expect(commits.length).toBe(1)
+      expect(commits[0].renders.map((r) => r.component)).toEqual(['UpdateParent', 'RecordedChild'])
+      const parentRender = commits[0].renders[0]
+      const childRender = commits[0].renders[1]
+
+      expect(parentRender.duration).toBe(50_000_000 as ServerDuration)
+      expect(parentRender.selfDuration).toBe(38_000_000 as ServerDuration)
+      expect(childRender.duration).toBe(12_000_000 as ServerDuration)
+      expect(childRender.selfDuration).toBe(12_000_000 as ServerDuration)
+    })
+
+    it('subtracts a descendant that updated via context through a bailed-out memo barrier', () => {
+      const ThemeContext = createContext('light')
+      let setTheme!: (theme: string) => void
+
+      function ConsumerLeaf() {
+        const theme = useContext(ThemeContext)
+        return <span>{theme}</span>
+      }
+
+      const MemoBarrier = memo(function MemoBarrier() {
+        return <ConsumerLeaf />
+      })
+
+      function ContextRoot() {
+        const [theme, setT] = useState('light')
+        setTheme = setT
+        return (
+          <ThemeContext.Provider value={theme}>
+            <MemoBarrier />
+          </ThemeContext.Provider>
+        )
+      }
+
+      start()
+      const container = appendComponent(<ContextRoot />)
+      act(() => setTheme('dark'))
+
+      const rootFiber = getFiberRoot(container).current
+      const contextRootFiber = findFiber(rootFiber, (f) => f.type === ContextRoot)!
+      const providerFiber = contextRootFiber.child!
+      const memoBarrierFiber = findFiber(contextRootFiber, (f) => f.tag === 15)!
+      const consumerFiber = findFiber(memoBarrierFiber, (f) => f.type === ConsumerLeaf)!
+      const spanFiber = findFiber(consumerFiber, (f) => f.type === 'span')!
+
+      spanFiber.actualDuration = 5
+      consumerFiber.actualDuration = 20
+      memoBarrierFiber.actualDuration = 25
+      providerFiber.actualDuration = 28
+      contextRootFiber.actualDuration = 40
+
+      commitToHook(container)
+
+      expect(commits.length).toBe(1)
+      expect(commits[0].renders.map(({ id, parentId, component }) => [id, parentId, component])).toEqual([
+        [0, -1, 'ContextRoot'],
+        [1, 0, 'ConsumerLeaf'],
+      ])
+      expect(commits[0].renders[0].duration).toBe(40_000_000 as ServerDuration)
+      expect(commits[0].renders[0].selfDuration).toBe(20_000_000 as ServerDuration)
+      expect(commits[0].renders[1].duration).toBe(20_000_000 as ServerDuration)
+      expect(commits[0].renders[1].selfDuration).toBe(20_000_000 as ServerDuration)
     })
   })
 })

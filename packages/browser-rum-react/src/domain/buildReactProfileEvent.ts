@@ -51,6 +51,7 @@ export interface SerializedComponentTreeRender {
   phase: 'mount' | 'update'
   start_time?: number
   duration: number
+  /** Inclusive `duration` minus the durations of direct separately recorded child components in the same commit. */
   self_duration: number
   base_duration: number
   reason?: SerializedComponentTreeRenderReason
