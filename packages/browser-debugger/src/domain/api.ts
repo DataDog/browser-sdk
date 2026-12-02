@@ -221,7 +221,7 @@ function consumeEntry(
 export function onReturn(
   invocation: InvocationHandle,
   value?: any,
-  locals: Record<string, any> = {},
+  locals: Record<string, any> | null = {},
   args: Record<string, any> = invocation.args ?? {},
   self: any = invocation.self
 ): any {
@@ -297,7 +297,9 @@ export function onReturn(
       result.return = {
         arguments: captureArguments(args, self, probe.capture, captureCtx),
         locals: {
-          ...captureFields(locals, probe.capture, captureCtx),
+          // Builds made before build-plugins#664 pass the receiver here, which can be `null`.
+          // TODO: remove once web-ui no longer serves them (DEBUG-6659).
+          ...captureFields(locals ?? {}, probe.capture, captureCtx),
           '@return': capture(value, probe.capture, captureCtx),
         },
       }
@@ -325,7 +327,7 @@ export function onReturn(
 export function onThrow(
   invocation: InvocationHandle,
   error: unknown,
-  args: Record<string, any> = invocation.args ?? {},
+  args: Record<string, any> | null = invocation.args ?? {},
   self: any = invocation.self
 ): void {
   // Still the function's probes if `onEntry` threw
@@ -399,7 +401,9 @@ export function onThrow(
 
     let throwArguments: Record<string, any> | undefined
     if (probe.captureSnapshot) {
-      throwArguments = captureArguments(args, self, probe.capture, captureCtx)
+      // Builds made before build-plugins#664 pass the receiver here, which can be `null`.
+      // TODO: remove once web-ui no longer serves them (DEBUG-6659).
+      throwArguments = captureArguments(args ?? {}, self, probe.capture, captureCtx)
     }
 
     const throwable = formatThrowable(error)

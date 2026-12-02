@@ -1563,6 +1563,25 @@ describe('api', () => {
       expect(invocation).toEqual({ entries: [undefined], self: undefined, args: undefined })
     })
 
+    // Builds made before build-plugins#664 pass the receiver where the hooks now expect the locals
+    // (return hook) or the arguments (throw hook), and it can be `null`.
+    // TODO: remove once web-ui no longer serves them (DEBUG-6659).
+    it('should not throw when a build made before the current hooks calls the return hook with a null receiver', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, null, { a: 1 })!
+
+      expect(onReturn(invocation, 'result', null, { a: 1 }, { sum: 1 })).toBe('result')
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(1)
+    })
+
+    it('should not throw when a build made before the current hooks calls the throw hook with a null receiver', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, null, { a: 1 })!
+
+      onThrow(invocation, new Error('boom'), null, { a: 1 })
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(1)
+    })
+
     it('should ignore a handle that is still the probes of the function', () => {
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       const registeredProbes = [...probes]
