@@ -14,7 +14,7 @@ export interface Stamp {
   f: number
 }
 
-interface Fiber {
+export interface Fiber {
   tag: number
   type: unknown
   return: Fiber | null
@@ -79,35 +79,44 @@ export function getComponentPath(element: Element): ComponentPath | undefined {
   if (!isReactAdapterEnabled()) {
     return
   }
-  const ids: string[] = []
-  const host: string[] = []
-  let fiber: Fiber | null | undefined = getFiber(element)
+  const fiber = getFiber(element)
   if (fiber) {
     reportFiberFound()
   }
+  const host: string[] = []
+  const path = collectComponentIds(fiber, host)
+  if (!path) {
+    return
+  }
+  host.reverse()
+  return { ...path, host: host.length ? host.join(' > ') : undefined }
+}
 
-  for (let depth = 0; fiber && depth < MAX_FIBER_DEPTH; depth += 1, fiber = fiber.return) {
+// Path of a mounted component instance, ending with the fiber's own component.
+export function getFiberComponentPath(fiber: Fiber): Omit<ComponentPath, 'host'> | undefined {
+  return collectComponentIds(fiber)
+}
+
+// Stamped components on the `return` chain, root first; host elements below the first one go to
+// `host` when given.
+function collectComponentIds(start: Fiber | null | undefined, host?: string[]) {
+  const ids: string[] = []
+  for (let depth = 0, fiber = start; fiber && depth < MAX_FIBER_DEPTH; depth += 1, fiber = fiber.return) {
     if (COMPOSITE_TAGS.has(fiber.tag)) {
       const id = getStampId(fiber.type)
       // Consecutive duplicates come from HOCs that copy the inner component's statics.
       if (id && ids[ids.length - 1] !== id) {
         ids.push(id)
       }
-    } else if (ids.length === 0 && HOST_TAGS.has(fiber.tag) && host.length < MAX_HOST_SUFFIX_LENGTH) {
+    } else if (host && ids.length === 0 && HOST_TAGS.has(fiber.tag) && host.length < MAX_HOST_SUFFIX_LENGTH) {
       host.push(String(fiber.type).toUpperCase())
     }
   }
-
   if (ids.length === 0) {
     return
   }
   ids.reverse()
-  host.reverse()
-  return {
-    ids: ids.slice(-MAX_PATH_LENGTH),
-    host: host.length ? host.join(' > ') : undefined,
-    truncated: ids.length > MAX_PATH_LENGTH,
-  }
+  return { ids: ids.slice(-MAX_PATH_LENGTH), truncated: ids.length > MAX_PATH_LENGTH }
 }
 
 export function resetComponentPath() {

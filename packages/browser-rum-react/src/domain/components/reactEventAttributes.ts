@@ -14,6 +14,8 @@ import { getCurrentReactContext, getErrorReactContext } from './reactRuntime'
 import { getViewRouteComponentIds } from './routeComponents'
 import type { CommitEntry, RenderSummary } from './renderTracking'
 import { getCommitTimeline, getRenderSummary } from './renderTracking'
+import type { InstancePath } from './componentInstances'
+import { getInstancePath } from './componentInstances'
 
 /**
  * How a resource or an error was attributed to a component (spec §3.4):
@@ -27,8 +29,13 @@ import { getCommitTimeline, getRenderSummary } from './renderTracking'
 export type AttributionMethod = 'error_tag' | 'captured' | 'async' | 'action_window'
 
 export interface ReactAttribution {
-  // Component IDs: the component itself, or the clicked component's path for `action_window`.
+  // Component IDs root first, ending with the attributed component: the path of its mounted
+  // instance when found, the clicked component's path for `action_window`.
   c: string[]
+  // Set when the component is mounted under several paths (`c` is the first instance's).
+  pa?: 1
+  // Set when the path was cut at its maximum length.
+  x?: true
   // Custom hook the code was created in.
   hk?: string
   m: AttributionMethod
@@ -86,10 +93,11 @@ export function getReactEventAttributes(
       })
     }
     case 'resource': {
-      const context = (domainContext as RumResourceEventDomainContext).requestStartContext?.react as
-        ReactContext | undefined
-      const attribution = context
-        ? fromContext(context, 'captured')
+      const start = (domainContext as RumResourceEventDomainContext).requestStartContext as
+        | { react?: ReactContext; reactPath?: InstancePath }
+        | undefined
+      const attribution = start?.react
+        ? fromContext(start.react, 'captured', start.reactPath)
         : fromActionWindow(startTime, findActionTargetDescriptions)
       return attribution && { a: attribution }
     }
@@ -98,9 +106,9 @@ export function getReactEventAttributes(
       const tagged = getErrorReactContext(error)
       const current = tagged ? undefined : getCurrentReactContext()
       const attribution = tagged
-        ? fromContext(tagged, 'error_tag')
+        ? fromContext(tagged, 'error_tag', getInstancePath(tagged.c))
         : current
-          ? fromContext(current, 'captured')
+          ? fromContext(current, 'captured', getInstancePath(current.c))
           : fromActionWindow(startTime, findActionTargetDescriptions)
       return attribution && { a: attribution }
     }
@@ -127,9 +135,15 @@ function withDefinedKeys(attributes: ReactEventAttributes): ReactEventAttributes
   return Object.keys(defined).length ? defined : undefined
 }
 
-function fromContext(context: ReactContext, method: 'captured' | 'error_tag'): ReactAttribution {
+function fromContext(
+  context: ReactContext,
+  method: 'captured' | 'error_tag',
+  path: InstancePath | undefined
+): ReactAttribution {
   return {
-    c: [context.c],
+    c: path ? path.ids : [context.c],
+    ...(path?.ambiguous && { pa: 1 as const }),
+    ...(path?.truncated && { x: true as const }),
     ...(context.hk && { hk: context.hk }),
     m: method === 'captured' && context.a ? 'async' : method,
     q: 'exact',

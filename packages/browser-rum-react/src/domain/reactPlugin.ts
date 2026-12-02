@@ -8,6 +8,7 @@ import { getReactEventAttributes } from './components/reactEventAttributes'
 import type { FindActionTargetDescriptions } from './components/reactEventAttributes'
 import { getCurrentReactContext } from './components/reactRuntime'
 import { startRenderTracking, stopRenderTracking } from './components/renderTracking'
+import { getInstancePath, startInstanceTracking } from './components/componentInstances'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
@@ -85,9 +86,11 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
     }) {
       registerElementDescriber(describeReactElement)
       startRenderTracking(configuration.renderSampleRate ?? 0)
+      startInstanceTracking()
+      // The instance path is read when the request starts, while the component is still mounted.
       registerRequestStartHook(() => {
         const context = getCurrentReactContext()
-        return context && { react: context }
+        return context && { react: context, reactPath: getInstancePath(context.c) }
       })
       // The build ID keys the component catalogue the backend resolves component IDs with.
       registerAssembleEventHook(({ eventType, domainContext, startTime, duration }) => {
