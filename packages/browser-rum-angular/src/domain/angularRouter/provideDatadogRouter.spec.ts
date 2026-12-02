@@ -34,7 +34,7 @@ describe('provideDatadogRouter', () => {
     return applicationRef.injector.get(Router)
   }
 
-  // A matcher route (see https://angular.dev/api/router/UrlMatcher) matching like `:name/p/:code`
+  // Matcher route equivalent to `path: ':name/p/:code'`
   const customMatcher: UrlMatcher = (segments, group, route) =>
     defaultUrlMatcher(segments, group, { ...route, path: ':name/p/:code' })
 

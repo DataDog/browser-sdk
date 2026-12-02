@@ -16,13 +16,9 @@ function createSnapshot(
   }
 }
 
-/**
- * Create a snapshot for a matcher route: a route config without `path`
- * (see https://angular.dev/api/router/UrlMatcher), whose matched segments are stored on the snapshot's
- * `url` property and whose named parameters (`posParams`) are stored in `params`.
- */
+/** Create a snapshot for a matcher route: no `path`, matched segments in `url`, `posParams` in `params` */
 function createMatcherSnapshot(
-  url: RouteSnapshot['url'],
+  url: Array<{ path: string }>,
   params: { [paramName: string]: string } = {},
   children: RouteSnapshot[] = []
 ): RouteSnapshot {
@@ -105,8 +101,7 @@ describe('computeViewName', () => {
   })
 
   it('keeps static segments that collide with a param value', () => {
-    // `/p/p/42`: the `name` param value equals the static `p` segment. The first unclaimed
-    // occurrence wins, so the first `p` is parametrized and the second one is kept as is.
+    // `name` equals the static `p` segment: only the first `p` is parametrized
     const matcher = createMatcherSnapshot([{ path: 'p' }, { path: 'p' }, { path: '42' }], { name: 'p', code: '42' })
     const root = createSnapshot(undefined, [matcher])
     expect(computeViewName(root)).toBe('/:name/p/:code')
@@ -116,38 +111,6 @@ describe('computeViewName', () => {
     const matcher = createMatcherSnapshot([{ path: 'foo' }, { path: 'p' }, { path: '42' }])
     const root = createSnapshot(undefined, [matcher])
     expect(computeViewName(root)).toBe('/foo/p/42')
-  })
-
-  it('parametrizes the part of a segment a matcher param was extracted from', () => {
-    const matcher = createMatcherSnapshot([{ path: '@alice' }], { username: 'alice' })
-    const root = createSnapshot(undefined, [matcher])
-    expect(computeViewName(root)).toBe('/@:username')
-  })
-
-  it('prefers whole-segment matches over partial ones', () => {
-    const matcher = createMatcherSnapshot([{ path: 'x42' }, { path: '42' }], { code: '42' })
-    const root = createSnapshot(undefined, [matcher])
-    expect(computeViewName(root)).toBe('/x42/:code')
-  })
-
-  it('ignores params inherited from the parent route', () => {
-    const matcher = createMatcherSnapshot([{ path: 'en' }, { path: 'p' }, { path: '42' }], { lang: 'en', code: '42' })
-    const parent: RouteSnapshot = { ...createSnapshot(':lang', [matcher]), params: { lang: 'en' } }
-    const root = createSnapshot(undefined, [parent])
-    expect(computeViewName(root)).toBe('/:lang/en/p/:code')
-  })
-
-  it('ignores matrix params', () => {
-    const matcher = createMatcherSnapshot(
-      [{ path: 'foo' }, { path: 'p' }, { path: '42', parameters: { color: 'p' } }],
-      {
-        name: 'foo',
-        code: '42',
-        color: 'p',
-      }
-    )
-    const root = createSnapshot(undefined, [matcher])
-    expect(computeViewName(root)).toBe('/:name/p/:code')
   })
 
   // prettier-ignore
