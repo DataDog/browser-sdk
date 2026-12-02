@@ -668,6 +668,7 @@ export interface RumPublicApiOptions {
   createDeflateEncoder?: (worker: DeflateWorker, streamId: DeflateEncoderStreamId) => DeflateEncoder
   sdkName?: SdkName
   createSessionStore?: SessionStoreFactory
+  trackSessionActivity?: (expandOrRenewSession: () => void) => void
 }
 
 export interface Strategy {

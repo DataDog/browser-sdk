@@ -16,11 +16,11 @@ function setupShopifyGlobal(settings: Record<string, unknown>) {
   registerCleanupTask(() => {
     delete (window as { shopify?: ShopifyGlobal }).shopify
   })
-  return { browser, emit }
+  return { analytics, browser, emit }
 }
 
 function setup(settings: Record<string, unknown> = {}) {
-  const { browser, emit } = setupShopifyGlobal({
+  const { analytics, browser, emit } = setupShopifyGlobal({
     rumConfig: JSON.stringify({ clientToken: 'token', applicationId: 'app-id' }),
     ...settings,
   })
@@ -37,7 +37,7 @@ function setup(settings: Record<string, unknown> = {}) {
     publicApi,
   } as unknown as RumPluginOnInitOptions)
 
-  return { browser, emit, publicApi, initConfiguration, setShopifyBrowserApiSpy, onInitResult }
+  return { analytics, browser, emit, publicApi, initConfiguration, setShopifyBrowserApiSpy, onInitResult }
 }
 
 describe('shopifyAppPixelPlugin', () => {
@@ -88,11 +88,11 @@ describe('shopifyAppPixelPlugin', () => {
     expect(initConfiguration.plugins).toEqual([{ name: 'some-plugin' }])
   })
 
-  it('hands the Web Pixel browser API over to the session store', async () => {
-    const { browser, setShopifyBrowserApiSpy, onInitResult } = setup()
+  it('hands the Web Pixel browser and analytics APIs over to the session store', async () => {
+    const { analytics, browser, setShopifyBrowserApiSpy, onInitResult } = setup()
 
     expect(await onInitResult).toBeUndefined()
-    expect(setShopifyBrowserApiSpy).toHaveBeenCalledOnceWith(browser)
+    expect(setShopifyBrowserApiSpy).toHaveBeenCalledOnceWith(browser, analytics)
   })
 
   it('starts a view with the page URL on page_viewed', async () => {
