@@ -9,6 +9,7 @@
     "cjs",
     "esm",
     "src",
+    "devtools-hook",
     "internal",
     "react-router",
     "react-router-v6",
