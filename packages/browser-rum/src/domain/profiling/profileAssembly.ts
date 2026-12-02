@@ -26,16 +26,6 @@ export interface WorkerTraceAssemblyParams {
   sourceCodeContext?: Record<string, WorkerSourceCodeContextEntry>
 }
 
-function rebaseClocksToWorkerOrigin(
-  clocks: { readonly relative: number; readonly timeStamp: number },
-  workerOriginOffsetMs: number
-) {
-  return {
-    relative: clocks.relative - workerOriginOffsetMs,
-    timeStamp: clocks.timeStamp,
-  }
-}
-
 export function createProfileAssembly(
   configuration: RumConfiguration,
   lifeCycle: LifeCycle,
@@ -108,36 +98,38 @@ export function createProfileAssembly(
     sourceCodeContext,
   }: WorkerTraceAssemblyParams) {
     const duration = elapsed(startClocks.relative, endClocks.relative)
-    const workerOriginTimeStamp = Math.floor(timeOrigin)
-    const workerOriginOffsetMs = workerOriginTimeStamp - getTimeOrigin()
-    const pageStartRelative = (workerOriginOffsetMs + startClocks.relative) as RelativeTime
-    const views = profilerViewHistory
-      .findAll(pageStartRelative, duration)
-      .reverse()
-      .map((view) => ({
-        ...view,
-        startClocks: rebaseClocksToWorkerOrigin(view.startClocks, workerOriginOffsetMs),
-      }))
-    const actions = actionHistory.findAll(pageStartRelative, duration).map((action) => ({
-      ...action,
-      startClocks: rebaseClocksToWorkerOrigin(action.startClocks, workerOriginOffsetMs),
-    }))
-    const vitals = vitalHistory.findAll(pageStartRelative, duration).map((vital) => ({
+    const workerOriginOffsetMs = timeOrigin - getTimeOrigin()
+    const pageStartClocks: ClocksState = {
+      relative: (startClocks.relative + workerOriginOffsetMs) as RelativeTime,
+      timeStamp: startClocks.timeStamp,
+    }
+    const pageEndClocks: ClocksState = {
+      relative: (endClocks.relative + workerOriginOffsetMs) as RelativeTime,
+      timeStamp: endClocks.timeStamp,
+    }
+    const views = profilerViewHistory.findAll(pageStartClocks.relative, duration).reverse()
+    const actions = actionHistory.findAll(pageStartClocks.relative, duration)
+    const vitals = vitalHistory.findAll(pageStartClocks.relative, duration).map((vital) => ({
       id: vital.id,
       label: vital.label,
-      startClocks: rebaseClocksToWorkerOrigin(vital.startClocks, workerOriginOffsetMs),
+      startClocks: vital.startClocks,
       duration: vital.duration,
+    }))
+
+    // Shift worker relative timestamps onto the page's clocksOrigin so samples and RUM markers
+    // (views, actions, vitals) share the exact same non-negative timeline expected by the backend.
+    const normalizedSamples = trace.samples.map((sample) => ({
+      ...sample,
+      timestamp: sample.timestamp + workerOriginOffsetMs,
     }))
 
     // Web-worker profiles have no minimum duration threshold and omit main-thread longTasks.
     const enrichedTrace: BrowserProfilerTrace = {
       ...trace,
-      startClocks,
-      endClocks,
-      clocksOrigin: {
-        relative: 0,
-        timeStamp: workerOriginTimeStamp,
-      },
+      samples: normalizedSamples,
+      startClocks: pageStartClocks,
+      endClocks: pageEndClocks,
+      clocksOrigin: clocksOrigin(),
       longTasks: [],
       actions,
       vitals,

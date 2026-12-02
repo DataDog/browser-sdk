@@ -101,10 +101,16 @@ describe('createProfileAssembly', () => {
   })
 
   describe('assembleWorker', () => {
-    it('emits short worker profiles with no minimum duration, omits longTasks, and correlates RUM views/actions/vitals and debugIds', () => {
+    it('normalizes worker timestamps onto page clocksOrigin, keeps RUM context untouched, omits longTasks, and resolves debugIds', () => {
       const clock = mockClock()
+      const viewStartClocks = clocksNow()
       const { assembly, emitPayload, lifeCycle } = setupAssembly('main-uuid-99')
-      const pageStartClocks = clocksNow()
+
+      // Worker is spawned 5000ms after page navigation start
+      clock.tick(5000)
+      const workerTimeOrigin = clocksNow().timeStamp
+      clock.tick(10)
+      const eventStartClocks = clocksNow()
       const duration = 20 as Duration
 
       for (const rawRumEvent of [
@@ -114,22 +120,25 @@ describe('createProfileAssembly', () => {
       ]) {
         lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
           rawRumEvent,
-          startClocks: pageStartClocks,
+          startClocks: eventStartClocks,
           duration,
           domainContext: { performanceEntry: {} as PerformanceEntry },
         })
       }
 
-      const workerTimeOrigin = pageStartClocks.timeStamp - 10
-      const workerStartClocks = { relative: 10 as RelativeTime, timeStamp: pageStartClocks.timeStamp }
+      const workerStartClocks = { relative: 10 as RelativeTime, timeStamp: eventStartClocks.timeStamp }
       clock.tick(25) // Well below main-thread minProfileDurationMs (100ms)
       const workerEndClocks = {
         relative: 35 as RelativeTime,
-        timeStamp: (pageStartClocks.timeStamp + 25) as TimeStamp,
+        timeStamp: (eventStartClocks.timeStamp + 25) as TimeStamp,
       }
 
       const workerUrl = 'https://example.com/worker.js'
-      const trace = { ...deepClone(mockedTrace), resources: [workerUrl] }
+      const rawSamples = [
+        { timestamp: 10, stackId: 0 },
+        { timestamp: 20, stackId: 1 },
+      ]
+      const trace = { ...deepClone(mockedTrace), resources: [workerUrl], samples: deepClone(rawSamples) }
 
       assembly.assembleWorker({
         trace,
@@ -149,26 +158,29 @@ describe('createProfileAssembly', () => {
       expect(emitPayload.calls.count()).toBe(1)
       const payload = emitPayload.calls.mostRecent().args[0]
 
-      // pageStartClocks is 10ms after workerTimeOrigin, so rebased relative time is 10ms
-      const expectedRebasedStartClocks = {
-        relative: 10 as RelativeTime,
-        timeStamp: pageStartClocks.timeStamp,
-      }
-
-      expect(payload.trace.clocksOrigin).toEqual({
-        relative: 0 as RelativeTime,
-        timeStamp: Math.floor(workerTimeOrigin) as TimeStamp,
+      const workerOriginOffset = workerTimeOrigin - clocksOrigin().timeStamp
+      expect(payload.trace.clocksOrigin).toEqual(clocksOrigin())
+      expect(payload.trace.startClocks).toEqual({
+        relative: (workerOriginOffset + 10) as RelativeTime,
+        timeStamp: eventStartClocks.timeStamp,
       })
+      expect(payload.trace.endClocks).toEqual({
+        relative: (workerOriginOffset + 35) as RelativeTime,
+        timeStamp: workerEndClocks.timeStamp,
+      })
+      expect(payload.trace.samples).toEqual([
+        { timestamp: workerOriginOffset + 10, stackId: 0 },
+        { timestamp: workerOriginOffset + 20, stackId: 1 },
+      ])
+      // Input trace samples must not be mutated
+      expect(trace.samples).toEqual(rawSamples)
+
       expect(payload.trace.sampleInterval).toBe(16)
       expect(payload.trace.longTasks).toEqual([])
-      expect(payload.trace.views).toEqual([
-        { viewId: 'view-id', viewName: 'Home', startClocks: expectedRebasedStartClocks },
-      ])
-      expect(payload.trace.actions).toEqual([
-        { id: 'action-id', label: '', startClocks: expectedRebasedStartClocks, duration },
-      ])
+      expect(payload.trace.views).toEqual([{ viewId: 'view-id', viewName: 'Home', startClocks: viewStartClocks }])
+      expect(payload.trace.actions).toEqual([{ id: 'action-id', label: '', startClocks: eventStartClocks, duration }])
       expect(payload.trace.vitals).toEqual([
-        { id: 'vital-id', label: 'Compute', startClocks: expectedRebasedStartClocks, duration },
+        { id: 'vital-id', label: 'Compute', startClocks: eventStartClocks, duration },
       ])
       expect(payload.trace.debugIds).toEqual([{ resourceId: 0, debugId: 'worker-debug-1' }])
 
