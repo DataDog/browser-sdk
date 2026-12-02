@@ -1,10 +1,45 @@
 import type { SessionManager } from '@datadog/browser-core'
 import { isThenable } from '@datadog/browser-core'
-import type { BufferedObservable } from '@datadog/js-core/util'
+import type { ClocksState } from '@datadog/js-core/time'
+import type { BufferedObservable, ProfilerTrace } from '@datadog/js-core/util'
 import type { RumPublicApi } from '../boot/rumPublicApi'
 import type { StartRumResult } from '../boot/startRum'
 import type { RumInitConfiguration } from './configuration'
 import type { AssembleHook, EventCollectedHook } from './hooks'
+
+/** @internal */
+export interface ProfilerExtensionDebugId {
+  readonly resourceId: number
+  readonly debugId: string
+}
+
+/** @internal */
+export interface ProfilerExtensionTraceParams {
+  readonly trace: ProfilerTrace
+  readonly startClocks: ClocksState
+  readonly endClocks: ClocksState
+  readonly sampleInterval?: number
+  readonly sessionId: string | undefined
+  readonly debugIds?: ProfilerExtensionDebugId[]
+  readonly extraTags?: string[]
+}
+
+/** @internal */
+export interface ProfilerHost {
+  readonly mainThreadId: string
+  readonly sampleIntervalMs: number
+  readonly collectIntervalMs: number
+  readonly getSessionId: () => string | undefined
+  readonly emitTrace: (params: ProfilerExtensionTraceParams) => void
+}
+
+/** @internal */
+export interface ProfilerExtension {
+  readonly onNotSampled: () => void
+  readonly onStart: (host: ProfilerHost) => void
+  readonly onStop: (options: { readonly discard: boolean; readonly closePorts: boolean }) => void
+  readonly onFlush: () => void
+}
 
 /**
  * onInit plugin API options.
@@ -65,6 +100,13 @@ export interface OnRumStartOptions {
    * @internal
    */
   sessionManager: Pick<SessionManager, 'findSession' | 'findTrackedSession'>
+  /**
+   * Registers an internal profiler extension (e.g. Web Worker profiling) with the RUM profiler.
+   * Undefined on builds without profiling (such as `@datadog/browser-rum-slim`).
+   *
+   * @internal
+   */
+  registerProfilerExtension?: (extension: ProfilerExtension) => void
 }
 
 /**
@@ -115,7 +157,14 @@ export function callPluginsOnInit(
  */
 export function callPluginsOnRumStart(
   plugins: RumPlugin[] | undefined,
-  { addEvent, addError, sessionManager }: Pick<StartRumResult, 'addEvent' | 'addError' | 'sessionManager'>
+  {
+    addEvent,
+    addError,
+    sessionManager,
+    registerProfilerExtension,
+  }: Pick<StartRumResult, 'addEvent' | 'addError' | 'sessionManager'> & {
+    registerProfilerExtension?: (extension: ProfilerExtension) => void
+  }
 ): void {
   for (const plugin of plugins ?? []) {
     plugin.onRumStart?.({
@@ -125,6 +174,7 @@ export function callPluginsOnRumStart(
         findSession: sessionManager.findSession,
         findTrackedSession: sessionManager.findTrackedSession,
       },
+      ...(registerProfilerExtension ? { registerProfilerExtension } : {}),
     })
   }
 }

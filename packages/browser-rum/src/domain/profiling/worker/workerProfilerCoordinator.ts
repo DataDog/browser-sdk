@@ -1,18 +1,32 @@
 import { display } from '@datadog/browser-core'
 import { clearTimeout, generateUUID, globalObject, setTimeout } from '@datadog/js-core/util'
-import type { TimeoutId } from '@datadog/js-core/util'
-import type { RUMProfilerConfiguration, WorkerPortRegistration } from '../types'
-import type { WorkerTraceAssemblyParams } from '../profileAssembly'
+import type { ProfilerTrace, TimeoutId } from '@datadog/js-core/util'
+import type { ClocksState } from '@datadog/js-core/time'
+import type { RUMProfilerConfiguration } from '../types'
 import { DEFAULT_WORKER_TERMINATE_TIMEOUT_MS } from './workerProtocol'
 import type {
   MainToWorkerMessage,
   WorkerHelloMessage,
+  WorkerPortRegistration,
   WorkerRegisterSubWorkerMessage,
   WorkerSourceCodeContextEntry,
   WorkerStopSubWorkerMessage,
   WorkerToMainMessage,
   WorkerTraceMessage,
 } from './workerProtocol'
+
+export interface WorkerTraceAssemblyParams {
+  readonly trace: ProfilerTrace
+  readonly startClocks: ClocksState
+  readonly endClocks: ClocksState
+  readonly timeOrigin: number
+  readonly sampleInterval?: number
+  readonly sessionId: string | undefined
+  readonly workerId: string
+  readonly parentThreadId: string
+  readonly workerName?: string
+  readonly sourceCodeContext?: Record<string, WorkerSourceCodeContextEntry>
+}
 
 interface PendingStopRequest {
   readonly resolve: () => void

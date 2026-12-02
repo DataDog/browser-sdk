@@ -26,6 +26,46 @@ export type WorkerProfilerErrorReason =
 
 export type WorkerTraceReason = 'interval' | 'buffer_full' | 'flush' | 'stop' | 'close'
 
+export interface ProfileWorkerOptions {
+  /**
+   * Optional human-readable name for the worker, used in the `worker_name` profile tag.
+   * Overrides `self.name` reported by the worker.
+   */
+  name?: string
+}
+
+export interface WorkerProfilerHandle {
+  /**
+   * Stop profiling this worker and flush any collected samples.
+   */
+  stop: () => Promise<void>
+
+  /**
+   * Flush any collected samples (bounded by `timeoutMs`) and then terminate the worker.
+   */
+  terminate: (timeoutMs?: number) => Promise<void>
+}
+
+export interface WorkerProfilingPortHandle {
+  /**
+   * `MessagePort` to transfer to the worker and pass to `workerProfiler.connect(port)`.
+   */
+  port: MessagePort
+
+  /**
+   * Stop profiling this worker and flush any collected samples.
+   */
+  stop: () => Promise<void>
+}
+
+export interface WorkerPortRegistration {
+  readonly workerId: string
+  readonly port: MessagePort
+  readonly worker?: Worker
+  readonly name?: string
+  readonly parentThreadId?: string
+}
+
 export interface WorkerSourceCodeContextEntry {
   service?: string
   version?: string

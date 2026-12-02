@@ -1,6 +1,6 @@
 {
   "private": true,
-  "main": "../cjs/entries/workerProfiling.js",
-  "module": "../esm/entries/workerProfiling.mjs",
-  "types": "../cjs/entries/workerProfiling.d.ts"
+  "main": "../cjs/entries/workerProfilingMain.js",
+  "module": "../esm/entries/workerProfilingMain.mjs",
+  "types": "../cjs/entries/workerProfilingMain.d.ts"
 }

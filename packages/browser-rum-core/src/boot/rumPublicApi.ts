@@ -49,7 +49,7 @@ import type {
   FeatureOperationOptions,
   FailureReason,
 } from '../domain/vital/vitalCollection'
-import type { RumPlugin } from '../domain/plugins'
+import type { ProfilerExtension, RumPlugin } from '../domain/plugins'
 import { callPluginsOnRumStart } from '../domain/plugins'
 import type { Hooks } from '../domain/hooks'
 import type { SdkName } from '../domain/contexts/defaultContext'
@@ -529,29 +529,6 @@ export interface RumPublicApi extends PublicApi {
   stopSessionReplayRecording: () => void
 
   /**
-   * Attach a dedicated Web Worker to RUM Profiling.
-   *
-   * The worker must call `startWorkerProfiling()` from `@datadog/browser-rum/worker-profiling`
-   * at the top of the worker script before registering `onmessage` handlers.
-   *
-   * @category Profiling
-   * @param worker - Dedicated Web Worker instance to profile
-   * @param options - Optional worker metadata (e.g. `name`)
-   */
-  profileWorker: (worker: Worker, options?: ProfileWorkerOptions) => WorkerProfilerHandle
-
-  /**
-   * Create a dedicated `MessagePort` for attaching a Web Worker to RUM Profiling without sending
-   * a handshake message on the worker's main `onmessage` channel.
-   *
-   * Transfer `port` to the worker in your own message and pass it to `workerProfiler.connect(port)`.
-   *
-   * @category Profiling
-   * @param options - Optional worker metadata (e.g. `name`)
-   */
-  createWorkerProfilingPort: (options?: ProfileWorkerOptions) => WorkerProfilingPortHandle
-
-  /**
    * Add a custom duration vital
    *
    * @category Vital - Duration
@@ -688,38 +665,6 @@ export interface RecorderApi {
   getSessionReplayLink: () => string | undefined
 }
 
-export interface ProfileWorkerOptions {
-  /**
-   * Optional human-readable name for the worker, used in the `worker_name` profile tag.
-   * Overrides `self.name` reported by the worker.
-   */
-  name?: string
-}
-
-export interface WorkerProfilerHandle {
-  /**
-   * Stop profiling this worker and flush any collected samples.
-   */
-  stop: () => Promise<void>
-
-  /**
-   * Flush any collected samples (bounded by `timeoutMs`) and then terminate the worker.
-   */
-  terminate: (timeoutMs?: number) => Promise<void>
-}
-
-export interface WorkerProfilingPortHandle {
-  /**
-   * `MessagePort` to transfer to the worker and pass to `workerProfiler.connect(port)`.
-   */
-  port: MessagePort
-
-  /**
-   * Stop profiling this worker and flush any collected samples.
-   */
-  stop: () => Promise<void>
-}
-
 export interface ProfilerApi {
   stop: () => void
   onRumStart: (
@@ -730,8 +675,7 @@ export interface ProfilerApi {
     viewHistory: ViewHistory,
     createEncoder: (streamId: DeflateEncoderStreamId) => Encoder
   ) => void
-  profileWorker: (worker: Worker, options?: ProfileWorkerOptions) => WorkerProfilerHandle
-  createWorkerProfilingPort: (options?: ProfileWorkerOptions) => WorkerProfilingPortHandle
+  registerExtension?: (extension: ProfilerExtension) => void
 }
 
 export interface RumPublicApiOptions {
@@ -839,6 +783,7 @@ export function makeRumPublicApi(
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
         sessionManager,
+        registerProfilerExtension: startRumResult.registerProfilerExtension,
       })
 
       return startRumResult
@@ -1128,33 +1073,6 @@ export function makeRumPublicApi(
     }),
 
     stopSessionReplayRecording: monitor(() => recorderApi.stop()),
-
-    profileWorker: (worker: Worker, options?: ProfileWorkerOptions): WorkerProfilerHandle => {
-      const handle = callMonitored(() => profilerApi.profileWorker(worker, options))
-      if (handle) {
-        return handle
-      }
-      return {
-        stop: () => Promise.resolve(),
-        terminate: () => {
-          worker.terminate()
-          return Promise.resolve()
-        },
-      }
-    },
-
-    createWorkerProfilingPort: (options?: ProfileWorkerOptions): WorkerProfilingPortHandle => {
-      const handle = callMonitored(() => profilerApi.createWorkerProfilingPort(options))
-      if (handle) {
-        return handle
-      }
-      const channel = new MessageChannel()
-      channel.port1.close()
-      return {
-        port: channel.port2,
-        stop: () => Promise.resolve(),
-      }
-    },
 
     addDurationVital: (name, options) => {
       const handlingStack = createHandlingStack('vital')

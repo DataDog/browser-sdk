@@ -1,30 +1,16 @@
 import type { ProfilerTrace } from '@datadog/js-core/util'
 import { generateUUID, mockable } from '@datadog/js-core/util'
-import type { ClocksState, RelativeTime } from '@datadog/js-core/time'
-import { elapsed, clocksOrigin, getTimeOrigin } from '@datadog/js-core/time'
-import type { LifeCycle, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
-import type { BrowserProfilerTrace } from '../../types'
+import type { ClocksState } from '@datadog/js-core/time'
+import { elapsed, clocksOrigin } from '@datadog/js-core/time'
+import type { LifeCycle, ProfilerExtensionTraceParams, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
+import type { BrowserProfilerTrace, ResourceDebugId } from '../../types'
 import type { ProfilingPayload, RUMProfilerConfiguration } from './types'
-import type { WorkerSourceCodeContextEntry } from './worker/workerProtocol'
 import { createLongTaskHistory } from './contexts/longTaskHistory'
 import { createActionHistory } from './contexts/actionHistory'
 import { createVitalHistory } from './contexts/vitalHistory'
 import { createProfilerViewHistory } from './contexts/profilerViewHistory'
-import { buildProfilerDebugIds, buildWorkerProfilerDebugIds } from './profilerDebugIds'
+import { buildProfilerDebugIds } from './profilerDebugIds'
 import { buildProfileEvent } from './buildProfileEvent'
-
-export interface WorkerTraceAssemblyParams {
-  trace: ProfilerTrace
-  startClocks: ClocksState
-  endClocks: ClocksState
-  timeOrigin: number
-  sampleInterval?: number
-  sessionId: string | undefined
-  workerId: string
-  parentThreadId: string
-  workerName?: string
-  sourceCodeContext?: Record<string, WorkerSourceCodeContextEntry>
-}
 
 export function createProfileAssembly(
   configuration: RumConfiguration,
@@ -39,15 +25,28 @@ export function createProfileAssembly(
   const vitalHistory = mockable(createVitalHistory)(lifeCycle)
   const profilerViewHistory = mockable(createProfilerViewHistory)(lifeCycle, viewHistory)
 
-  function assemble(
+  function emitEnrichedTrace(
     trace: ProfilerTrace,
     startClocks: ClocksState,
     endClocks: ClocksState,
-    sessionId: string | undefined
+    sessionId: string | undefined,
+    options: {
+      includeLongTasks: boolean
+      enforceMinDuration: boolean
+      sampleInterval: number
+      debugIds?: ResourceDebugId[]
+      extraTags?: string[]
+    }
   ) {
     const duration = elapsed(startClocks.relative, endClocks.relative)
+    const longTasks = options.includeLongTasks ? longTaskHistory.findAll(startClocks.relative, duration) : []
+
+    if (options.enforceMinDuration && longTasks.length === 0 && duration < profilerConfiguration.minProfileDurationMs) {
+      // Skip very short main-thread profiles to reduce noise and cost, unless they contain long tasks.
+      return
+    }
+
     const views = profilerViewHistory.findAll(startClocks.relative, duration).reverse()
-    const longTasks = longTaskHistory.findAll(startClocks.relative, duration)
     const actions = actionHistory.findAll(startClocks.relative, duration)
     const vitals = vitalHistory.findAll(startClocks.relative, duration).map((vital) => ({
       id: vital.id,
@@ -55,12 +54,6 @@ export function createProfileAssembly(
       startClocks: vital.startClocks,
       duration: vital.duration,
     }))
-    const isBelowDurationThreshold = duration < profilerConfiguration.minProfileDurationMs
-
-    if (longTasks.length === 0 && isBelowDurationThreshold) {
-      // Skip very short profiles to reduce noise and cost, but keep them if they contain long tasks.
-      return
-    }
 
     // Enrich trace with time and instance data — create new object to avoid mutating the raw trace
     const enrichedTrace: BrowserProfilerTrace = {
@@ -72,82 +65,47 @@ export function createProfileAssembly(
       actions,
       vitals,
       views,
-      sampleInterval: profilerConfiguration.sampleIntervalMs,
-      debugIds: buildProfilerDebugIds(trace.resources),
+      sampleInterval: options.sampleInterval,
+      debugIds: options.debugIds,
     }
     emitPayload({
-      profile: buildProfileEvent(enrichedTrace, configuration, sessionId, {
-        threadType: 'main',
-        threadId: mainThreadId,
-        mainThreadId,
-      }),
+      profile: buildProfileEvent(enrichedTrace, configuration, sessionId, options.extraTags),
       trace: enrichedTrace,
     })
   }
 
-  function assembleWorker({
+  function assemble(
+    trace: ProfilerTrace,
+    startClocks: ClocksState,
+    endClocks: ClocksState,
+    sessionId: string | undefined
+  ) {
+    emitEnrichedTrace(trace, startClocks, endClocks, sessionId, {
+      includeLongTasks: true,
+      enforceMinDuration: true,
+      sampleInterval: profilerConfiguration.sampleIntervalMs,
+      debugIds: buildProfilerDebugIds(trace.resources),
+      extraTags: ['thread_type:main', `thread_id:${mainThreadId}`, `main_thread_id:${mainThreadId}`],
+    })
+  }
+
+  function emitExtensionTrace({
     trace,
     startClocks,
     endClocks,
-    timeOrigin,
     sampleInterval,
     sessionId,
-    workerId,
-    parentThreadId,
-    workerName,
-    sourceCodeContext,
-  }: WorkerTraceAssemblyParams) {
-    const duration = elapsed(startClocks.relative, endClocks.relative)
-    const workerOriginOffsetMs = timeOrigin - getTimeOrigin()
-    const pageStartClocks: ClocksState = {
-      relative: (startClocks.relative + workerOriginOffsetMs) as RelativeTime,
-      timeStamp: startClocks.timeStamp,
-    }
-    const pageEndClocks: ClocksState = {
-      relative: (endClocks.relative + workerOriginOffsetMs) as RelativeTime,
-      timeStamp: endClocks.timeStamp,
-    }
-    const views = profilerViewHistory.findAll(pageStartClocks.relative, duration).reverse()
-    const actions = actionHistory.findAll(pageStartClocks.relative, duration)
-    const vitals = vitalHistory.findAll(pageStartClocks.relative, duration).map((vital) => ({
-      id: vital.id,
-      label: vital.label,
-      startClocks: vital.startClocks,
-      duration: vital.duration,
-    }))
-
-    // Shift worker relative timestamps onto the page's clocksOrigin so samples and RUM markers
-    // (views, actions, vitals) share the exact same non-negative timeline expected by the backend.
-    const normalizedSamples = trace.samples.map((sample) => ({
-      ...sample,
-      timestamp: sample.timestamp + workerOriginOffsetMs,
-    }))
-
-    // Web-worker profiles have no minimum duration threshold and omit main-thread longTasks.
-    const enrichedTrace: BrowserProfilerTrace = {
-      ...trace,
-      samples: normalizedSamples,
-      startClocks: pageStartClocks,
-      endClocks: pageEndClocks,
-      clocksOrigin: clocksOrigin(),
-      longTasks: [],
-      actions,
-      vitals,
-      views,
+    debugIds,
+    extraTags,
+  }: ProfilerExtensionTraceParams) {
+    emitEnrichedTrace(trace, startClocks, endClocks, sessionId, {
+      includeLongTasks: false,
+      enforceMinDuration: false,
       sampleInterval: sampleInterval ?? profilerConfiguration.sampleIntervalMs,
-      debugIds: buildWorkerProfilerDebugIds(trace.resources, sourceCodeContext),
-    }
-    emitPayload({
-      profile: buildProfileEvent(enrichedTrace, configuration, sessionId, {
-        threadType: 'worker',
-        threadId: workerId,
-        mainThreadId,
-        parentThreadId,
-        workerName,
-      }),
-      trace: enrichedTrace,
+      debugIds,
+      extraTags,
     })
   }
 
-  return { assemble, assembleWorker }
+  return { assemble, emitExtensionTrace }
 }

@@ -1,9 +1,11 @@
 import type { Profiler, ProfilerConstructor, ProfilerTrace } from '@datadog/js-core/util'
 import type { ClocksState, RelativeTime, TimeStamp } from '@datadog/js-core/time'
-import type { ProfileWorkerOptions, WorkerProfilerHandle, WorkerProfilingPortHandle } from '@datadog/browser-rum-core'
 import type {
   MainToWorkerMessage,
+  ProfileWorkerOptions,
   WorkerProfilerErrorReason,
+  WorkerProfilerHandle,
+  WorkerProfilingPortHandle,
   WorkerSourceCodeContextEntry,
   WorkerToMainMessage,
   WorkerTraceReason,

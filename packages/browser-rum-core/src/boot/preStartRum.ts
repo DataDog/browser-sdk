@@ -354,6 +354,7 @@ export function createPreStartStrategy(
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
         sessionManager: startRumResult.sessionManager,
+        registerProfilerExtension: startRumResult.registerProfilerExtension,
       })
     )
   }

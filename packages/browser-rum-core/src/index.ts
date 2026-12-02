@@ -1,13 +1,4 @@
-export type {
-  RumPublicApi,
-  RecorderApi,
-  ProfilerApi,
-  ProfileWorkerOptions,
-  WorkerProfilerHandle,
-  WorkerProfilingPortHandle,
-  StartRecordingOptions,
-  Strategy,
-} from './boot/rumPublicApi'
+export type { RumPublicApi, RecorderApi, ProfilerApi, StartRecordingOptions, Strategy } from './boot/rumPublicApi'
 export { makeRumPublicApi } from './boot/rumPublicApi'
 export type { StartRum, StartRumResult } from './boot/startRum'
 export type {
@@ -63,7 +54,15 @@ export { sanitizeIfLongDataUrl } from './domain/resource/resourceUtils'
 export * from './domain/privacy'
 export * from './domain/privacyConstants'
 export { SessionReplayState, computeSessionReplayState } from './domain/sessionReplayState'
-export type { RumPlugin, OnRumStartOptions, RumPluginOnInitOptions } from './domain/plugins'
+export type {
+  RumPlugin,
+  OnRumStartOptions,
+  RumPluginOnInitOptions,
+  ProfilerExtension,
+  ProfilerHost,
+  ProfilerExtensionTraceParams,
+  ProfilerExtensionDebugId,
+} from './domain/plugins'
 export type { MouseEventOnElement } from './domain/action/listenActionEvents'
 export { supportPerformanceTimingEvent } from './browser/performanceObservable'
 export { RumPerformanceEntryType } from './browser/performanceObservable'

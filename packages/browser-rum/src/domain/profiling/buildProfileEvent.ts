@@ -2,7 +2,6 @@ import { clockDrift } from '@datadog/js-core/time'
 import { buildTags } from '@datadog/browser-core'
 import type { RumConfiguration } from '@datadog/browser-rum-core'
 import type { BrowserProfileEvent, BrowserProfilerTrace, RumProfilerVitalEntry, RumViewEntry } from '../../types'
-import type { ProfileThreadContext } from './types'
 
 export interface ProfileEventAttributes {
   application: {
@@ -35,11 +34,11 @@ export function buildProfileEvent(
   profilerTrace: BrowserProfilerTrace,
   configuration: RumConfiguration,
   sessionId: string | undefined,
-  threadContext?: ProfileThreadContext
+  extraTags?: string[]
 ): BrowserProfileEvent {
   const tags = buildTags(configuration) // TODO: get that from the tagContext hook
   const profileAttributes = buildProfileEventAttributes(profilerTrace, configuration.applicationId, sessionId)
-  const profileEventTags = buildProfileEventTags(tags, threadContext)
+  const profileEventTags = buildProfileEventTags(tags, extraTags)
 
   return {
     ...profileAttributes,
@@ -101,33 +100,9 @@ function extractVitalAttributes(vitals?: RumProfilerVitalEntry[]) {
   }
 }
 
-function buildProfileEventTags(tags: string[], threadContext?: ProfileThreadContext): string[] {
+function buildProfileEventTags(tags: string[], extraTags?: string[]): string[] {
   // Tags already contains the common tags for all events. (service, env, version, etc.)
   // Here we are adding some specific-to-profiling tags.
-  const profilingTags = ['language:javascript', 'runtime:chrome', 'family:chrome', 'host:browser']
-
-  if (threadContext) {
-    profilingTags.push(
-      `thread_type:${threadContext.threadType}`,
-      `thread_id:${threadContext.threadId}`,
-      `main_thread_id:${threadContext.mainThreadId}`
-    )
-    if (threadContext.threadType === 'worker') {
-      profilingTags.push(`parent_thread_id:${threadContext.parentThreadId}`)
-      const sanitizedWorkerName = sanitizeTagValue(threadContext.workerName)
-      if (sanitizedWorkerName) {
-        profilingTags.push(`worker_name:${sanitizedWorkerName}`)
-      }
-    }
-  }
-
-  return tags.concat(profilingTags)
-}
-
-function sanitizeTagValue(value: string | undefined): string | undefined {
-  if (!value) {
-    return undefined
-  }
-  const sanitized = value.trim().replace(/[\s,]+/g, '_')
-  return sanitized || undefined
+  const baseTags = tags.concat(['language:javascript', 'runtime:chrome', 'family:chrome', 'host:browser'])
+  return extraTags?.length ? baseTags.concat(extraTags) : baseTags
 }

@@ -1,5 +1,6 @@
 import type { Profiler, TimeoutId } from '@datadog/js-core/util'
 import type { ClocksState } from '@datadog/js-core/time'
+import type { ProfilerExtension } from '@datadog/browser-rum-core'
 import type { BrowserProfileEvent, BrowserProfilerTrace } from '../../types'
 
 /**
@@ -35,38 +36,13 @@ export interface RumProfilerRunningInstance {
 
 export type RumProfilerInstance = RumProfilerStoppedInstance | RumProfilerPausedInstance | RumProfilerRunningInstance
 
-export interface MainThreadProfileContext {
-  readonly threadType: 'main'
-  readonly threadId: string
-  readonly mainThreadId: string
-}
-
-export interface WorkerThreadProfileContext {
-  readonly threadType: 'worker'
-  readonly threadId: string
-  readonly mainThreadId: string
-  readonly parentThreadId: string
-  readonly workerName?: string
-}
-
-export type ProfileThreadContext = MainThreadProfileContext | WorkerThreadProfileContext
-
-export interface WorkerPortRegistration {
-  readonly workerId: string
-  readonly port: MessagePort
-  readonly worker?: Worker
-  readonly name?: string
-  readonly parentThreadId?: string
-}
-
 export interface RUMProfiler {
   start: () => void
   stop: () => void
   isStopped: () => boolean
   isRunning: () => boolean
   isPaused: () => boolean
-  attachWorkerPort: (registration: WorkerPortRegistration) => void
-  stopWorker: (workerId: string, options?: { flush?: boolean; timeoutMs?: number }) => Promise<void>
+  attachExtension: (extension: ProfilerExtension) => void
 }
 
 export interface ProfilingPayload {

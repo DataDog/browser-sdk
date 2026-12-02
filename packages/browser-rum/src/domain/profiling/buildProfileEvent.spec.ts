@@ -329,7 +329,7 @@ describe('buildProfileEventAttributes', () => {
   })
 })
 
-describe('buildProfileEvent thread tags', () => {
+describe('buildProfileEvent extraTags', () => {
   function createMockProfilerTrace(): BrowserProfilerTrace {
     return {
       startClocks: clocksOrigin(),
@@ -347,48 +347,23 @@ describe('buildProfileEvent thread tags', () => {
     }
   }
 
-  it('adds main thread correlation tags', () => {
-    const event = buildProfileEvent(createMockProfilerTrace(), mockRumConfiguration(), 'session-1', {
-      threadType: 'main',
-      threadId: 'main-id-1',
-      mainThreadId: 'main-id-1',
-    })
+  it('appends extraTags when provided', () => {
+    const event = buildProfileEvent(createMockProfilerTrace(), mockRumConfiguration(), 'session-1', [
+      'thread_type:main',
+      'thread_id:main-id-1',
+      'main_thread_id:main-id-1',
+    ])
 
     const tags = event.tags_profiler.split(',')
     expect(tags).toContain('thread_type:main')
     expect(tags).toContain('thread_id:main-id-1')
     expect(tags).toContain('main_thread_id:main-id-1')
-    expect(tags.some((t) => t.startsWith('parent_thread_id:'))).toBeFalse()
-    expect(tags.some((t) => t.startsWith('worker_name:'))).toBeFalse()
   })
 
-  it('adds worker correlation tags and sanitizes worker_name', () => {
-    const event = buildProfileEvent(createMockProfilerTrace(), mockRumConfiguration(), 'session-1', {
-      threadType: 'worker',
-      threadId: 'worker-id-1',
-      mainThreadId: 'main-id-1',
-      parentThreadId: 'parent-id-1',
-      workerName: '  my, heavy worker  ',
-    })
+  it('keeps default tags when extraTags is omitted or empty', () => {
+    const withoutExtra = buildProfileEvent(createMockProfilerTrace(), mockRumConfiguration(), 'session-1')
+    const withEmpty = buildProfileEvent(createMockProfilerTrace(), mockRumConfiguration(), 'session-1', [])
 
-    const tags = event.tags_profiler.split(',')
-    expect(tags).toContain('thread_type:worker')
-    expect(tags).toContain('thread_id:worker-id-1')
-    expect(tags).toContain('main_thread_id:main-id-1')
-    expect(tags).toContain('parent_thread_id:parent-id-1')
-    expect(tags).toContain('worker_name:my_heavy_worker')
-  })
-
-  it('omits worker_name tag when undefined or blank', () => {
-    const event = buildProfileEvent(createMockProfilerTrace(), mockRumConfiguration(), 'session-1', {
-      threadType: 'worker',
-      threadId: 'worker-id-1',
-      mainThreadId: 'main-id-1',
-      parentThreadId: 'main-id-1',
-      workerName: '   ',
-    })
-
-    const tags = event.tags_profiler.split(',')
-    expect(tags.some((t) => t.startsWith('worker_name:'))).toBeFalse()
+    expect(withEmpty.tags_profiler).toEqual(withoutExtra.tags_profiler)
   })
 })

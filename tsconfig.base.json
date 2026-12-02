@@ -24,7 +24,8 @@
       "@datadog/browser-rum-core": ["./packages/browser-rum-core/src"],
 
       "@datadog/browser-rum": ["./packages/browser-rum/src/entries/main"],
-      "@datadog/browser-rum/worker-profiling": ["./packages/browser-rum/src/entries/workerProfiling"],
+      "@datadog/browser-rum/worker-profiling": ["./packages/browser-rum/src/entries/workerProfilingMain"],
+      "@datadog/browser-rum/worker-profiling/worker": ["./packages/browser-rum/src/entries/workerProfiling"],
       "@datadog/browser-rum/internal": ["./packages/browser-rum/src/entries/internal"],
       "@datadog/browser-rum/internal-synthetics": ["./packages/browser-rum/src/entries/internalSynthetics"],
 

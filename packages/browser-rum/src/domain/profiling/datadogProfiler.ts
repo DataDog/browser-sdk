@@ -7,7 +7,13 @@ import type { SessionManager, DeflateEncoderStreamId, Encoder } from '@datadog/b
 import { canUseEventBridge, display, isSampled, correctedChildSampleRate } from '@datadog/browser-core'
 import { monitorError } from '@datadog/js-core/monitor'
 
-import type { LifeCycle, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
+import type {
+  LifeCycle,
+  ProfilerExtension,
+  ProfilerHost,
+  RumConfiguration,
+  ViewHistory,
+} from '@datadog/browser-rum-core'
 import { LifeCycleEventType } from '@datadog/browser-rum-core'
 import type {
   RumProfilerInstance,
@@ -24,7 +30,6 @@ import type { QuotaReason } from './quotaCheck'
 import { createProfileAssembly } from './profileAssembly'
 import { createBridgeEmitter } from './transport/profilingBridge'
 import { createFormDataEmitter } from './transport/formDataEmitter'
-import { createWorkerProfilerCoordinator } from './worker/workerProfilerCoordinator'
 
 export const DEFAULT_RUM_PROFILER_CONFIGURATION: RUMProfilerConfiguration = {
   sampleIntervalMs: 10, // Sample stack trace every 10ms
@@ -53,12 +58,15 @@ export function createRumProfiler(
     emitPayload,
     mainThreadId
   )
-  const workerCoordinator = createWorkerProfilerCoordinator(
-    profileAssembly.assembleWorker,
-    profilerConfiguration,
-    () => session.findTrackedSession()?.id,
-    mainThreadId
-  )
+  const extensions = new Set<ProfilerExtension>()
+  let hasStarted = false
+  const host: ProfilerHost = {
+    mainThreadId,
+    sampleIntervalMs: profilerConfiguration.sampleIntervalMs,
+    collectIntervalMs: profilerConfiguration.collectIntervalMs,
+    getSessionId: () => session.findTrackedSession()?.id,
+    emitTrace: profileAssembly.emitExtensionTrace,
+  }
 
   // Global clean-up tasks for listeners that are not specific to a profiler instance (eg. visibility change, before unload)
   const globalCleanupTasks: Array<() => void> = []
@@ -103,8 +111,9 @@ export function createRumProfiler(
     // collection package (a standalone snippet evaluated before the SDK
     // bundle), adopt its running Profiler instance as the first instance, so
     // the first collected profile covers the early collection period.
+    hasStarted = true
     startNextProfilerInstance(takeEarlyCollectionProfiler())
-    workerCoordinator.start()
+    extensions.forEach((extension) => extension.onStart(host))
     triggerQuotaCheck()
   }
 
@@ -146,10 +155,13 @@ export function createRumProfiler(
       }
     }
 
-    workerCoordinator.stop({
-      discard: reason === 'quota_ko',
-      closePorts: reason === 'stopped-by-user',
-    })
+    hasStarted = false
+    extensions.forEach((extension) =>
+      extension.onStop({
+        discard: reason === 'quota_ko',
+        closePorts: reason === 'stopped-by-user',
+      })
+    )
 
     // Cleanup global listeners and reset the array to prevent accumulation across start/stop cycles
     globalCleanupTasks.forEach((task) => task())
@@ -299,7 +311,7 @@ export function createRumProfiler(
     if (instance.state === 'running') {
       startNextProfilerInstance()
     }
-    workerCoordinator.flush()
+    extensions.forEach((extension) => extension.onFlush())
   }
 
   function isStopped() {
@@ -314,13 +326,19 @@ export function createRumProfiler(
     return instance.state === 'paused'
   }
 
+  function attachExtension(extension: ProfilerExtension) {
+    extensions.add(extension)
+    if (hasStarted) {
+      extension.onStart(host)
+    }
+  }
+
   return {
     start: startProfiling,
     stop: () => stopProfiling('stopped-by-user'),
     isStopped,
     isRunning,
     isPaused,
-    attachWorkerPort: workerCoordinator.attachWorkerPort,
-    stopWorker: workerCoordinator.stopWorker,
+    attachExtension,
   }
 }

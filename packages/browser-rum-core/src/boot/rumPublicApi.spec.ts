@@ -55,6 +55,7 @@ const noopStartRum = (): ReturnType<StartRum> => ({
   lifeCycle: {} as any,
   viewHistory: {} as any,
   sessionManager: {} as any,
+  registerProfilerExtension: undefined,
   stopSession: () => undefined,
   startDurationVital: () => undefined,
   stopDurationVital: () => undefined,

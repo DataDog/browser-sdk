@@ -17,10 +17,11 @@ import { checkProfilingQuota } from '../quotaCheck'
 import { startProfilingContext } from '../profilingContext'
 import { createBridgeEmitter } from '../transport/profilingBridge'
 import type { ProfilingPayload } from '../types'
-import type { WorkerTraceAssemblyParams } from '../profileAssembly'
+import type { WorkerTraceAssemblyParams } from './workerProfilerCoordinator'
+import { createWorkerProfilerCoordinator } from './workerProfilerCoordinator'
 import { createWorkerProfiler } from './workerProfiler'
 import type { WorkerGlobalTarget } from './workerProfiler'
-import { createWorkerProfilerCoordinator } from './workerProfilerCoordinator'
+import { profileWorker, resetWorkerProfilingPlugin, workerProfilingPlugin } from './workerProfilingPlugin'
 
 interface SimulatedWorker {
   readonly worker: Worker
@@ -107,6 +108,7 @@ async function waitForCondition(predicate: () => boolean, timeoutMs = 1000): Pro
 describe('workerProfilerCoordinator', () => {
   afterEach(() => {
     restorePageVisibility()
+    resetWorkerProfilingPlugin()
   })
 
   it('connects a top-level worker, emits traces, and resolves script basename fallback name', async () => {
@@ -313,12 +315,15 @@ describe('workerProfilerCoordinator', () => {
       mockViewHistory(),
       { sampleIntervalMs: 10, collectIntervalMs: 60_000, minProfileDurationMs: 0 }
     )
+    const plugin = workerProfilingPlugin()
+    plugin.onRumStart?.({
+      sessionManager: createSessionManagerMock().setId('session-1'),
+      registerProfilerExtension: rumProfiler.attachExtension,
+    })
     rumProfiler.start()
 
     const sim = createSimulatedWorker({ name: 'bg-worker' })
-    const channel = new MessageChannel()
-    rumProfiler.attachWorkerPort({ workerId: 'bg-worker-id', port: channel.port1, worker: sim.worker })
-    sim.profiler.connect(channel.port2)
+    profileWorker(sim.worker, { name: 'bg-worker' })
 
     await new Promise((r) => setTimeout(r, 15))
 
@@ -342,7 +347,6 @@ describe('workerProfilerCoordinator', () => {
     expect(mainTags).toContain('thread_type:main')
     expect(workerTags).toContain('thread_type:worker')
     expect(workerTags).toContain(mainThreadTag!)
-    expect(workerTags).toContain('thread_id:bg-worker-id')
     expect(workerTags).toContain('worker_name:bg-worker')
 
     await sim.profiler.close()
@@ -373,19 +377,24 @@ describe('workerProfilerCoordinator', () => {
       mockViewHistory(),
       { sampleIntervalMs: 10, collectIntervalMs: 60_000, minProfileDurationMs: 5000 }
     )
+    const plugin = workerProfilingPlugin()
+    plugin.onRumStart?.({
+      sessionManager: createSessionManagerMock().setId('session-1'),
+      registerProfilerExtension: rumProfiler.attachExtension,
+    })
     rumProfiler.start()
 
     const sim = createSimulatedWorker({ name: 'flushed-on-stop' })
-    const channel = new MessageChannel()
-    rumProfiler.attachWorkerPort({ workerId: 'flushed-worker-id', port: channel.port1, worker: sim.worker })
-    sim.profiler.connect(channel.port2)
+    profileWorker(sim.worker, { name: 'flushed-on-stop' })
 
     await new Promise((r) => setTimeout(r, 15))
 
     // Explicit user stop should still receive the worker's flushed final trace before port cleanup
     rumProfiler.stop()
 
-    await waitForCondition(() => emittedPayloads.some((p) => p.profile.tags_profiler.includes('flushed-worker-id')))
+    await waitForCondition(() =>
+      emittedPayloads.some((p) => p.profile.tags_profiler.includes('worker_name:flushed-on-stop'))
+    )
     expect(emittedPayloads.some((p) => p.profile.tags_profiler.includes('worker_name:flushed-on-stop'))).toBeTrue()
     await new Promise((r) => setTimeout(r, 10))
   })
