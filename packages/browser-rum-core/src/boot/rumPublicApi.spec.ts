@@ -1,25 +1,34 @@
 import { ONE_SECOND, timeStampToClocks, toTimeStamp } from '@datadog/js-core/time'
 import type { TimeStamp, RelativeTime } from '@datadog/js-core/time'
-import type { DeflateWorker } from '@datadog/browser-core'
+import { BufferedObservable } from '@datadog/js-core/util'
+import type { DeflateWorker, WeakRefConstructor } from '@datadog/browser-core'
 import {
   BufferedDataType,
+  buildAccountContextManager,
+  buildUserContextManager,
   display,
   DefaultPrivacyLevel,
   ResourceType,
   startTelemetry,
   startSessionManager,
+  computeStackTrace,
+  TrackingConsent,
 } from '@datadog/browser-core'
 import type { Clock } from '@datadog/browser-core/test'
 import {
   collectAsyncCalls,
+  registerCleanupTask,
   mockClock,
+  wait,
   waitNextMicrotask,
   mockEventBridge,
   createFakeTelemetryObject,
+  startMockTelemetry,
   replaceMockable,
   replaceMockableWithSpy,
   createStartSessionManagerMock,
 } from '@datadog/browser-core/test'
+import type { RumPlugin } from '../domain/plugins'
 import { noopRecorderApi, noopProfilerApi } from '../../test'
 import { ActionType, VitalType } from '../rawRumEvent.types'
 import type { RumPublicApi, RecorderApi, ProfilerApi, RumPublicApiOptions } from './rumPublicApi'
@@ -27,7 +36,10 @@ import { makeRumPublicApi } from './rumPublicApi'
 import type { StartRum } from './startRum'
 import { startRum } from './startRum'
 
+declare const WeakRef: WeakRefConstructor
+
 const noopStartRum = (): ReturnType<StartRum> => ({
+  attachElementStack: () => undefined,
   addAction: () => undefined,
   addError: () => undefined,
   addEvent: () => undefined,
@@ -104,6 +116,142 @@ describe('rum public api', () => {
     /* eslint-enable no-console, @typescript-eslint/unbound-method */
   })
 
+  describe('attachElementStack', () => {
+    it('warns when the element is null', () => {
+      const { rumPublicApi } = makeRumPublicApiWithDefaults()
+      const warnSpy = spyOn(display, 'warn')
+
+      rumPublicApi.attachElementStack(null as unknown as Element)
+
+      expect(warnSpy).toHaveBeenCalledOnceWith('Invalid element provided (expected an Element, got object). Ignoring.')
+    })
+
+    it('reports static usage before init', async () => {
+      const telemetry = startMockTelemetry()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults()
+
+      rumPublicApi.attachElementStack(document.createElement('section'))
+
+      expect(await telemetry.getEvents()).toEqual([{ type: 'usage', usage: { feature: 'attach-element-stack' } }])
+    })
+
+    it('buffers a weak reference before init and preserves the caller stack at startup', async () => {
+      if (typeof WeakRef === 'undefined') {
+        pending('No WeakRef support')
+      }
+      const attachElementStackSpy = jasmine.createSpy<ReturnType<StartRum>['attachElementStack']>()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: { attachElementStack: attachElementStackSpy },
+      })
+      const element = document.createElement('section')
+      function registerFromMfe() {
+        rumPublicApi.attachElementStack(element)
+      }
+      registerFromMfe()
+      expect(attachElementStackSpy).not.toHaveBeenCalled()
+
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(attachElementStackSpy, 1)
+
+      const [registeredElement, stack] = attachElementStackSpy.calls.argsFor(0)
+      expect(registeredElement).toBe(element)
+      expect(computeStackTrace({ stack }).stack[0].func).toBe('registerFromMfe')
+    })
+
+    it('captures a new caller stack when registering again after startup', async () => {
+      const attachElementStackSpy = jasmine.createSpy<ReturnType<StartRum>['attachElementStack']>()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: { attachElementStack: attachElementStackSpy },
+      })
+      const element = document.createElement('section')
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await waitNextMicrotask()
+      rumPublicApi.attachElementStack(element)
+      await collectAsyncCalls(attachElementStackSpy, 1)
+
+      function registerAgain() {
+        rumPublicApi.attachElementStack(element)
+      }
+      const nextCalls = collectAsyncCalls(attachElementStackSpy, 2)
+      registerAgain()
+      await nextCalls
+
+      expect(attachElementStackSpy).toHaveBeenCalledTimes(2)
+      const [registeredElement, stack] = attachElementStackSpy.calls.argsFor(1)
+      expect(registeredElement).toBe(element)
+      expect(computeStackTrace({ stack }).stack[0].func).toBe('registerAgain')
+    })
+
+    it('should skip registration before startup when WeakRef is unavailable', async () => {
+      const attachElementStackSpy = jasmine.createSpy<ReturnType<StartRum>['attachElementStack']>()
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults({
+        startRumResult: { attachElementStack: attachElementStackSpy },
+      })
+      const descriptor = Object.getOwnPropertyDescriptor(window, 'WeakRef')
+      registerCleanupTask(() => {
+        if (descriptor) {
+          Object.defineProperty(window, 'WeakRef', descriptor)
+        } else {
+          Reflect.deleteProperty(window, 'WeakRef')
+        }
+      })
+      Object.defineProperty(window, 'WeakRef', { value: undefined, configurable: true })
+      rumPublicApi.attachElementStack(document.createElement('section'))
+
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(startRumSpy, 1)
+      await waitNextMicrotask()
+
+      expect(attachElementStackSpy).not.toHaveBeenCalled()
+    })
+
+    it('does not forward a registration when stack capture is unavailable', async () => {
+      const attachElementStackSpy = jasmine.createSpy<ReturnType<StartRum>['attachElementStack']>()
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults({
+        startRumResult: { attachElementStack: attachElementStackSpy },
+      })
+      const errorSpy = spyOn(window, 'Error').and.returnValue({ name: 'Error', message: '' })
+      rumPublicApi.attachElementStack(document.createElement('section'))
+      errorSpy.and.callThrough()
+
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(startRumSpy, 1)
+      await waitNextMicrotask()
+
+      expect(attachElementStackSpy).not.toHaveBeenCalled()
+    })
+
+    it('should register an element after startup when WeakRef is unavailable', async () => {
+      const attachElementStackSpy = jasmine.createSpy<ReturnType<StartRum>['attachElementStack']>()
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults({
+        startRumResult: { attachElementStack: attachElementStackSpy },
+      })
+      const descriptor = Object.getOwnPropertyDescriptor(window, 'WeakRef')
+      registerCleanupTask(() => {
+        if (descriptor) {
+          Object.defineProperty(window, 'WeakRef', descriptor)
+        } else {
+          Reflect.deleteProperty(window, 'WeakRef')
+        }
+      })
+      Object.defineProperty(window, 'WeakRef', { value: undefined, configurable: true })
+
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(startRumSpy, 1)
+      await waitNextMicrotask()
+
+      const element = document.createElement('section')
+      function registerFromMfe() {
+        rumPublicApi.attachElementStack(element)
+      }
+      registerFromMfe()
+
+      expect(attachElementStackSpy).toHaveBeenCalledOnceWith(element, jasmine.any(String))
+      const [, stack] = attachElementStackSpy.calls.argsFor(0)
+      expect(computeStackTrace({ stack }).stack[0].func).toBe('registerFromMfe')
+    })
+  })
+
   describe('init', () => {
     describe('deflate worker', () => {
       let rumPublicApi: RumPublicApi
@@ -144,6 +292,20 @@ describe('rum public api', () => {
         })
         await collectAsyncCalls(recorderApiOnRumStartSpy, 1)
         expect(recorderApiOnRumStartSpy.calls.mostRecent().args[4]).toBe(FAKE_WORKER)
+      })
+    })
+
+    it('passes the read-only methods of the session manager to plugins on rum start', async () => {
+      const plugin = { name: 'test-plugin', onRumStart: jasmine.createSpy<NonNullable<RumPlugin['onRumStart']>>() }
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults()
+
+      rumPublicApi.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] })
+      await collectAsyncCalls(plugin.onRumStart, 1)
+
+      const sessionManager = startRumSpy.calls.mostRecent().args[1]
+      expect(plugin.onRumStart.calls.mostRecent().args[0].sessionManager).toEqual({
+        findSession: sessionManager.findSession,
+        findTrackedSession: sessionManager.findTrackedSession,
       })
     })
 
@@ -228,6 +390,35 @@ describe('rum public api', () => {
 
       expect(plugin.onInit).toHaveBeenCalledTimes(1)
       await collectAsyncCalls(plugin.onRumStart, 1)
+    })
+
+    it('should run the call queue of a plugin added before init()', async () => {
+      const queue = new BufferedObservable<() => void>(500)
+      const pluginCallSpy = jasmine.createSpy()
+      const plugin: RumPlugin = { name: 'a', onInit: ({ registerCallQueue }) => registerCallQueue(queue) }
+      const { rumPublicApi } = makeRumPublicApiWithDefaults()
+
+      queue.notify(pluginCallSpy)
+      rumPublicApi.addPlugin(plugin)
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(pluginCallSpy, 1)
+
+      expect(pluginCallSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('should run the call queue of a plugin added after RUM has started', async () => {
+      const queue = new BufferedObservable<() => void>(500)
+      const pluginCallSpy = jasmine.createSpy()
+      const plugin: RumPlugin = { name: 'a', onInit: ({ registerCallQueue }) => registerCallQueue(queue) }
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults()
+
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(startRumSpy, 1)
+      queue.notify(pluginCallSpy)
+      rumPublicApi.addPlugin(plugin)
+      await collectAsyncCalls(pluginCallSpy, 1)
+
+      expect(pluginCallSpy).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -1378,6 +1569,106 @@ describe('rum public api', () => {
       const calls = await collectAsyncCalls(startRumSpy, 1)
       const sdkName = calls.argsFor(0)[9]
       expect(sdkName).toBe('rum-slim')
+    })
+  })
+
+  describe('plugin call queues', () => {
+    function createPluginWithQueue() {
+      const queue = new BufferedObservable<() => void>(500)
+      const plugin: RumPlugin = { name: 'test-plugin', onInit: ({ registerCallQueue }) => registerCallQueue(queue) }
+      return { plugin, queue }
+    }
+
+    it('runs plugin calls after the user and account set before start', async () => {
+      const calls: string[] = []
+      const { plugin, queue } = createPluginWithQueue()
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults({
+        startRumResult: {
+          addAction: () => calls.push('rum:addAction'),
+          userContext: buildUserContextManager(),
+          accountContext: buildAccountContextManager(),
+        },
+      })
+      const pluginCallSpy = jasmine.createSpy().and.callFake(() => {
+        calls.push('plugin')
+        return { user: rumPublicApi.getUser(), account: rumPublicApi.getAccount() }
+      })
+      rumPublicApi.setUser({ id: 'u1' })
+      rumPublicApi.setAccount({ id: 'a1' })
+      rumPublicApi.addAction('x')
+      queue.notify(pluginCallSpy)
+
+      rumPublicApi.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] })
+      await collectAsyncCalls(startRumSpy, 1)
+      await collectAsyncCalls(pluginCallSpy, 1)
+
+      expect(pluginCallSpy.calls.mostRecent().returnValue).toEqual({ user: { id: 'u1' }, account: { id: 'a1' } })
+      expect(calls).toEqual(['rum:addAction', 'plugin'])
+    })
+
+    it('runs plugin calls after tracking consent is granted, and after the API calls made before start', async () => {
+      const calls: string[] = []
+      const { plugin, queue } = createPluginWithQueue()
+      const pluginCallSpy = jasmine.createSpy().and.callFake(() => calls.push('plugin'))
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults({
+        startRumResult: { addAction: () => calls.push('rum:addAction') },
+      })
+      queue.notify(pluginCallSpy)
+      rumPublicApi.addAction('x')
+
+      rumPublicApi.init({
+        ...DEFAULT_INIT_CONFIGURATION,
+        trackingConsent: TrackingConsent.NOT_GRANTED,
+        plugins: [plugin],
+      })
+      await wait(20)
+
+      expect(startRumSpy).not.toHaveBeenCalled()
+      expect(calls).toEqual([])
+
+      rumPublicApi.setTrackingConsent(TrackingConsent.GRANTED)
+      await collectAsyncCalls(pluginCallSpy, 1)
+
+      expect(calls).toEqual(['rum:addAction', 'plugin'])
+    })
+
+    it('runs plugin calls after the first startView() when views are tracked manually', async () => {
+      const calls: string[] = []
+      const { plugin, queue } = createPluginWithQueue()
+      const pluginCallSpy = jasmine.createSpy().and.callFake(() => calls.push('plugin'))
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults({
+        startRumResult: { addAction: () => calls.push('rum:addAction') },
+      })
+      queue.notify(pluginCallSpy)
+      rumPublicApi.addAction('x')
+
+      rumPublicApi.init({ ...DEFAULT_INIT_CONFIGURATION, trackViewsManually: true, plugins: [plugin] })
+      await wait(20)
+
+      expect(startRumSpy).not.toHaveBeenCalled()
+      expect(calls).toEqual([])
+
+      rumPublicApi.startView('home')
+      await collectAsyncCalls(pluginCallSpy, 1)
+
+      expect(calls).toEqual(['rum:addAction', 'plugin'])
+    })
+
+    it('runs plugin calls after the API calls made before start when the event bridge is present', async () => {
+      mockEventBridge()
+      const calls: string[] = []
+      const { plugin, queue } = createPluginWithQueue()
+      const pluginCallSpy = jasmine.createSpy().and.callFake(() => calls.push('plugin'))
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: { addAction: () => calls.push('rum:addAction') },
+      })
+      rumPublicApi.addAction('x')
+      queue.notify(pluginCallSpy)
+
+      rumPublicApi.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] })
+      await collectAsyncCalls(pluginCallSpy, 1)
+
+      expect(calls).toEqual(['rum:addAction', 'plugin'])
     })
   })
 })

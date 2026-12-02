@@ -3,7 +3,14 @@ import { setAllowUntrustedEvents } from '@datadog/js-core/dom'
 import { timeStampNow, clocksNow } from '@datadog/js-core/time'
 import { callMonitored, monitorError } from '@datadog/js-core/monitor'
 import type { TimeStamp } from '@datadog/js-core/time'
-import type { TrackingConsentState, DeflateWorker, Telemetry, SessionManager, InitContext } from '@datadog/browser-core'
+import type {
+  TrackingConsentState,
+  DeflateWorker,
+  Telemetry,
+  SessionManager,
+  InitContext,
+  WeakRefConstructor,
+} from '@datadog/browser-core'
 import type { Context } from '@datadog/js-core/util'
 import {
   display,
@@ -47,6 +54,8 @@ import { callPluginsOnInit, callPluginsOnRumStart } from '../domain/plugins'
 import { startTrackingConsentContext } from '../domain/contexts/trackingConsentContext'
 import type { StartRumResult } from './startRum'
 import type { RumPublicApiOptions, Strategy } from './rumPublicApi'
+
+declare const WeakRef: WeakRefConstructor
 
 export type DoStartRum = (
   configuration: RumConfiguration,
@@ -106,6 +115,22 @@ export function createPreStartStrategy(
   const emptyContext: Context = {}
 
   let started = false
+  const pluginCallQueues = new Set<BufferedObservable<() => void>>()
+
+  function drainPluginCallQueue(queue: BufferedObservable<() => void>) {
+    queue.subscribe((call) => callMonitored(call))
+    queue.unbuffer()
+  }
+
+  function registerCallQueue(queue: BufferedObservable<() => void>) {
+    if (pluginCallQueues.has(queue)) {
+      return
+    }
+    pluginCallQueues.add(queue)
+    if (started) {
+      drainPluginCallQueue(queue)
+    }
+  }
 
   function tryStartRum() {
     if (
@@ -150,16 +175,18 @@ export function createPreStartStrategy(
     started = true
 
     startedRum = startRumResult
-    for (const plugin of addedPluginsAwaitingRumStart.splice(0)) {
-      callAddedPluginOnRumStart(plugin, startRumResult)
-    }
-
     bufferApiCalls.subscribe((callback) => {
       if (callback !== callbackToSkip) {
         callback(startRumResult)
       }
     })
     bufferApiCalls.unbuffer()
+    // Subscribed after bufferApiCalls, so the plugin calls replay after RUM's early API calls
+    pluginCallQueues.forEach(drainPluginCallQueue)
+
+    for (const plugin of addedPluginsAwaitingRumStart.splice(0)) {
+      callAddedPluginOnRumStart(plugin, startRumResult)
+    }
   }
 
   function doInit(
@@ -323,7 +350,11 @@ export function createPreStartStrategy(
 
   function callAddedPluginOnRumStart(plugin: RumPlugin, startRumResult: StartRumResult) {
     callMonitored(() =>
-      callPluginsOnRumStart([plugin], { addEvent: startRumResult.addEvent, addError: startRumResult.addError })
+      callPluginsOnRumStart([plugin], {
+        addEvent: startRumResult.addEvent,
+        addError: startRumResult.addError,
+        sessionManager: startRumResult.sessionManager,
+      })
     )
   }
 
@@ -370,6 +401,7 @@ export function createPreStartStrategy(
         registerAssembleEventHook: hooks.assembleEvent.register,
         registerEventCollectedHook: hooks.eventCollected.register,
         isTrackingConsentGranted: trackingConsentState.isGranted,
+        registerCallQueue,
       }
       const shouldContinue = callPluginsOnInit(initConfiguration.plugins, onInitOptions)
 
@@ -483,6 +515,19 @@ export function createPreStartStrategy(
     globalContext,
     userContext,
     accountContext,
+
+    attachElementStack(element, stack) {
+      if (typeof WeakRef === 'undefined') {
+        return
+      }
+      const elementRef = new WeakRef(element)
+      bufferApiCalls.notify((startRumResult) => {
+        const element = elementRef.deref()
+        if (element) {
+          startRumResult.attachElementStack(element, stack)
+        }
+      })
+    },
 
     addAction(action) {
       bufferApiCalls.notify((startRumResult) => startRumResult.addAction(action))
