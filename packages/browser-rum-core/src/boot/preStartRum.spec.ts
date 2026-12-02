@@ -913,6 +913,7 @@ describe('preStartRum', () => {
       const startRumResult = {
         addEvent: noop,
         addError: noop,
+        findLatestClickActionIds: noop,
         findActionTargetDescriptions: noop,
       } as unknown as StartRumResult
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
@@ -927,6 +928,7 @@ describe('preStartRum', () => {
       expect(plugin.onRumStart).toHaveBeenCalledOnceWith({
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        findLatestClickActionIds: startRumResult.findLatestClickActionIds,
         findActionTargetDescriptions: startRumResult.findActionTargetDescriptions,
       })
     })

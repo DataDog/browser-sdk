@@ -126,6 +126,7 @@ export function trackClickActions(
       actionTracker.stopAll()
     },
     findActionId: actionTracker.findId,
+    findLatestActionIds: actionTracker.findLatestIds,
     findActionTargetDescriptions: (startTime?: RelativeTime) =>
       actionTracker
         .findId(startTime)

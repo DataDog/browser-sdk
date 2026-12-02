@@ -7,7 +7,7 @@ import { describeReactElement } from './components/describeReactElement'
 import { getReactEventAttributes } from './components/reactEventAttributes'
 import type { FindActionTargetDescriptions } from './components/reactEventAttributes'
 import { getCurrentReactContext } from './components/reactRuntime'
-import { startRenderTracking, stopRenderTracking } from './components/renderTracking'
+import { getLastCommitId, setActionLookup, startRenderTracking, stopRenderTracking } from './components/renderTracking'
 import { getInstancePath, startInstanceTracking } from './components/componentInstances'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
@@ -90,7 +90,7 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       // The instance path is read when the request starts, while the component is still mounted.
       registerRequestStartHook(() => {
         const context = getCurrentReactContext()
-        return context && { react: context, reactPath: getInstancePath(context.c) }
+        return context && { react: context, reactPath: getInstancePath(context.c), reactCommit: getLastCommitId(context.c) }
       })
       // The build ID keys the component catalogue the backend resolves component IDs with.
       registerAssembleEventHook(({ eventType, domainContext, startTime, duration }) => {
@@ -120,9 +120,12 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
         initConfiguration.trackViewsManually = true
       }
     },
-    onRumStart({ addError, findActionTargetDescriptions }) {
+    onRumStart({ addError, findLatestClickActionIds, findActionTargetDescriptions }) {
       globalAddError = addError
       globalFindActionTargetDescriptions = findActionTargetDescriptions
+      if (findLatestClickActionIds) {
+        setActionLookup(findLatestClickActionIds)
+      }
       for (const subscriber of onRumStartSubscribers) {
         if (addError) {
           subscriber(addError)

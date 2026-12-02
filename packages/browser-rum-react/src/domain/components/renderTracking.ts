@@ -57,6 +57,8 @@ interface ComponentStats {
 }
 
 interface CommitRecord {
+  // Page-wide sequence number, referenced by resources and errors (`_dd.react.a.k`).
+  id: number
   time: RelativeTime
   // App components, and design system components (stamped as library) apart.
   components: Map<string, ComponentStats>
@@ -67,6 +69,9 @@ interface CommitRecord {
   // Components whose own state changed: where the commit's update started.
   origin: Set<string>
   trigger: CommitTrigger | undefined
+  // The RUM click action created for the click that caused the commit, in the same task: the
+  // click's ID and its rage-click clone's, one of which is emitted.
+  actionIds: string[] | undefined
   // Render phase duration, profiling builds only.
   durationMs: number | undefined
   walkMs: number
@@ -102,6 +107,7 @@ export interface RenderSummary {
 
 // Wire format of one commit on a view's timeline.
 export interface CommitEntry {
+  i: number
   // When the commit was observed, in ms from the view start; render duration (profiling builds).
   t: number
   d?: number
@@ -114,6 +120,8 @@ export interface CommitEntry {
   // Contexts whose value changed or was recreated.
   ctx?: string[]
   g?: CommitTrigger
+  // RUM action IDs of the click that caused the commit.
+  a?: string[]
   w: number
   x?: 1
 }
@@ -136,6 +144,21 @@ const RECORD_RETENTION = 5 * 60 * 1000
 
 let commits: CommitRecord[] = []
 let isTracking = false
+let commitSequence = 0
+// The latest commit that rendered each component, by component ID.
+const lastCommitIds = new Map<string, number>()
+let findLatestClickActionIds: ((startTime: RelativeTime) => string[]) | undefined
+const CLICK_TRIGGERS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'touchstart', 'touchend']
+
+export function setActionLookup(lookup: (startTime: RelativeTime) => string[]) {
+  findLatestClickActionIds = lookup
+}
+
+// The commit whose render the component's running code comes from: its latest committed render.
+// Closures kept from older renders (timers, subscriptions) get a later commit than their own.
+export function getLastCommitId(componentId: string) {
+  return lastCommitIds.get(componentId)
+}
 
 export function startRenderTracking(sampleRate: number) {
   const devtools = (globalObject as { $dd_rc?: { v: number; devtools?: DevtoolsRuntime } }).$dd_rc?.devtools
@@ -158,20 +181,29 @@ export function startRenderTracking(sampleRate: number) {
 export function stopRenderTracking() {
   isTracking = false
   commits = []
+  commitSequence = 0
+  lastCommitIds.clear()
+  findLatestClickActionIds = undefined
   stopTriggerTracking()
 }
 
 function recordCommit(hostRoot: Fiber) {
   const start = performance.now()
   const time = relativeNow()
+  const trigger = getCommitTrigger(time)
+  commitSequence += 1
   const record: CommitRecord = {
+    id: commitSequence,
     time,
     components: new Map(),
     libraries: new Map(),
     owned: new Map(),
     contexts: new Map(),
     origin: new Set(),
-    trigger: getCommitTrigger(time),
+    trigger,
+    // RUM creates the click's action in its own listener, before React handles the click.
+    actionIds:
+      trigger?.q === 'exact' && CLICK_TRIGGERS.includes(trigger.e) ? findLatestClickActionIds?.(time) : undefined,
     durationMs: hostRoot.actualDuration,
     walkMs: 0,
     truncated: false,
@@ -222,6 +254,7 @@ function recordRender(record: CommitRecord, id: string, fiber: Fiber, library: {
     stats.selfMs = (stats.selfMs ?? 0) + getSelfDuration(fiber)
   }
   byId.set(id, stats)
+  lastCommitIds.set(id, record.id)
   if (library?.owner) {
     const owned = record.owned.get(library.owner) ?? new Map<string, number>()
     owned.set(id, (owned.get(id) ?? 0) + 1)
@@ -459,6 +492,7 @@ function countRenders(commit: CommitRecord) {
 
 function toCommitEntry(commit: CommitRecord, start: RelativeTime): CommitEntry {
   const entry: CommitEntry = {
+    i: commit.id,
     t: Math.round((commit.time - start) * 10) / 10,
     n: countRenders(commit),
     c: Object.fromEntries(
@@ -485,6 +519,9 @@ function toCommitEntry(commit: CommitRecord, start: RelativeTime): CommitEntry {
   }
   if (commit.trigger) {
     entry.g = commit.trigger
+  }
+  if (commit.actionIds?.length) {
+    entry.a = commit.actionIds
   }
   if (commit.truncated) {
     entry.x = 1

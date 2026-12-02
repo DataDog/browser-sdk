@@ -13,7 +13,7 @@ import type { ReactContext } from './reactRuntime'
 import { getCurrentReactContext, getErrorReactContext } from './reactRuntime'
 import { getViewRouteComponentIds } from './routeComponents'
 import type { CommitEntry, RenderSummary } from './renderTracking'
-import { getCommitTimeline, getRenderSummary } from './renderTracking'
+import { getCommitTimeline, getLastCommitId, getRenderSummary } from './renderTracking'
 import type { InstancePath } from './componentInstances'
 import { getInstancePath } from './componentInstances'
 
@@ -36,6 +36,9 @@ export interface ReactAttribution {
   pa?: 1
   // Set when the path was cut at its maximum length.
   x?: true
+  // The commit whose render the running code comes from (`i` of a view's commit), when the page
+  // load is sampled for renders.
+  k?: number
   // Custom hook the code was created in.
   hk?: string
   m: AttributionMethod
@@ -94,10 +97,10 @@ export function getReactEventAttributes(
     }
     case 'resource': {
       const start = (domainContext as RumResourceEventDomainContext).requestStartContext as
-        | { react?: ReactContext; reactPath?: InstancePath }
+        | { react?: ReactContext; reactPath?: InstancePath; reactCommit?: number }
         | undefined
       const attribution = start?.react
-        ? fromContext(start.react, 'captured', start.reactPath)
+        ? fromContext(start.react, 'captured', start.reactPath, start.reactCommit)
         : fromActionWindow(startTime, findActionTargetDescriptions)
       return attribution && { a: attribution }
     }
@@ -106,9 +109,9 @@ export function getReactEventAttributes(
       const tagged = getErrorReactContext(error)
       const current = tagged ? undefined : getCurrentReactContext()
       const attribution = tagged
-        ? fromContext(tagged, 'error_tag', getInstancePath(tagged.c))
+        ? fromContext(tagged, 'error_tag', getInstancePath(tagged.c), getLastCommitId(tagged.c))
         : current
-          ? fromContext(current, 'captured', getInstancePath(current.c))
+          ? fromContext(current, 'captured', getInstancePath(current.c), getLastCommitId(current.c))
           : fromActionWindow(startTime, findActionTargetDescriptions)
       return attribution && { a: attribution }
     }
@@ -138,10 +141,12 @@ function withDefinedKeys(attributes: ReactEventAttributes): ReactEventAttributes
 function fromContext(
   context: ReactContext,
   method: 'captured' | 'error_tag',
-  path: InstancePath | undefined
+  path: InstancePath | undefined,
+  commitId: number | undefined
 ): ReactAttribution {
   return {
     c: path ? path.ids : [context.c],
+    ...(commitId !== undefined && { k: commitId }),
     ...(path?.ambiguous && { pa: 1 as const }),
     ...(path?.truncated && { x: true as const }),
     ...(context.hk && { hk: context.hk }),

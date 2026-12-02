@@ -99,6 +99,20 @@ describe('eventTracker', () => {
     })
   })
 
+  describe('findLatestIds', () => {
+    it('returns the active events that started last, together', () => {
+      tracker.start('older', { relative: 100 as RelativeTime, timeStamp: 1000 as TimeStamp }, { value: 'older' })
+      const click = tracker.start('click', { relative: 200 as RelativeTime, timeStamp: 2000 as TimeStamp }, { value: 'click' })
+      const clone = tracker.start('clone', { relative: 200 as RelativeTime, timeStamp: 2000 as TimeStamp }, { value: 'clone' })
+
+      expect(tracker.findLatestIds(250 as RelativeTime).sort()).toEqual([click.id, clone.id].sort())
+    })
+
+    it('returns no ID when no event is active', () => {
+      expect(tracker.findLatestIds(250 as RelativeTime)).toEqual([])
+    })
+  })
+
   describe('findId', () => {
     it('should return empty array when no events are tracked', () => {
       expect(tracker.findId()).toEqual([])

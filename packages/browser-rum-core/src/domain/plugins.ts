@@ -58,6 +58,10 @@ export interface OnRumStartOptions {
    */
   addError?: StartRumResult['addError']
   /**
+   * IDs of the click action running at `startTime` that started last, with its rage-click clone.
+   */
+  findLatestClickActionIds?: StartRumResult['findLatestClickActionIds']
+  /**
    * Plugin descriptions of the targets of the click actions running at `startTime`.
    */
   findActionTargetDescriptions?: StartRumResult['findActionTargetDescriptions']

@@ -328,6 +328,7 @@ export function createPreStartStrategy(
       callPluginsOnRumStart([plugin], {
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        findLatestClickActionIds: startRumResult.findLatestClickActionIds,
         findActionTargetDescriptions: startRumResult.findActionTargetDescriptions,
       })
     )

@@ -35,6 +35,9 @@ export interface EventTracker<TData> {
   discard: (key: string) => DiscardedEvent<TData> | undefined
   getCounts: (key: string) => EventCounts | undefined
   findId: (startTime?: RelativeTime) => string[]
+  // IDs of the events active at `startTime` that started last: one event, or several started
+  // together (a click and its rage-click clone).
+  findLatestIds: (startTime?: RelativeTime) => string[]
   stopAll: () => void
 }
 
@@ -147,6 +150,13 @@ export function startEventTracker<TData>(lifeCycle: LifeCycle): EventTracker<TDa
     return history.findAll(startTime)
   }
 
+  function findLatestIds(startTime?: RelativeTime): string[] {
+    const entries = history.findAllEntries(startTime)
+    let latest = -Infinity
+    entries.forEach((entry) => (latest = Math.max(latest, entry.startTime)))
+    return entries.filter((entry) => entry.startTime === latest).map((entry) => entry.value)
+  }
+
   function getCounts(key: string): EventCounts | undefined {
     return keyedEvents.get(key)?.eventCounts?.eventCounts
   }
@@ -163,6 +173,7 @@ export function startEventTracker<TData>(lifeCycle: LifeCycle): EventTracker<TDa
     discard,
     getCounts,
     findId,
+    findLatestIds,
     stopAll: stopTracker,
   }
 }

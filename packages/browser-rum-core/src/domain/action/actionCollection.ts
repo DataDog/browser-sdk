@@ -20,6 +20,8 @@ export type AutoAction = ClickAction
 
 export interface ActionContexts {
   findActionId: (startTime?: RelativeTime) => string[]
+  // The click action running at `startTime` that started last (with its rage-click clone).
+  findLatestClickActionIds: (startTime?: RelativeTime) => string[]
   // Plugin descriptions of the targets of the click actions running at `startTime`.
   findActionTargetDescriptions: (startTime?: RelativeTime) => ElementDescription[]
 }
@@ -52,6 +54,7 @@ export function startActionCollection(
   })
 
   const actionContexts: ActionContexts = {
+    findLatestClickActionIds: (startTime?: RelativeTime) => clickActions?.findLatestActionIds(startTime) ?? [],
     findActionId: (startTime?: RelativeTime) => {
       const manualActionId = manualActions.findActionId(startTime)
       const clickActionId = clickActions?.findActionId(startTime) ?? []
