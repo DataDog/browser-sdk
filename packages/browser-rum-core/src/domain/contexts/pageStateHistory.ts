@@ -83,7 +83,7 @@ export function startPageStateHistory(
       DOM_EVENT.PAGE_HIDE,
     ],
     (event) => {
-      addPageState(computePageState(event), event.timeStamp as RelativeTime)
+      addPageStateUnlessPageExited(computePageState(event), event.type, event.timeStamp as RelativeTime)
     },
     { capture: true }
   )
@@ -96,15 +96,21 @@ export function startPageStateHistory(
     lifeCycle && isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)
       ? lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
           if (reason === PageExitReason.HIDDEN) {
-            addPageState(PageState.HIDDEN)
+            addPageStateUnlessPageExited(PageState.HIDDEN, DOM_EVENT.VISIBILITY_CHANGE)
           } else if (reason === PageExitReason.FROZEN) {
-            addPageState(PageState.FROZEN)
+            addPageStateUnlessPageExited(PageState.FROZEN, DOM_EVENT.FREEZE)
           } else if (reason === PageExitReason.PAGE_TERMINATED) {
             // Emitted only for a pagehide that does not enter the back/forward cache.
-            addPageState(PageState.TERMINATED)
+            addPageStateUnlessPageExited(PageState.TERMINATED, DOM_EVENT.PAGE_HIDE)
           }
         })
       : undefined
+
+  function addPageStateUnlessPageExited(nextPageState: PageState, eventType: DOM_EVENT, startTime?: RelativeTime) {
+    if (!isOverriddenByPageExit(currentPageState, nextPageState, eventType)) {
+      addPageState(nextPageState, startTime)
+    }
+  }
 
   function addPageState(nextPageState: PageState, startTime = relativeNow()) {
     if (nextPageState === currentPageState) {
@@ -166,6 +172,30 @@ function processPageStates(
       state,
       start: toServerDuration(elapsed(eventStartTime, startTime)),
     }))
+}
+
+/**
+ * With view_update_on_page_exit, keeps the exit state as the last page state.
+ *
+ * Nothing follows `terminated`: the page is being discarded, but Chrome still fires `visibilitychange`
+ * after `pagehide` when a tab closes or reloads.
+ *
+ * A `visibilitychange` to hidden does not follow `frozen`: entering the back/forward cache can fire it
+ * after `pagehide`, and a frozen page is already hidden. A `resume` or `pageshow` still records the
+ * state, so a page that runs again is tracked as before.
+ */
+function isOverriddenByPageExit(currentPageState: PageState, nextPageState: PageState, eventType: DOM_EVENT) {
+  if (!isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)) {
+    return false
+  }
+  if (currentPageState === PageState.TERMINATED) {
+    return true
+  }
+  return (
+    currentPageState === PageState.FROZEN &&
+    nextPageState === PageState.HIDDEN &&
+    eventType === DOM_EVENT.VISIBILITY_CHANGE
+  )
 }
 
 function computePageState(event: Event & { type: DOM_EVENT }) {

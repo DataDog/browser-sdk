@@ -2,8 +2,15 @@ import type { RelativeTime, Duration, ServerDuration, ClocksState } from '@datad
 import { elapsed, timeStampNow } from '@datadog/js-core/time'
 import { addExperimentalFeatures, ExperimentalFeature, PageExitReason } from '@datadog/browser-core'
 import { createHook } from '@datadog/js-core/assembly'
+import { DOM_EVENT } from '@datadog/js-core/dom'
 import type { Clock } from '../../../../browser-core/test'
-import { mockClock, registerCleanupTask } from '../../../../browser-core/test'
+import {
+  createNewEvent,
+  mockClock,
+  registerCleanupTask,
+  restorePageVisibility,
+  setPageVisibility,
+} from '../../../../browser-core/test'
 import { createPerformanceEntry, mockPerformanceObserver } from '../../../test'
 import { RumEventType } from '../../rawRumEvent.types'
 import * as performanceObservable from '../../browser/performanceObservable'
@@ -354,6 +361,75 @@ describe('pageStateHistory', () => {
         const pageStates = getViewPageStates(elapsed(viewStartClocks().timeStamp, timeStampNow()))
 
         expect(pageStates).not.toContain(PageState.HIDDEN)
+      })
+    })
+
+    describe('page states after the exit', () => {
+      let lifeCycle: LifeCycle
+
+      function startHistory() {
+        mockPerformanceObserver()
+        lifeCycle = new LifeCycle()
+        const pageStateHistory = startPageStateHistory(hook, undefined, lifeCycle)
+        registerCleanupTask(pageStateHistory.stop)
+        registerCleanupTask(restorePageVisibility)
+      }
+
+      // DOM events carry the browser's own timeStamp, not the mocked clock: only check the order.
+      function getPageStates() {
+        const attributes = hook.trigger({
+          eventType: 'view',
+          startTime: clock.relative(0),
+          duration: Infinity as Duration,
+        } as AssembleHookParams) as unknown as { _dd: { page_states: Array<{ state: PageState }> } }
+        return attributes._dd.page_states.map(({ state }) => state)
+      }
+
+      function hidePage() {
+        setPageVisibility('hidden')
+        window.dispatchEvent(createNewEvent(DOM_EVENT.VISIBILITY_CHANGE))
+      }
+
+      describe('with view_update_on_page_exit', () => {
+        beforeEach(() => {
+          addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+          startHistory()
+        })
+
+        it('should keep terminated as the last page state when the page is hidden after pagehide', () => {
+          window.dispatchEvent(createNewEvent(DOM_EVENT.PAGE_HIDE, { persisted: false }))
+          hidePage()
+          lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
+
+          const pageStates = getPageStates()
+          expect(pageStates[pageStates.length - 1]).toBe(PageState.TERMINATED)
+        })
+
+        it('should keep frozen as the last page state when the page is hidden after entering the back/forward cache', () => {
+          window.dispatchEvent(createNewEvent(DOM_EVENT.PAGE_HIDE, { persisted: true }))
+          hidePage()
+          lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
+
+          const pageStates = getPageStates()
+          expect(pageStates[pageStates.length - 1]).toBe(PageState.FROZEN)
+        })
+
+        it('should record hidden when a frozen page resumes while hidden', () => {
+          hidePage()
+          window.dispatchEvent(createNewEvent(DOM_EVENT.FREEZE))
+          window.dispatchEvent(createNewEvent(DOM_EVENT.RESUME))
+
+          expect(getPageStates().slice(-3)).toEqual([PageState.HIDDEN, PageState.FROZEN, PageState.HIDDEN])
+        })
+      })
+
+      it('should record hidden after terminated by default', () => {
+        startHistory()
+
+        window.dispatchEvent(createNewEvent(DOM_EVENT.PAGE_HIDE, { persisted: false }))
+        hidePage()
+
+        expect(getPageStates().slice(-2)).toEqual([PageState.TERMINATED, PageState.HIDDEN])
       })
     })
   })
