@@ -27,9 +27,10 @@ export function setShopifyBrowserApi(browser: ShopifyBrowserApi, analytics: Shop
 export const createShopifySessionStore: SessionStoreFactory = async (configuration) => {
   const createAccess: CookieAccessFactory = (cookieName, options) =>
     createShopifyCookieAccess(shopifyBrowserApi.cookie, cookieName, options)
-  const cookieOptions = buildCookieOptions(configuration)!
+  // Undefined with trackSessionAcrossSubdomains: the plugin disables it, but remote configuration can enable it again
+  const cookieOptions = buildCookieOptions(configuration)
 
-  if (!(await areCookiesAuthorized(createAccess, cookieOptions))) {
+  if (!cookieOptions || !(await areCookiesAuthorized(createAccess, cookieOptions))) {
     return initMemorySessionStoreStrategy()
   }
 
