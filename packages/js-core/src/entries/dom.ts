@@ -18,4 +18,8 @@ export {
   isEventSupported,
   setAllowUntrustedEvents,
   resetAllowUntrustedEvents,
+  setTrackDroppedUntrustedEvents,
+  getDroppedUntrustedEventsCount,
+  areUntrustedEventsAllowed,
+  resetDroppedUntrustedEvents,
 } from '../dom/addEventListener'
