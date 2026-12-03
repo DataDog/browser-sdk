@@ -8,6 +8,60 @@ Releases up to v7.19.0 used [gitmoji](https://gitmoji.dev/) prefixes instead: ðŸ
 
 ---
 
+## [7.20.0](https://github.com/DataDog/browser-sdk/compare/v7.19.0...v7.20.0) (2026-12-03)
+
+
+### Features
+
+* **debugger:** Match Live Debugger probes on where.functionId ([#5146](https://github.com/DataDog/browser-sdk/issues/5146)) ([20b7d49](https://github.com/DataDog/browser-sdk/commit/20b7d49e72ac58f37970eaec977f7e68fec48845))
+* **debugger:** Require a version in the Live Debugger init() ([#5313](https://github.com/DataDog/browser-sdk/issues/5313)) ([5fc0f0e](https://github.com/DataDog/browser-sdk/commit/5fc0f0ebe5735cf2314436c43426a900a5fb0729))
+* **js-core:** Pass the kept values to the BufferedObservable onDrop callback ([0e53514](https://github.com/DataDog/browser-sdk/commit/0e53514e4134b14db39819cb4699b93c09bc47e3))
+* **rum,core:** Allow providing the session store to the public API ([#5327](https://github.com/DataDog/browser-sdk/issues/5327)) ([f83f0ed](https://github.com/DataDog/browser-sdk/commit/f83f0ed2a6cb41ff009dc3b7b1921ec02b58baf7))
+* **rum:** Attribute automatic click actions with element stacks ([#5098](https://github.com/DataDog/browser-sdk/issues/5098)) ([4a969cc](https://github.com/DataDog/browser-sdk/commit/4a969ccebe35c37e401c96972bb44c364f762ac0))
+* **rum:** Start profiling before the SDK is loaded ([#5192](https://github.com/DataDog/browser-sdk/issues/5192)) ([fd5c6a8](https://github.com/DataDog/browser-sdk/commit/fd5c6a80070c643384873cb50059aaba0a977736))
+
+
+### Bug Fixes
+
+* **angular:** Avoid buffering RUM data on the server during SSR ([#5259](https://github.com/DataDog/browser-sdk/issues/5259)) ([af5fad8](https://github.com/DataDog/browser-sdk/commit/af5fad8139c6b90675f7ad063dcc8e48b138cb3b))
+* **replay:** Retry session replay uploads after network errors ([#5334](https://github.com/DataDog/browser-sdk/issues/5334)) ([d88503d](https://github.com/DataDog/browser-sdk/commit/d88503de0884614c41a29f8135d8e0e9edbd88f2))
+* **rum:** Drop duration vitals with a negative duration ([#5317](https://github.com/DataDog/browser-sdk/issues/5317)) ([74e8819](https://github.com/DataDog/browser-sdk/commit/74e8819f3c44030eda3ee0ffa8ec244715d6b7a6))
+* **rum:** Store a duration of 0 for instant actions in the profiling action history ([#5326](https://github.com/DataDog/browser-sdk/issues/5326)) ([3bbcd2a](https://github.com/DataDog/browser-sdk/commit/3bbcd2a005f556c6c3170c281a1590a4d4ed4fc5))
+
+
+### Reverts
+
+* **core:** Remove unused expandOrRenew from the session manager ([#5323](https://github.com/DataDog/browser-sdk/issues/5323)) ([014c5e8](https://github.com/DataDog/browser-sdk/commit/014c5e8c95335a1dcbfaf34b4edfd06c085b6d63))
+
+
+### Internal Changes
+
+* **ci:** Gate the canary deploys on us1 cordons ([#5321](https://github.com/DataDog/browser-sdk/issues/5321)) ([a1e1c56](https://github.com/DataDog/browser-sdk/commit/a1e1c563ceebba19fd517f92637dcefb09f206c2))
+* **core:** Remove the session manager init telemetry metric ([#5357](https://github.com/DataDog/browser-sdk/issues/5357)) ([1efc303](https://github.com/DataDog/browser-sdk/commit/1efc30391b0999b15c849bced5a99243016e3cfc))
+* **core:** Report the early data types and extend the early data drop telemetry ([0e53514](https://github.com/DataDog/browser-sdk/commit/0e53514e4134b14db39819cb4699b93c09bc47e3))
+* **deps:** Group Renovate updates that need a manual review in one PR ([#5319](https://github.com/DataDog/browser-sdk/issues/5319)) ([e55fa6d](https://github.com/DataDog/browser-sdk/commit/e55fa6d024cc803bc8d4905f837e7a77fe87be65))
+* **deps:** update all non-major dependencies ([#5351](https://github.com/DataDog/browser-sdk/issues/5351)) ([2b3a726](https://github.com/DataDog/browser-sdk/commit/2b3a726ec78c346facdb14a3d02f459b727177d6))
+* **deps:** update dependency eslint-plugin-unicorn to v80 ([#5353](https://github.com/DataDog/browser-sdk/issues/5353)) ([594a6ca](https://github.com/DataDog/browser-sdk/commit/594a6ca18932c6ee55ad54030ea55fece1ee99ac))
+* **nextjs:** Add e2e coverage for Next.js 15.3 ([#5308](https://github.com/DataDog/browser-sdk/issues/5308)) ([281160e](https://github.com/DataDog/browser-sdk/commit/281160ee19c4612c6d82455b70470a3ad3be56af))
+* **release:** Add a manual canary hotfix deploy ([#5346](https://github.com/DataDog/browser-sdk/issues/5346)) ([08ea7e7](https://github.com/DataDog/browser-sdk/commit/08ea7e7c6bfcc457159c3f3b618446481af9a9d7))
+* **release:** Adopt release-please ([#5263](https://github.com/DataDog/browser-sdk/issues/5263)) ([136ae77](https://github.com/DataDog/browser-sdk/commit/136ae7753e4e74d75ada6fee5c5a93bf7d8d2166))
+* **release:** Bump browser-early-collection with the SDK version ([#5344](https://github.com/DataDog/browser-sdk/issues/5344)) ([342bbf8](https://github.com/DataDog/browser-sdk/commit/342bbf80d2a34e861813b5432699e8779fa6f50d))
+* **release:** Run the required CI jobs on release pull requests ([#5345](https://github.com/DataDog/browser-sdk/issues/5345)) ([00abfb9](https://github.com/DataDog/browser-sdk/commit/00abfb985aea0e769cb3084a972ac89cfe19bd4f))
+* **release:** Skip cordoned CDN datacenters during a release ([#5347](https://github.com/DataDog/browser-sdk/issues/5347)) ([2a78e73](https://github.com/DataDog/browser-sdk/commit/2a78e73fc6403f41d3ec5da677e09ac57a933601))
+* **release:** Switch PR titles to Conventional Commits ([#5260](https://github.com/DataDog/browser-sdk/issues/5260)) ([73a407e](https://github.com/DataDog/browser-sdk/commit/73a407ef9c5c8c5dbd76e5f73541092318ec399b))
+* **repo:** Add a skill to review expired telemetry ([#5356](https://github.com/DataDog/browser-sdk/issues/5356)) ([1d9ed20](https://github.com/DataDog/browser-sdk/commit/1d9ed202fb31861665aa4ed5769d68ea80cf1ecd))
+* **repo:** Allow the Bits Code bot in the CLA check ([#5362](https://github.com/DataDog/browser-sdk/issues/5362)) ([aa40238](https://github.com/DataDog/browser-sdk/commit/aa402386cb16bd6a351f9f794bf9a4d4dd2d0445))
+* **repo:** Describe the PR description style for agents ([#5365](https://github.com/DataDog/browser-sdk/issues/5365)) ([af480c3](https://github.com/DataDog/browser-sdk/commit/af480c310a5bb9445a0ed50c797e952ecfb9269c))
+* **rum,core:** Give RUM plugins a call queue and session manager ([#5295](https://github.com/DataDog/browser-sdk/issues/5295)) ([97f3302](https://github.com/DataDog/browser-sdk/commit/97f330255cb974e4e05964e06d9cab828ba8fcda))
+* **rum,logs:** Extend the preStartRum buffer telemetry and remove the preStartLogs one ([#5358](https://github.com/DataDog/browser-sdk/issues/5358)) ([af0df74](https://github.com/DataDog/browser-sdk/commit/af0df7447d34b458922f673e3d8956d9b42400bf))
+* **rum:** Fix flaky datadogRecorder worker cleanup ([#5341](https://github.com/DataDog/browser-sdk/issues/5341)) ([db84e47](https://github.com/DataDog/browser-sdk/commit/db84e479046d8d8274fbe8873bdb2b83785d11d6))
+* **rum:** Simplify profiler state transitions ([#5322](https://github.com/DataDog/browser-sdk/issues/5322)) ([03a57a5](https://github.com/DataDog/browser-sdk/commit/03a57a5a176d9255cfe1883ab7c932fd07069ef8))
+* **rum:** Simplify profiling state and lifecycle handling ([#5364](https://github.com/DataDog/browser-sdk/issues/5364)) ([c5c09b8](https://github.com/DataDog/browser-sdk/commit/c5c09b85e664bf1e20b1b3fed2ac301e560fe0b0))
+* **scripts:** Add replay as a commit scope ([#5335](https://github.com/DataDog/browser-sdk/issues/5335)) ([038d21f](https://github.com/DataDog/browser-sdk/commit/038d21fbffd09a5907500f612b08f3961c2f1fc0))
+* **scripts:** Allow the CHANGELOG.md that Yarn always packs ([#5348](https://github.com/DataDog/browser-sdk/issues/5348)) ([bc06843](https://github.com/DataDog/browser-sdk/commit/bc06843a5dc46ec567ff091fd4ec74d82f9bac7e))
+* **scripts:** Stop uploading source maps to the telemetry orgs ([#5179](https://github.com/DataDog/browser-sdk/issues/5179)) ([fd4f41d](https://github.com/DataDog/browser-sdk/commit/fd4f41d4b8f7592a1a94f6ce2b30730a7439bc96))
+* **test:** Add a Jasmine to Vitest codemod and migration guard ([#5144](https://github.com/DataDog/browser-sdk/issues/5144)) ([6b0a092](https://github.com/DataDog/browser-sdk/commit/6b0a092143bc9b808b6a60b2c247b4d48b493732))
+
 ## v7.19.0
 
 **Public Changes:**
