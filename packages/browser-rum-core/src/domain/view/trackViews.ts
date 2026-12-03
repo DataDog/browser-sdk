@@ -178,6 +178,7 @@ export function trackViews(
       currentView.addTiming(name, time)
     },
     setLoadingTime: (callTimestamp?: TimeStamp) => currentView.setLoadingTime(callTimestamp),
+    isViewLoading: () => currentView.isLoading(),
     startView: (options?: ViewOptions, startClocks?: ClocksState) => {
       currentView.end({ endClocks: startClocks })
       currentView = startNewView(ViewLoadingType.ROUTE_CHANGE, startClocks, options)
@@ -406,6 +407,10 @@ function newView(
       const relativeTime = isRelativeTime(time) ? time : elapsed(startClocks.timeStamp, time)
       customTimings[sanitizeTiming(name)] = relativeTime
       scheduleViewUpdate()
+    },
+    // The loading time is still being measured: a manual one ends it, as the view's end does.
+    isLoading() {
+      return !endClocks && manualLoadingTime === undefined && !!commonViewMetricsTracking?.isLoading()
     },
     setLoadingTime(callTimestamp: TimeStamp = timeStampNow()) {
       if (endClocks) {

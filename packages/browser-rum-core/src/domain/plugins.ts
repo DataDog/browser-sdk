@@ -65,6 +65,12 @@ export interface OnRumStartOptions {
    * Plugin descriptions of the targets of the click actions running at `startTime`.
    */
   findActionTargetDescriptions?: StartRumResult['findActionTargetDescriptions']
+  /**
+   * Whether the current view's loading time is still being measured: from the view start until
+   * its loading end is known, or the measurement stops without one (no page activity, a manual
+   * loading time, the view's end).
+   */
+  isViewLoading?: StartRumResult['isViewLoading']
 }
 
 /**

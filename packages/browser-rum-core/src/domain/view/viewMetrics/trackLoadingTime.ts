@@ -25,6 +25,7 @@ export function trackLoadingTime(
 ) {
   let isWaitingForLoadEvent = loadType === ViewLoadingType.INITIAL_LOAD
   let isWaitingForActivityLoadingTime = true
+  let isStopped = false
   const loadingTimeCandidates: Duration[] = []
   const firstHidden = trackFirstHidden(viewStart)
 
@@ -56,9 +57,12 @@ export function trackLoadingTime(
 
   return {
     stop: () => {
+      isStopped = true
       stop()
       firstHidden.stop()
     },
+    // Until every candidate is in, whether a loading time comes out of them or not.
+    isLoading: () => !isStopped && (isWaitingForActivityLoadingTime || isWaitingForLoadEvent),
     setLoadEvent: (loadEvent: Duration) => {
       if (isWaitingForLoadEvent) {
         isWaitingForLoadEvent = false

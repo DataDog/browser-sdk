@@ -915,6 +915,7 @@ describe('preStartRum', () => {
         addError: noop,
         findLatestClickActionIds: noop,
         findActionTargetDescriptions: noop,
+        isViewLoading: noop,
       } as unknown as StartRumResult
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
       doStartRumSpy.and.returnValue(startRumResult)
@@ -930,6 +931,7 @@ describe('preStartRum', () => {
         addError: startRumResult.addError,
         findLatestClickActionIds: startRumResult.findLatestClickActionIds,
         findActionTargetDescriptions: startRumResult.findActionTargetDescriptions,
+        isViewLoading: startRumResult.isViewLoading,
       })
     })
 

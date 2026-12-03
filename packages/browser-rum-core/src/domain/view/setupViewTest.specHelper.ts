@@ -54,6 +54,7 @@ export function setupViewTest(
     getViewContext,
     addTiming,
     setLoadingTime,
+    isViewLoading,
   } = trackViews(
     lifeCycle,
     domMutationObservable,
@@ -73,6 +74,7 @@ export function setupViewTest(
     setViewName,
     addTiming,
     setLoadingTime,
+    isViewLoading,
     getViewUpdate,
     getViewUpdateCount,
     getViewCreate,

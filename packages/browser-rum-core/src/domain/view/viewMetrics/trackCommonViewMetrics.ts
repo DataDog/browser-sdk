@@ -32,7 +32,11 @@ export function trackCommonViewMetrics(
   const commonViewMetrics: CommonViewMetrics = {}
   let isLoadingTimeCanceled = false
 
-  const { stop: stopLoadingTimeTracking, setLoadEvent } = trackLoadingTime(
+  const {
+    stop: stopLoadingTimeTracking,
+    setLoadEvent,
+    isLoading,
+  } = trackLoadingTime(
     lifeCycle,
     domMutationObservable,
     windowOpenObservable,
@@ -77,6 +81,7 @@ export function trackCommonViewMetrics(
     },
     stopINPTracking,
     setLoadEvent,
+    isLoading,
     setViewEnd,
     setNavigationId: (navigationId: number) => {
       setCLSNavigationId(navigationId)

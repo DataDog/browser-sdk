@@ -34,6 +34,7 @@ describe('trackLoadingTime', () => {
   let windowOpenObservable: Observable<void>
   let loadingTimeCallback: jasmine.Spy<(loadingTime: Duration) => void>
   let setLoadEvent: (loadEvent: Duration) => void
+  let isLoading: () => boolean
   let stopLoadingTimeTracking = noop
   let performanceBufferMock: GlobalPerformanceBufferMock
 
@@ -61,6 +62,7 @@ describe('trackLoadingTime', () => {
       loadingTimeCallback
     )
     setLoadEvent = loadingTimeTracking.setLoadEvent
+    isLoading = loadingTimeTracking.isLoading
     stopLoadingTimeTracking = loadingTimeTracking.stop
   }
 
@@ -203,5 +205,42 @@ describe('trackLoadingTime', () => {
     emulatePageActivityDuringViewLoading()
 
     expect(loadingTimeCallback).not.toHaveBeenCalled()
+  })
+
+  describe('isLoading', () => {
+    it('is true until the loading time of a route change is found', () => {
+      startLoadingTimeTracking()
+      clock.tick(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY)
+      domMutationObservable.notify([createMutationRecord()])
+
+      expect(isLoading()).toBeTrue()
+      clock.tick(AFTER_PAGE_ACTIVITY_END_DELAY)
+      expect(loadingTimeCallback).toHaveBeenCalled()
+      expect(isLoading()).toBeFalse()
+    })
+
+    it('is false once a route change had no activity', () => {
+      startLoadingTimeTracking()
+
+      expect(isLoading()).toBeTrue()
+      clock.tick(PAGE_ACTIVITY_VALIDATION_DELAY)
+      expect(isLoading()).toBeFalse()
+    })
+
+    it('waits for the load event of an initial view', () => {
+      startLoadingTimeTracking(ViewLoadingType.INITIAL_LOAD)
+      emulatePageActivityDuringViewLoading()
+
+      expect(isLoading()).toBeTrue()
+      setLoadEvent(createPerformanceEntry(RumPerformanceEntryType.NAVIGATION).loadEventEnd)
+      expect(isLoading()).toBeFalse()
+    })
+
+    it('is false once stopped', () => {
+      startLoadingTimeTracking()
+      stopLoadingTimeTracking()
+
+      expect(isLoading()).toBeFalse()
+    })
   })
 })

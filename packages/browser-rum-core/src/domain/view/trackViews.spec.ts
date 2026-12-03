@@ -1023,6 +1023,14 @@ describe('manual loading time', () => {
     })
   })
 
+  it('ends the loading of the current view', () => {
+    const { isViewLoading, setLoadingTime } = viewTest
+
+    expect(isViewLoading()).toBeTrue()
+    setLoadingTime()
+    expect(isViewLoading()).toBeFalse()
+  })
+
   it('should set loading time on the current view', () => {
     const { getViewUpdate, getViewUpdateCount, setLoadingTime } = viewTest
 

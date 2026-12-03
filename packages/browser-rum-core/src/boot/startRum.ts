@@ -183,6 +183,7 @@ export function startRumEventCollection(
   const {
     addTiming,
     setLoadingTime,
+    isViewLoading,
     startView,
     setViewName,
     setViewContext,
@@ -238,6 +239,7 @@ export function startRumEventCollection(
     addError,
     findLatestClickActionIds: actionCollection.actionContexts.findLatestClickActionIds,
     findActionTargetDescriptions: actionCollection.actionContexts.findActionTargetDescriptions,
+    isViewLoading,
     addTiming,
     setLoadingTime,
     addFeatureFlagEvaluation: featureFlagContexts.addFeatureFlagEvaluation,

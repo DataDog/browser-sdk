@@ -763,6 +763,7 @@ export function makeRumPublicApi(
         addError: startRumResult.addError,
         findLatestClickActionIds: startRumResult.findLatestClickActionIds,
         findActionTargetDescriptions: startRumResult.findActionTargetDescriptions,
+        isViewLoading: startRumResult.isViewLoading,
       })
 
       return startRumResult

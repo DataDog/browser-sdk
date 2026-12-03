@@ -330,6 +330,7 @@ export function createPreStartStrategy(
         addError: startRumResult.addError,
         findLatestClickActionIds: startRumResult.findLatestClickActionIds,
         findActionTargetDescriptions: startRumResult.findActionTargetDescriptions,
+        isViewLoading: startRumResult.isViewLoading,
       })
     )
   }

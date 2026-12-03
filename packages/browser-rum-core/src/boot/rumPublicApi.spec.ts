@@ -32,6 +32,7 @@ const noopStartRum = (): ReturnType<StartRum> => ({
   addError: () => undefined,
   findLatestClickActionIds: () => [],
   findActionTargetDescriptions: () => [],
+  isViewLoading: () => false,
   addEvent: () => undefined,
   addTiming: () => undefined,
   setLoadingTime: () => undefined,
