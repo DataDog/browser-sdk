@@ -12,8 +12,10 @@ const MAX_RECORDED_VIEWS = 20
 // The route objects matched for each view, keyed by view name. IDs are read when events are
 // assembled: lazy routes only get their `Component` once their module has loaded.
 const routesByViewName = new Map<string, RouteLike[]>()
+let currentViewName: string | undefined
 
 export function recordViewRoutes(viewName: string, routes: RouteLike[]) {
+  currentViewName = viewName
   routesByViewName.delete(viewName)
   routesByViewName.set(viewName, routes)
   if (routesByViewName.size > MAX_RECORDED_VIEWS) {
@@ -38,6 +40,12 @@ export function getViewRouteComponentIds(viewName: string | undefined): string[]
   return ids.length ? ids : undefined
 }
 
+// The view the router integration started last.
+export function getCurrentViewName() {
+  return currentViewName
+}
+
 export function resetViewRoutes() {
   routesByViewName.clear()
+  currentViewName = undefined
 }

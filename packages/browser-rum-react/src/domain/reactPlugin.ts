@@ -19,6 +19,7 @@ let globalPublicApi: RumPublicApi | undefined
 let globalConfiguration: ReactPluginConfiguration | undefined
 let globalAddError: StartRumResult['addError'] | undefined
 let globalFindActionTargetDescriptions: FindActionTargetDescriptions | undefined
+let globalIsViewLoading: (() => boolean) | undefined
 let routerType: ReactRouterType | undefined
 
 const onRumInitSubscribers: InitSubscriber[] = []
@@ -90,7 +91,7 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       if (startRenderTracking(configuration.renderSampleRate ?? 0)) {
         startInstanceTracking()
       }
-      registerRequestStartHook(getReactRequestStartContext)
+      registerRequestStartHook(() => getReactRequestStartContext(globalIsViewLoading))
       // The build ID keys the component catalogue the backend resolves component IDs with.
       registerAssembleEventHook(({ eventType, rawRumEvent, domainContext, startTime, duration }) => {
         const buildId = getReactBuildId()
@@ -120,9 +121,10 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
         initConfiguration.trackViewsManually = true
       }
     },
-    onRumStart({ addError, findLatestClickActionIds, findActionTargetDescriptions }) {
+    onRumStart({ addError, findLatestClickActionIds, findActionTargetDescriptions, isViewLoading }) {
       globalAddError = addError
       globalFindActionTargetDescriptions = findActionTargetDescriptions
+      globalIsViewLoading = isViewLoading
       if (findLatestClickActionIds) {
         setActionLookup(findLatestClickActionIds)
       }
@@ -167,6 +169,7 @@ export function resetReactPlugin() {
   globalConfiguration = undefined
   globalAddError = undefined
   globalFindActionTargetDescriptions = undefined
+  globalIsViewLoading = undefined
   routerType = undefined
   stopRenderTracking()
   resetExplicitContext()

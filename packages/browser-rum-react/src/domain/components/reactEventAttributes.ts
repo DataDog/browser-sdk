@@ -11,7 +11,7 @@ import type { ReactTargetDescription } from './describeReactElement'
 import { getReactTargetDescription } from './describeReactElement'
 import type { ReactContext } from './reactRuntime'
 import { getCurrentReactContext, getErrorReactContext } from './reactRuntime'
-import { getViewRouteComponentIds } from './routeComponents'
+import { getCurrentViewName, getViewRouteComponentIds } from './routeComponents'
 import type { CommitEntry, RenderSummary } from './renderTracking'
 import { getCommitTimeline, getInteractionCommitIds, getLastCommitId, getRenderSummary } from './renderTracking'
 import type { InstancePath } from './componentInstances'
@@ -26,18 +26,23 @@ import { getErrorExplicitComponentId, isExplicitContext } from './explicitContex
  * with the build plugins' `asyncContext`);
  * - `explicit`: it started synchronously inside `runInComponentContext` (exact);
  * - `action_window`: it started during a click on the component (probable, or weak when clicks
- * on several components were in progress).
+ * on several components were in progress);
+ * - `view_load`: a fetch or XHR with none of the above started while its view was loading: the
+ * view's route component chain (probable).
  */
-export type AttributionMethod = 'error_tag' | 'captured' | 'async' | 'explicit' | 'action_window'
+export type AttributionMethod = 'error_tag' | 'captured' | 'async' | 'explicit' | 'action_window' | 'view_load'
 
 type ContextMethod = 'error_tag' | 'captured' | 'explicit'
 
 // What the request start hook records, in the resource's `requestStartContext`.
 export interface ReactRequestStartContext {
-  react: ReactContext
-  reactMethod: 'captured' | 'explicit'
-  reactPath: InstancePath | undefined
-  reactCommit: number | undefined
+  // The component context running when the request started.
+  react?: ReactContext
+  reactMethod?: 'captured' | 'explicit'
+  reactPath?: InstancePath
+  reactCommit?: number
+  // Without a component context: the view whose loading was being measured.
+  reactLoadingView?: string
 }
 
 export interface ReactAttribution {
@@ -89,17 +94,20 @@ const MIN_ACTION_RENDER_WINDOW = 500
 const NON_CLICK_TRIGGERS = ['keydown', 'input', 'change', 'popstate', 'hashchange']
 
 // Read synchronously when a fetch or XHR starts, while the component is still mounted.
-export function getReactRequestStartContext() {
+export function getReactRequestStartContext(isViewLoading: (() => boolean) | undefined) {
   const context = getCurrentReactContext()
-  return (
-    context &&
-    ({
+  if (context) {
+    return {
       react: context,
       reactMethod: isExplicitContext(context) ? 'explicit' : 'captured',
       reactPath: getInstancePath(context.c),
       reactCommit: getLastCommitId(context.c),
-    } satisfies ReactRequestStartContext)
-  )
+    } satisfies ReactRequestStartContext
+  }
+  const viewName = isViewLoading?.() ? getCurrentViewName() : undefined
+  if (viewName !== undefined) {
+    return { reactLoadingView: viewName } satisfies ReactRequestStartContext
+  }
 }
 
 export function getReactEventAttributes(
@@ -130,10 +138,10 @@ export function getReactEventAttributes(
     }
     case 'resource': {
       const start = (domainContext as RumResourceEventDomainContext).requestStartContext as
-        Partial<ReactRequestStartContext> | undefined
+        ReactRequestStartContext | undefined
       const attribution = start?.react
         ? fromContext(start.react, start.reactMethod ?? 'captured', start.reactPath, start.reactCommit)
-        : fromActionWindow(startTime, findActionTargetDescriptions)
+        : (fromActionWindow(startTime, findActionTargetDescriptions) ?? fromViewLoad(start?.reactLoadingView))
       return attribution && { a: attribution }
     }
     case 'error': {
@@ -185,6 +193,12 @@ function getErrorContextAttribution(error: unknown): ReactAttribution | undefine
 
 function fromCurrentInstance(context: ReactContext, method: ContextMethod) {
   return fromContext(context, method, getInstancePath(context.c), getLastCommitId(context.c))
+}
+
+// Read at assembly, so a lazy route's component counts once its module has loaded.
+function fromViewLoad(viewName: string | undefined): ReactAttribution | undefined {
+  const route = getViewRouteComponentIds(viewName)
+  return route && { c: route, m: 'view_load', q: 'probable' }
 }
 
 function withDefinedKeys(attributes: ReactEventAttributes): ReactEventAttributes | undefined {

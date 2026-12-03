@@ -13,7 +13,7 @@ const OtherPage = stamp(() => null, 'otherpg1')
 
 // A request started now, then assembled.
 function requestAttribution(findActionTargetDescriptions?: FindActionTargetDescriptions) {
-  const domainContext = { requestStartContext: getReactRequestStartContext() } as RumResourceEventDomainContext
+  const domainContext = { requestStartContext: getReactRequestStartContext(undefined) } as RumResourceEventDomainContext
   return getReactEventAttributes('resource', domainContext, 0 as RelativeTime, undefined, findActionTargetDescriptions)
     ?.a
 }
