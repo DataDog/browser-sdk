@@ -1,4 +1,4 @@
-import { globalObject, mockable, clearTimeout, setTimeout } from '@datadog/js-core/util'
+import { globalObject, mockable, clearTimeout, setTimeout, generateUUID } from '@datadog/js-core/util'
 import { addEventListener, DOM_EVENT } from '@datadog/js-core/dom'
 import type { Profiler } from '@datadog/js-core/util'
 import { clocksNow } from '@datadog/js-core/time'
@@ -24,6 +24,7 @@ import type { QuotaReason } from './quotaCheck'
 import { createProfileAssembly } from './profileAssembly'
 import { createBridgeEmitter } from './transport/profilingBridge'
 import { createFormDataEmitter } from './transport/formDataEmitter'
+import { createWorkerProfilerCoordinator } from './worker/workerProfilerCoordinator'
 
 export const DEFAULT_RUM_PROFILER_CONFIGURATION: RUMProfilerConfiguration = {
   sampleIntervalMs: 10, // Sample stack trace every 10ms
@@ -40,6 +41,7 @@ export function createRumProfiler(
   viewHistory: ViewHistory,
   profilerConfiguration: RUMProfilerConfiguration = DEFAULT_RUM_PROFILER_CONFIGURATION
 ): RUMProfiler {
+  const mainThreadId = generateUUID()
   const emitPayload = canUseEventBridge()
     ? mockable(createBridgeEmitter)()
     : mockable(createFormDataEmitter)(configuration, lifeCycle, createEncoder)
@@ -48,7 +50,14 @@ export function createRumProfiler(
     lifeCycle,
     viewHistory,
     profilerConfiguration,
-    emitPayload
+    emitPayload,
+    mainThreadId
+  )
+  const workerCoordinator = createWorkerProfilerCoordinator(
+    profileAssembly.assembleWorker,
+    profilerConfiguration,
+    () => session.findTrackedSession()?.id,
+    mainThreadId
   )
 
   // Global clean-up tasks for listeners that are not specific to a profiler instance (eg. visibility change, before unload)
@@ -95,6 +104,7 @@ export function createRumProfiler(
     // bundle), adopt its running Profiler instance as the first instance, so
     // the first collected profile covers the early collection period.
     startNextProfilerInstance(takeEarlyCollectionProfiler())
+    workerCoordinator.start()
     triggerQuotaCheck()
   }
 
@@ -135,6 +145,11 @@ export function createRumProfiler(
         stopRunningProfiler(previousInstance, { discard: reason === 'quota_ko' })
       }
     }
+
+    workerCoordinator.stop({
+      discard: reason === 'quota_ko',
+      closePorts: reason === 'stopped-by-user',
+    })
 
     // Cleanup global listeners and reset the array to prevent accumulation across start/stop cycles
     globalCleanupTasks.forEach((task) => task())
@@ -281,7 +296,10 @@ export function createRumProfiler(
     // `unload` can in some cases be triggered while the page is still active (link to a different protocol like mailto:).
     // We can immediately flush (by starting a new profiler instance) to make sure we receive the data, and at the same time keep the profiler active.
     // In case of the regular unload, the profiler will be shut down anyway.
-    startNextProfilerInstance()
+    if (instance.state === 'running') {
+      startNextProfilerInstance()
+    }
+    workerCoordinator.flush()
   }
 
   function isStopped() {
@@ -296,5 +314,13 @@ export function createRumProfiler(
     return instance.state === 'paused'
   }
 
-  return { start: startProfiling, stop: () => stopProfiling('stopped-by-user'), isStopped, isRunning, isPaused }
+  return {
+    start: startProfiling,
+    stop: () => stopProfiling('stopped-by-user'),
+    isStopped,
+    isRunning,
+    isPaused,
+    attachWorkerPort: workerCoordinator.attachWorkerPort,
+    stopWorker: workerCoordinator.stopWorker,
+  }
 }
