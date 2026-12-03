@@ -51,7 +51,9 @@ export function createRumProfiler(
   let quotaCheckGeneration = 0
 
   function start() {
-    if (!cleanupTasks.length) {
+    startProfiling()
+
+    if (instance.state === 'running' && !cleanupTasks.length) {
       cleanupTasks.push(
         addEventListener(window, DOM_EVENT.VISIBILITY_CHANGE, () => {
           if (document.visibilityState === 'hidden') {
@@ -75,7 +77,6 @@ export function createRumProfiler(
         }).unsubscribe
       )
     }
-    startProfiling()
   }
 
   function stop() {

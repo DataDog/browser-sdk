@@ -8,7 +8,13 @@ import {
   relativeNow,
 } from '@datadog/js-core/time'
 import type { ClocksState, Duration } from '@datadog/js-core/time'
-import { deepClone, globalObject, type Profiler, type ProfilerTrace } from '@datadog/js-core/util'
+import {
+  deepClone,
+  globalObject,
+  type Profiler,
+  type ProfilerConstructor,
+  type ProfilerTrace,
+} from '@datadog/js-core/util'
 
 import { BridgeCapability, createIdentityEncoder, createValueHistory } from '@datadog/browser-core'
 import type { ViewHistoryEntry } from '@datadog/browser-rum-core'
@@ -233,6 +239,23 @@ describe('profiler', () => {
     expect(payload.profile.session).toEqual({ id: 'session-id-1' })
     expect(payload.trace.stacks).toEqual(mockedRumProfilerTrace.stacks)
     expect(payload.trace.samples).toEqual(mockedRumProfilerTrace.samples)
+  })
+
+  it('should not retry startup on session renewal when startup fails', () => {
+    const { profiler, profilingContextManager } = setupProfiler()
+    const constructorSpy = spyOn(globalObject as { Profiler: ProfilerConstructor }, 'Profiler').and.throwError(
+      'Profiler constructor failed'
+    )
+
+    profiler.start()
+    expect(profilingContextManager.get()?.error_reason).toBe('unexpected-exception')
+
+    expireSession()
+    lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+
+    expect(profiler.isStopped()).toBe(true)
+    expect(constructorSpy).toHaveBeenCalledTimes(1)
+    expect(checkProfilingQuotaSpy).toHaveBeenCalledTimes(1)
   })
 
   it('excludes views created after stop is requested while the trace is pending', async () => {
