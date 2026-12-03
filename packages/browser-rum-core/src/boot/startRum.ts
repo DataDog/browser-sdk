@@ -36,6 +36,7 @@ import { startDisplayContext } from '../domain/contexts/displayContext'
 import { startVitalCollection } from '../domain/vital/vitalCollection'
 import { startCiVisibilityContext } from '../domain/contexts/ciVisibilityContext'
 import { startLongTaskCollection } from '../domain/longTask/longTaskCollection'
+import { startAgentSignalsCollection } from '../domain/agentSignals/agentSignalsCollection'
 import { startSyntheticsContext } from '../domain/contexts/syntheticsContext'
 import { startRumAssembly } from '../domain/assembly'
 import { startSessionContext } from '../domain/contexts/sessionContext'
@@ -171,6 +172,11 @@ export function startRumEventCollection(
   cleanupTasks.push(actionCollection.stop)
 
   const eventCollection = startEventCollection(lifeCycle)
+
+  if (configuration.betaTrackAgentSignals) {
+    const agentSignalsCollection = startAgentSignalsCollection(lifeCycle, hooks, configuration)
+    cleanupTasks.push(agentSignalsCollection.stop)
+  }
 
   const displayContext = startDisplayContext(assembleHook)
   cleanupTasks.push(displayContext.stop)

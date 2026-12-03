@@ -179,6 +179,26 @@ export interface RawRumViewEvent {
   }
 }
 
+export interface ActionAgentSignalsServer {
+  keydown_count: number
+  input_count: number
+  input_without_keydown_count: number
+  paste_count: number
+  autofill_count: number
+  // Untrusted device and input events ignored by the SDK. Absent when untrusted events are allowed.
+  untrusted_event_count?: number
+  // Key timing statistics are only reported with enough samples
+  key_interval_ms?: {
+    count: number
+    mean: number
+    cv: number
+  }
+  key_hold_ms?: {
+    count: number
+    mean: number
+  }
+}
+
 export interface RawRumViewUpdateEvent {
   date: TimeStamp
   type: typeof RumEventType.VIEW_UPDATE
@@ -356,6 +376,7 @@ export interface RawRumActionEvent {
       }
       pointer_up_delay?: Duration
       pointer?: ActionPointerSignalsServer
+      signals?: ActionAgentSignalsServer
     }
   }
   context?: Context
