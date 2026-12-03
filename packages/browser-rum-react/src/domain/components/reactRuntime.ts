@@ -16,11 +16,25 @@ interface ReactRuntime {
   v: number
   current: () => ReactContext | undefined
   tag: (error: unknown) => ReactContext | undefined
+  // Pushes a context and returns its token; `o(token)` pops back to below it.
+  i: (id: string) => number
+  o: (token: number) => void
 }
 
 function getReactRuntime(): ReactRuntime | undefined {
   const runtime = (globalObject as { $dd_rc?: ReactRuntime }).$dd_rc
   return runtime && runtime.v >= 2 ? runtime : undefined
+}
+
+// Pushes a component context on the runtime's stack, where instrumented code reads it: async
+// functions inherit it with `asyncContext`. Undefined without a runtime.
+export function pushReactContext(componentId: string): number | undefined {
+  const runtime = getReactRuntime()
+  return runtime && typeof runtime.i === 'function' ? runtime.i(componentId) : undefined
+}
+
+export function popReactContext(token: number) {
+  getReactRuntime()?.o(token)
 }
 
 // The component whose code is running now, read synchronously when a request or an error starts.

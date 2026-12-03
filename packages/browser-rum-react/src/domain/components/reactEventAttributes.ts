@@ -16,6 +16,7 @@ import type { CommitEntry, RenderSummary } from './renderTracking'
 import { getCommitTimeline, getInteractionCommitIds, getLastCommitId, getRenderSummary } from './renderTracking'
 import type { InstancePath } from './componentInstances'
 import { getInstancePath } from './componentInstances'
+import { getErrorExplicitComponentId, isExplicitContext } from './explicitContext'
 
 /**
  * How a resource or an error was attributed to a component (spec §3.4):
@@ -23,10 +24,21 @@ import { getInstancePath } from './componentInstances'
  * - `captured`: it started while the component's code was running (exact);
  * - `async`: it started after an await in an async function the component's code called (exact,
  * with the build plugins' `asyncContext`);
+ * - `explicit`: it started synchronously inside `runInComponentContext` (exact);
  * - `action_window`: it started during a click on the component (probable, or weak when clicks
  * on several components were in progress).
  */
-export type AttributionMethod = 'error_tag' | 'captured' | 'async' | 'action_window'
+export type AttributionMethod = 'error_tag' | 'captured' | 'async' | 'explicit' | 'action_window'
+
+type ContextMethod = 'error_tag' | 'captured' | 'explicit'
+
+// What the request start hook records, in the resource's `requestStartContext`.
+export interface ReactRequestStartContext {
+  react: ReactContext
+  reactMethod: 'captured' | 'explicit'
+  reactPath: InstancePath | undefined
+  reactCommit: number | undefined
+}
 
 export interface ReactAttribution {
   // Component IDs root first, ending with the attributed component: the path of its mounted
@@ -76,6 +88,20 @@ const MIN_ACTION_RENDER_WINDOW = 500
 // Commits these events caused for sure aren't a click's, even inside its window.
 const NON_CLICK_TRIGGERS = ['keydown', 'input', 'change', 'popstate', 'hashchange']
 
+// Read synchronously when a fetch or XHR starts, while the component is still mounted.
+export function getReactRequestStartContext() {
+  const context = getCurrentReactContext()
+  return (
+    context &&
+    ({
+      react: context,
+      reactMethod: isExplicitContext(context) ? 'explicit' : 'captured',
+      reactPath: getInstancePath(context.c),
+      reactCommit: getLastCommitId(context.c),
+    } satisfies ReactRequestStartContext)
+  )
+}
+
 export function getReactEventAttributes(
   eventType: string,
   domainContext: unknown,
@@ -103,22 +129,15 @@ export function getReactEventAttributes(
     }
     case 'resource': {
       const start = (domainContext as RumResourceEventDomainContext).requestStartContext as
-        | { react?: ReactContext; reactPath?: InstancePath; reactCommit?: number }
-        | undefined
+        Partial<ReactRequestStartContext> | undefined
       const attribution = start?.react
-        ? fromContext(start.react, 'captured', start.reactPath, start.reactCommit)
+        ? fromContext(start.react, start.reactMethod ?? 'captured', start.reactPath, start.reactCommit)
         : fromActionWindow(startTime, findActionTargetDescriptions)
       return attribution && { a: attribution }
     }
     case 'error': {
       const { error } = domainContext as RumErrorEventDomainContext
-      const tagged = getErrorReactContext(error)
-      const current = tagged ? undefined : getCurrentReactContext()
-      const attribution = tagged
-        ? fromContext(tagged, 'error_tag', getInstancePath(tagged.c), getLastCommitId(tagged.c))
-        : current
-          ? fromContext(current, 'captured', getInstancePath(current.c), getLastCommitId(current.c))
-          : fromActionWindow(startTime, findActionTargetDescriptions)
+      const attribution = getErrorContextAttribution(error) ?? fromActionWindow(startTime, findActionTargetDescriptions)
       return attribution && { a: attribution }
     }
   }
@@ -144,6 +163,26 @@ function getViewAttributes({ location, targetDescriptions, interactionToNextPain
   return Object.keys(attributes).length ? attributes : undefined
 }
 
+// The innermost context the error propagated out of, else the one running when the error event is
+// assembled. An explicit tag is only set when it's the innermost: instrumented code outside it can
+// still tag the error.
+function getErrorContextAttribution(error: unknown): ReactAttribution | undefined {
+  const explicitId = getErrorExplicitComponentId(error)
+  if (explicitId) {
+    return fromCurrentInstance({ c: explicitId }, 'explicit')
+  }
+  const tagged = getErrorReactContext(error)
+  if (tagged) {
+    return fromCurrentInstance(tagged, 'error_tag')
+  }
+  const current = getCurrentReactContext()
+  return current && fromCurrentInstance(current, isExplicitContext(current) ? 'explicit' : 'captured')
+}
+
+function fromCurrentInstance(context: ReactContext, method: ContextMethod) {
+  return fromContext(context, method, getInstancePath(context.c), getLastCommitId(context.c))
+}
+
 function withDefinedKeys(attributes: ReactEventAttributes): ReactEventAttributes | undefined {
   const defined = Object.fromEntries(Object.entries(attributes).filter(([, value]) => value !== undefined))
   return Object.keys(defined).length ? defined : undefined
@@ -151,7 +190,7 @@ function withDefinedKeys(attributes: ReactEventAttributes): ReactEventAttributes
 
 function fromContext(
   context: ReactContext,
-  method: 'captured' | 'error_tag',
+  method: ContextMethod,
   path: InstancePath | undefined,
   commitId: number | undefined
 ): ReactAttribution {

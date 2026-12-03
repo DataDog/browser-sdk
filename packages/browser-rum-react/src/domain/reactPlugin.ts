@@ -4,11 +4,11 @@ import { SKIPPED } from '@datadog/js-core/assembly'
 import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
 import { getReactBuildId } from './components/reactBuild'
 import { describeReactElement } from './components/describeReactElement'
-import { getReactEventAttributes } from './components/reactEventAttributes'
+import { getReactEventAttributes, getReactRequestStartContext } from './components/reactEventAttributes'
 import type { FindActionTargetDescriptions } from './components/reactEventAttributes'
-import { getCurrentReactContext } from './components/reactRuntime'
-import { getLastCommitId, setActionLookup, startRenderTracking, stopRenderTracking } from './components/renderTracking'
-import { getInstancePath, startInstanceTracking } from './components/componentInstances'
+import { setActionLookup, startRenderTracking, stopRenderTracking } from './components/renderTracking'
+import { startInstanceTracking } from './components/componentInstances'
+import { resetExplicitContext } from './components/explicitContext'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
@@ -89,11 +89,7 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       if (startRenderTracking(configuration.renderSampleRate ?? 0)) {
         startInstanceTracking()
       }
-      // The instance path is read when the request starts, while the component is still mounted.
-      registerRequestStartHook(() => {
-        const context = getCurrentReactContext()
-        return context && { react: context, reactPath: getInstancePath(context.c), reactCommit: getLastCommitId(context.c) }
-      })
+      registerRequestStartHook(getReactRequestStartContext)
       // The build ID keys the component catalogue the backend resolves component IDs with.
       registerAssembleEventHook(({ eventType, domainContext, startTime, duration }) => {
         const buildId = getReactBuildId()
@@ -171,6 +167,7 @@ export function resetReactPlugin() {
   globalFindActionTargetDescriptions = undefined
   routerType = undefined
   stopRenderTracking()
+  resetExplicitContext()
   onRumInitSubscribers.length = 0
   onRumStartSubscribers.length = 0
 }

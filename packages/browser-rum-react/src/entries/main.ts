@@ -6,6 +6,8 @@ export type { ReactPluginConfiguration, ReactPlugin } from '../domain/reactPlugi
 export { reactPlugin } from '../domain/reactPlugin'
 // eslint-disable-next-line camelcase
 export { UNSTABLE_ReactComponentTracker } from '../domain/performance'
+export { runInComponentContext, useComponentContext } from '../domain/components/explicitContext'
+export type { TrackedComponent, WrapInComponentContext } from '../domain/components/explicitContext'
 
 /**
  * @deprecated Use {@link ErrorBoundaryProps} instead.
