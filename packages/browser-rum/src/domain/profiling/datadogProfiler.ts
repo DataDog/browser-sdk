@@ -63,7 +63,7 @@ export function createRumProfiler(
           }
         }).stop,
         addEventListener(window, DOM_EVENT.BEFORE_UNLOAD, () => {
-          if (instance.state !== 'stopped') {
+          if (instance.state === 'running') {
             startNextProfilerInstance()
           }
         }).stop,

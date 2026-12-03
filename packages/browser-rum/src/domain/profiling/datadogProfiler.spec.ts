@@ -358,6 +358,22 @@ describe('profiler', () => {
     expect(payload.trace.samples).toEqual(mockedRumProfilerTrace.samples)
   })
 
+  it('should not start a new profiler on beforeunload when paused', async () => {
+    const { profiler, instances } = setupProfiler()
+    profiler.start()
+    setVisibilityState('hidden')
+    expect(profiler.isPaused()).toBe(true)
+    await waitNextMicrotask()
+    expect(emitPayloadSpy).toHaveBeenCalledTimes(1)
+
+    window.dispatchEvent(createNewEvent('beforeunload'))
+    await waitNextMicrotask()
+
+    expect(profiler.isPaused()).toBe(true)
+    expect(instances.size).toBe(1)
+    expect(emitPayloadSpy).toHaveBeenCalledTimes(1)
+  })
+
   it('should collect long task happening during a profiling session', async () => {
     const clock = mockClock()
     const { profiler, profilingContextManager, addLongTask } = setupProfiler()
