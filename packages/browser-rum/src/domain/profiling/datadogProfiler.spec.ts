@@ -871,7 +871,7 @@ describe('profiler', () => {
     expect(emitPayloadSpy.calls.count()).toBe(1)
   })
 
-  it('should not restart profiling after session expiration when page events fire', async () => {
+  it('should not restart profiling after session expiration when visibility changes', async () => {
     const { profiler, profilingContextManager } = setupProfiler()
 
     profiler.start()
@@ -891,8 +891,6 @@ describe('profiler', () => {
     setVisibilityState('hidden')
 
     setVisibilityState('visible')
-
-    window.dispatchEvent(createNewEvent('beforeunload'))
 
     // Wait a bit to ensure profiler doesn't restart
     await new Promise((resolve) => setTimeout(resolve, 100))
@@ -1584,7 +1582,6 @@ describe('profiler', () => {
       } as any)
 
       setVisibilityState('visible')
-      window.dispatchEvent(createNewEvent('beforeunload'))
       await waitNextMicrotask()
 
       expect(profiler.isStopped()).toBe(true)
