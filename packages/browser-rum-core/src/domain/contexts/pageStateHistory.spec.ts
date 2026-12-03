@@ -34,7 +34,7 @@ describe('pageStateHistory', () => {
 
     beforeEach(() => {
       mockPerformanceObserver()
-      pageStateHistory = startPageStateHistory(hook)
+      pageStateHistory = startPageStateHistory(new LifeCycle(), hook)
       registerCleanupTask(pageStateHistory.stop)
     })
 
@@ -79,7 +79,7 @@ describe('pageStateHistory', () => {
 
       beforeEach(() => {
         mockPerformanceObserver()
-        pageStateHistory = startPageStateHistory(hook)
+        pageStateHistory = startPageStateHistory(new LifeCycle(), hook)
         registerCleanupTask(pageStateHistory.stop)
       })
 
@@ -157,7 +157,7 @@ describe('pageStateHistory', () => {
       it('should limit the number of page states added', () => {
         pageStateHistory.stop()
         const maxPageStateEntriesSelectable = 1
-        pageStateHistory = startPageStateHistory(hook, maxPageStateEntriesSelectable)
+        pageStateHistory = startPageStateHistory(new LifeCycle(), hook, maxPageStateEntriesSelectable)
         registerCleanupTask(pageStateHistory.stop)
 
         pageStateHistory.addPageState(PageState.ACTIVE)
@@ -190,7 +190,7 @@ describe('pageStateHistory', () => {
 
       beforeEach(() => {
         mockPerformanceObserver()
-        pageStateHistory = startPageStateHistory(hook)
+        pageStateHistory = startPageStateHistory(new LifeCycle(), hook)
         registerCleanupTask(pageStateHistory.stop)
       })
 
@@ -251,7 +251,7 @@ describe('pageStateHistory', () => {
         }),
       ])
 
-      pageStateHistory = startPageStateHistory(hook)
+      pageStateHistory = startPageStateHistory(new LifeCycle(), hook)
       registerCleanupTask(pageStateHistory.stop)
 
       expect(pageStateHistory.wasInPageStateDuringPeriod(PageState.ACTIVE, 5 as RelativeTime, 5 as Duration)).toBeTrue()
@@ -265,7 +265,7 @@ describe('pageStateHistory', () => {
         supportedEntryTypes: [],
       })
 
-      pageStateHistory = startPageStateHistory(hook)
+      pageStateHistory = startPageStateHistory(new LifeCycle(), hook)
       registerCleanupTask(pageStateHistory.stop)
 
       expect(
@@ -283,7 +283,7 @@ describe('pageStateHistory', () => {
       it(`ends the page states of a view assembled later in the ${reason} urgent flush with ${state}`, () => {
         addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
         const lifeCycle = new LifeCycle()
-        const pageStateHistory = startPageStateHistory(hook, undefined, lifeCycle)
+        const pageStateHistory = startPageStateHistory(lifeCycle, hook)
         registerCleanupTask(pageStateHistory.stop)
         // trackViews subscribes after pageStateHistory (startRum creates it first) and assembles its
         // view update inside the same urgent flush, so it must already see the exit state.
@@ -307,7 +307,7 @@ describe('pageStateHistory', () => {
       it(`records ${state} on the ${reason} urgent flush with view_update_on_page_exit`, () => {
         addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
         const lifeCycle = new LifeCycle()
-        const pageStateHistory = startPageStateHistory(hook, undefined, lifeCycle)
+        const pageStateHistory = startPageStateHistory(lifeCycle, hook)
         registerCleanupTask(pageStateHistory.stop)
 
         lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, reason)
@@ -317,7 +317,7 @@ describe('pageStateHistory', () => {
 
       it(`does not record ${state} on the ${reason} urgent flush by default`, () => {
         const lifeCycle = new LifeCycle()
-        const pageStateHistory = startPageStateHistory(hook, undefined, lifeCycle)
+        const pageStateHistory = startPageStateHistory(lifeCycle, hook)
         registerCleanupTask(pageStateHistory.stop)
 
         lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, reason)
@@ -342,7 +342,7 @@ describe('pageStateHistory', () => {
       beforeEach(() => {
         addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
         const lifeCycle = new LifeCycle()
-        const pageStateHistory = startPageStateHistory(hook, undefined, lifeCycle)
+        const pageStateHistory = startPageStateHistory(lifeCycle, hook)
         registerCleanupTask(pageStateHistory.stop)
 
         clock.tick(10)
@@ -370,7 +370,7 @@ describe('pageStateHistory', () => {
       function startHistory() {
         mockPerformanceObserver()
         lifeCycle = new LifeCycle()
-        const pageStateHistory = startPageStateHistory(hook, undefined, lifeCycle)
+        const pageStateHistory = startPageStateHistory(lifeCycle, hook)
         registerCleanupTask(pageStateHistory.stop)
         registerCleanupTask(restorePageVisibility)
       }

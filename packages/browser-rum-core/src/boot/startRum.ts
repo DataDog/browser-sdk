@@ -147,7 +147,7 @@ export function startRumEventCollection(
 
   const { assembleEventDefaults: assembleHook } = hooks
   startDefaultContext(assembleHook, configuration, sdkName)
-  const pageStateHistory = startPageStateHistory(assembleHook, undefined, lifeCycle)
+  const pageStateHistory = startPageStateHistory(lifeCycle, assembleHook)
   cleanupTasks.push(() => pageStateHistory.stop())
   const viewHistory = startViewHistory(lifeCycle)
   cleanupTasks.push(() => viewHistory.stop())

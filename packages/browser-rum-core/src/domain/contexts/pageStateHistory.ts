@@ -43,19 +43,10 @@ export interface PageStateHistory {
   stop: () => void
 }
 
-function isExitStateRecordedOnUrgentFlush(lifeCycle: LifeCycle | undefined): lifeCycle is LifeCycle {
-  return (
-    // Only startRum passes a lifeCycle; without one, only the DOM listener records page states.
-    lifeCycle !== undefined &&
-    // The experimental feature gates the page exit view update.
-    isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)
-  )
-}
-
 export function startPageStateHistory(
+  lifeCycle: LifeCycle,
   assembleHook: AssembleHook,
-  maxPageStateEntriesSelectable = MAX_PAGE_STATE_ENTRIES_SELECTABLE,
-  lifeCycle?: LifeCycle
+  maxPageStateEntriesSelectable = MAX_PAGE_STATE_ENTRIES_SELECTABLE
 ): PageStateHistory {
   // Without a window (e.g. in a Web Worker), there are no page lifecycle events to track.
   if (!globalObject.window) {
@@ -103,7 +94,7 @@ export function startPageStateHistory(
 
   // Record the exit state before trackViews builds its page exit view update in the same urgent flush.
   // The DOM listener above can run too late, because the page exit observable listens first.
-  const urgentFlushSubscription = isExitStateRecordedOnUrgentFlush(lifeCycle)
+  const urgentFlushSubscription = isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)
     ? lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
         let nextPageState: PageState
         let eventType: DOM_EVENT
