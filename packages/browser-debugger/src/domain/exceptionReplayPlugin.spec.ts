@@ -1,10 +1,9 @@
 import { SKIPPED } from '@datadog/js-core/assembly'
 import { registerCleanupTask } from '@datadog/browser-core/test'
 import type { RumPlugin, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
-import type { BrowserWindow } from '../entries/main'
 import { initDebuggerTransport, resetDebuggerTransport } from './api'
 import { display } from './display'
-import { onCatch, resetExceptionReplay, startExceptionReplay } from './exceptionReplay'
+import { collectExceptionReplay, onCatch, resetExceptionReplay } from './exceptionReplay'
 import type { RumGlobal } from './exceptionReplayPlugin'
 import { addExceptionReplayPluginToRum, exceptionReplayPlugin } from './exceptionReplayPlugin'
 import { clearProbes } from './probes'
@@ -70,7 +69,6 @@ describe('exceptionReplayPlugin', () => {
     batchAdd = jasmine.createSpy('batchAdd')
     initDebuggerTransport({ service: 'test-service' } as any, { add: batchAdd } as any)
     ;(window as any).DD_DEBUGGER = { version: '0.0.1' }
-    startExceptionReplay()
 
     registerCleanupTask(() => {
       delete (window as any).DD_DEBUGGER
@@ -86,12 +84,13 @@ describe('exceptionReplayPlugin', () => {
     expect(plugin.name).toBe('exception-replay')
   })
 
-  it('should install the catch hook when initialized', () => {
-    expect((window as BrowserWindow).$dd_catch).toBeUndefined()
+  it('should only capture exceptions once initialized', () => {
+    const errorBeforeInit = catchError(throwingFunction)
 
     initPlugin()
 
-    expect((window as BrowserWindow).$dd_catch).toBe(onCatch)
+    expect(assemble('error', errorBeforeInit)).toBe(SKIPPED)
+    expect(assemble('error', catchError(throwingFunction))).not.toBe(SKIPPED)
   })
 
   it('should link the snapshots of a reported error to its RUM event', () => {
@@ -160,7 +159,7 @@ describe('exceptionReplayPlugin', () => {
     })
 
     expect(displaySpy).toHaveBeenCalled()
-    expect((window as BrowserWindow).$dd_catch).toBeUndefined()
+    expect(collectExceptionReplay(catchError(throwingFunction))).toBeUndefined()
   })
 
   it('should not start with a RUM Browser SDK that lacks the event collected hook', () => {
@@ -173,7 +172,7 @@ describe('exceptionReplayPlugin', () => {
     })
 
     expect(displaySpy).toHaveBeenCalled()
-    expect((window as BrowserWindow).$dd_catch).toBeUndefined()
+    expect(collectExceptionReplay(catchError(throwingFunction))).toBeUndefined()
   })
 
   it('should skip errors without snapshots', () => {

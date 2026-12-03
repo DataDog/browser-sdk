@@ -3,7 +3,7 @@ import { registerCleanupTask, replaceMockableWithSpy } from '@datadog/browser-co
 import { initDebuggerTransport } from '../domain/api'
 import { startDeliveryApiPolling } from '../domain/deliveryApi'
 import { display } from '../domain/display'
-import { registerExceptionReplayPlugin, resetExceptionReplay, startExceptionReplay } from '../domain/exceptionReplay'
+import { onCatch, resetExceptionReplay } from '../domain/exceptionReplay'
 import { addExceptionReplayPluginToRum } from '../domain/exceptionReplayPlugin'
 import { startDebuggerBatch } from '../transport/startDebuggerBatch'
 import type { BrowserWindow, DebuggerBuildMetadata, DebuggerInitConfiguration } from './main'
@@ -28,6 +28,7 @@ describe('datadogDebugger', () => {
     delete browserWindow.$dd_entry
     delete browserWindow.$dd_return
     delete browserWindow.$dd_throw
+    delete browserWindow.$dd_catch
     delete browserWindow.$dd_probes
 
     registerCleanupTask(() => {
@@ -35,6 +36,7 @@ describe('datadogDebugger', () => {
       delete browserWindow.$dd_entry
       delete browserWindow.$dd_return
       delete browserWindow.$dd_throw
+      delete browserWindow.$dd_catch
       delete browserWindow.$dd_probes
       resetExceptionReplay()
     })
@@ -48,32 +50,22 @@ describe('datadogDebugger', () => {
     })
   })
 
-  it('should start Exception Replay and add its plugin to RUM on init', () => {
+  it('should add the Exception Replay plugin to RUM on init', () => {
     mockInitDependencies()
-    const startExceptionReplaySpy = replaceMockableWithSpy(startExceptionReplay)
     const addExceptionReplayPluginToRumSpy = replaceMockableWithSpy(addExceptionReplayPluginToRum)
 
     datadogDebugger.init(INIT_CONFIGURATION)
 
-    expect(startExceptionReplaySpy).toHaveBeenCalled()
     expect(addExceptionReplayPluginToRumSpy).toHaveBeenCalled()
   })
 
-  it('should install the Exception Replay catch hook on init once the plugin is registered', () => {
-    mockInitDependencies()
-    registerExceptionReplayPlugin(() => true)
-
-    datadogDebugger.init(INIT_CONFIGURATION)
-
-    expect(browserWindow.$dd_catch).toBeDefined()
-  })
-
-  it('should not install the Exception Replay catch hook on init without the plugin', () => {
+  // Builds with Exception Replay report exceptions to probes through the catch hook
+  it('should define the catch hook on init, even without the Exception Replay plugin', () => {
     mockInitDependencies()
 
     datadogDebugger.init(INIT_CONFIGURATION)
 
-    expect(browserWindow.$dd_catch).toBeUndefined()
+    expect(browserWindow.$dd_catch).toBe(onCatch)
   })
 
   it('should pass the init version to the transport and the Delivery API polling', () => {
