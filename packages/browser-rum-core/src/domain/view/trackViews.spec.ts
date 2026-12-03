@@ -1,6 +1,6 @@
 import type { RelativeTime, Duration, ClocksState } from '@datadog/js-core/time'
-import { timeStampNow, relativeToClocks, relativeNow } from '@datadog/js-core/time'
-import { PageExitReason, display } from '@datadog/browser-core'
+import { elapsed, timeStampNow, relativeToClocks, relativeNow } from '@datadog/js-core/time'
+import { addExperimentalFeatures, ExperimentalFeature, PageExitReason, display } from '@datadog/browser-core'
 
 import type { Clock } from '@datadog/browser-core/test'
 import { mockClock, registerCleanupTask, createNewEvent } from '@datadog/browser-core/test'
@@ -385,6 +385,90 @@ describe('view lifecycle', () => {
       lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.UNLOADING)
 
       expect(getViewUpdateCount()).toEqual(2)
+    })
+
+    ;[PageExitReason.HIDDEN, PageExitReason.FROZEN, PageExitReason.PAGE_TERMINATED].forEach((exitReason) => {
+      it(`should not trigger a view update for reason ${exitReason} by default`, () => {
+        const { getViewUpdateCount } = viewTest
+
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, exitReason)
+
+        expect(getViewUpdateCount()).toEqual(1)
+      })
+
+      it(`should trigger a view update for reason ${exitReason} with view_update_on_page_exit`, () => {
+        addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+        const { getViewUpdate, getViewUpdateCount } = viewTest
+
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, exitReason)
+
+        expect(getViewUpdateCount()).toEqual(2)
+        expect(getViewUpdate(1).isActive).toBe(true)
+      })
+    })
+
+    it('should not trigger a view update for a page exit after the page is terminated with view_update_on_page_exit', () => {
+      addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+      const { getViewUpdateCount } = viewTest
+
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.PAGE_TERMINATED)
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.FROZEN)
+
+      expect(getViewUpdateCount()).toEqual(2)
+    })
+
+    it('should trigger a view update for each page exit before the page is terminated with view_update_on_page_exit', () => {
+      addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+      const { getViewUpdateCount } = viewTest
+
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.FROZEN)
+      lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.PAGE_TERMINATED)
+
+      expect(getViewUpdateCount()).toEqual(4)
+    })
+
+    describe('when the system clock is behind the monotonic clock', () => {
+      beforeEach(() => {
+        clock.tick(10)
+        // Date.now() steps back 1 ms while performance.now() carries on, so page states (timed with
+        // performance.now()) start after the end computed from Date.now() alone.
+        clock.jumpSystemClock(-1)
+      })
+
+      it('should cover the time of the page exit in the view update with view_update_on_page_exit', () => {
+        addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+        const { getViewUpdate, getViewUpdateCount } = viewTest
+        const pageExitTime = relativeNow()
+
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
+
+        const { startClocks, duration } = getViewUpdate(getViewUpdateCount() - 1)
+        expect(startClocks.relative + duration).toBeGreaterThanOrEqual(pageExitTime)
+      })
+
+      it('should not shorten the duration when the view ends with view_update_on_page_exit', () => {
+        addExperimentalFeatures([ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT])
+        const { getViewUpdate, getViewUpdateCount } = viewTest
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
+        const exitUpdateDuration = getViewUpdate(getViewUpdateCount() - 1).duration
+
+        expireSession(lifeCycle)
+
+        const endUpdate = getViewUpdate(getViewUpdateCount() - 1)
+        expect(endUpdate.isActive).toBe(false)
+        expect(endUpdate.duration).toBeGreaterThanOrEqual(exitUpdateDuration)
+      })
+
+      it('should measure the duration with the system clock by default', () => {
+        const { getViewUpdate, getViewUpdateCount } = viewTest
+
+        lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.UNLOADING)
+
+        const { startClocks, duration } = getViewUpdate(getViewUpdateCount() - 1)
+        expect(duration).toEqual(elapsed(startClocks.timeStamp, timeStampNow()))
+      })
     })
 
     it('should not create a new view when ending the view on unloading', () => {

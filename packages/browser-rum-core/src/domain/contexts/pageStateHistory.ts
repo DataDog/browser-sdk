@@ -2,12 +2,20 @@ import { elapsed, toServerDuration, relativeNow } from '@datadog/js-core/time'
 import type { Duration, RelativeTime } from '@datadog/js-core/time'
 import { SKIPPED } from '@datadog/js-core/assembly'
 import { globalObject, noop } from '@datadog/js-core/util'
-import { createValueHistory, SESSION_TIME_OUT_DELAY } from '@datadog/browser-core'
+import {
+  createValueHistory,
+  ExperimentalFeature,
+  isExperimentalFeatureEnabled,
+  PageExitReason,
+  SESSION_TIME_OUT_DELAY,
+} from '@datadog/browser-core'
 import { addEventListeners, DOM_EVENT } from '@datadog/js-core/dom'
 import { supportPerformanceTimingEvent, RumPerformanceEntryType } from '../../browser/performanceObservable'
 import type { PageStateServerEntry } from '../../rawRumEvent.types'
 import { RumEventType } from '../../rawRumEvent.types'
 import type { AssembleHook, DefaultRumEventAttributes } from '../hooks'
+import type { LifeCycle } from '../lifeCycle'
+import { LifeCycleEventType } from '../lifeCycle'
 
 // Arbitrary value to cap number of element for memory consumption in the browser
 export const MAX_PAGE_STATE_ENTRIES = 4000
@@ -36,6 +44,7 @@ export interface PageStateHistory {
 }
 
 export function startPageStateHistory(
+  lifeCycle: LifeCycle,
   assembleHook: AssembleHook,
   maxPageStateEntriesSelectable = MAX_PAGE_STATE_ENTRIES_SELECTABLE
 ): PageStateHistory {
@@ -74,10 +83,45 @@ export function startPageStateHistory(
       DOM_EVENT.PAGE_HIDE,
     ],
     (event) => {
-      addPageState(computePageState(event), event.timeStamp as RelativeTime)
+      const nextPageState = computePageState(event)
+      if (isOverriddenByPageExit(currentPageState, nextPageState, event.type)) {
+        return
+      }
+      addPageState(nextPageState, event.timeStamp as RelativeTime)
     },
     { capture: true }
   )
+
+  // Record the exit state before trackViews builds its page exit view update in the same urgent flush.
+  // The DOM listener above can run too late, because the page exit observable listens first.
+  const urgentFlushSubscription = isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)
+    ? lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
+        let nextPageState: PageState
+        let eventType: DOM_EVENT
+        switch (reason) {
+          case PageExitReason.HIDDEN:
+            nextPageState = PageState.HIDDEN
+            eventType = DOM_EVENT.VISIBILITY_CHANGE
+            break
+          case PageExitReason.FROZEN:
+            nextPageState = PageState.FROZEN
+            eventType = DOM_EVENT.FREEZE
+            break
+          case PageExitReason.PAGE_TERMINATED:
+            // Emitted only for a pagehide that does not enter the back/forward cache.
+            nextPageState = PageState.TERMINATED
+            eventType = DOM_EVENT.PAGE_HIDE
+            break
+          default:
+            // before_unload and non-exit flushes add no page state.
+            return
+        }
+        if (isOverriddenByPageExit(currentPageState, nextPageState, eventType)) {
+          return
+        }
+        addPageState(nextPageState)
+      })
+    : undefined
 
   function addPageState(nextPageState: PageState, startTime = relativeNow()) {
     if (nextPageState === currentPageState) {
@@ -117,6 +161,7 @@ export function startPageStateHistory(
     addPageState,
     stop: () => {
       stopEventListeners()
+      urgentFlushSubscription?.unsubscribe()
       pageStateEntryHistory.stop()
     },
   }
@@ -138,6 +183,26 @@ function processPageStates(
       state,
       start: toServerDuration(elapsed(eventStartTime, startTime)),
     }))
+}
+
+/**
+ * With view_update_on_page_exit, keeps the exit state as the last page state.
+ */
+function isOverriddenByPageExit(currentPageState: PageState, nextPageState: PageState, eventType: DOM_EVENT) {
+  if (!isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)) {
+    return false
+  }
+  // Nothing follows terminated: Chrome still fires visibilitychange after pagehide when a tab closes or reloads.
+  if (currentPageState === PageState.TERMINATED) {
+    return true
+  }
+  // A frozen page is already hidden: entering the back/forward cache can fire visibilitychange after pagehide.
+  // resume and pageshow still record the state, so a page that runs again is tracked as before.
+  return (
+    currentPageState === PageState.FROZEN &&
+    nextPageState === PageState.HIDDEN &&
+    eventType === DOM_EVENT.VISIBILITY_CHANGE
+  )
 }
 
 function computePageState(event: Event & { type: DOM_EVENT }) {

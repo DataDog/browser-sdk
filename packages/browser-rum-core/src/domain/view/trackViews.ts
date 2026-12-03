@@ -2,6 +2,7 @@ import {
   ONE_MINUTE,
   elapsed,
   timeStampNow,
+  relativeNow,
   clocksNow,
   clocksOrigin,
   relativeToClocks,
@@ -10,7 +11,15 @@ import {
 import type { Duration, TimeStamp, ClocksState, RelativeTime } from '@datadog/js-core/time'
 import type { Subscription, Context, ContextValue } from '@datadog/js-core/util'
 import type { MutationRecord } from '@datadog/js-core/dom'
-import { PageExitReason, shallowClone, display, createContextManager } from '@datadog/browser-core'
+import {
+  PageExitReason,
+  shallowClone,
+  display,
+  createContextManager,
+  ExperimentalFeature,
+  isExperimentalFeatureEnabled,
+  isPageExitReason,
+} from '@datadog/browser-core'
 import {
   globalObject,
   mockable,
@@ -305,8 +314,18 @@ function newView(
   // Session keep alive
   const keepAliveIntervalId = setInterval(triggerViewUpdate, SESSION_KEEP_ALIVE_INTERVAL)
 
+  let isPageTerminated = false
   const pageMayExitSubscription = lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
     if (reason === PageExitReason.UNLOADING) {
+      triggerViewUpdate()
+    } else if (
+      isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT) &&
+      isPageExitReason(reason) &&
+      !isPageTerminated
+    ) {
+      // With view_update_on_page_exit, send the exit page state in this urgent flush, before the page can be closed or killed.
+      // After a terminated exit, skip later exits: they add no page state, so the update would repeat.
+      isPageTerminated = reason === PageExitReason.PAGE_TERMINATED
       triggerViewUpdate()
     }
   })
@@ -337,7 +356,6 @@ function newView(
     triggerBeforeViewUpdate()
 
     documentVersion += 1
-    const currentEnd = endClocks === undefined ? timeStampNow() : endClocks.timeStamp
     const commonViewMetrics = commonViewMetricsTracking?.getCommonViewMetrics() ?? {}
     if (manualLoadingTime !== undefined) {
       commonViewMetrics.loadingTime = manualLoadingTime
@@ -356,7 +374,7 @@ function newView(
       startClocks,
       commonViewMetrics,
       initialViewMetrics: viewMetricsTracking?.initialViewMetrics ?? {},
-      duration: elapsed(startClocks.timeStamp, currentEnd),
+      duration: computeViewDuration(startClocks, endClocks),
       isActive: endClocks === undefined,
       sessionIsActive,
       eventCounts,
@@ -422,6 +440,21 @@ function newView(
       triggerViewUpdate()
     },
   }
+}
+
+/**
+ * With view_update_on_page_exit, the duration also covers the exit page state recorded just before the update.
+ */
+export function computeViewDuration(startClocks: ClocksState, endClocks?: ClocksState): Duration {
+  // System clock (Date.now(), whole milliseconds): the duration as before.
+  const systemClockDuration = elapsed(startClocks.timeStamp, endClocks?.timeStamp ?? timeStampNow())
+  if (!isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)) {
+    return systemClockDuration
+  }
+  // Monotonic clock (performance.now()), which also times the page states.
+  const monotonicClockDuration = elapsed(startClocks.relative, endClocks?.relative ?? relativeNow())
+  // The longer one keeps the last page state inside the view, even when the system clock drifted.
+  return Math.max(systemClockDuration, monotonicClockDuration) as Duration
 }
 
 /**

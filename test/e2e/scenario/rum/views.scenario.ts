@@ -196,4 +196,34 @@ test.describe('rum views', () => {
         expect(viewEvents[1].view.loading_type).toBe('route_change')
       })
   })
+
+  test.describe('page exit', () => {
+    createTest('sends one last view update that ends its page states with terminated when the page exits')
+      .withRum({ enableExperimentalFeatures: ['view_update_on_page_exit'] })
+      .run(async ({ browserName, flushEvents, intakeRegistry }) => {
+        test.skip(
+          browserName !== 'chromium',
+          'Playwright turns off the back/forward cache only in Chromium, so only there the flush navigation terminates the page'
+        )
+
+        // flushEvents() navigates away: the page exits and sends its last view updates.
+        await flushEvents()
+
+        // Beacons sent while the page exits can arrive out of order: sort by document version.
+        const viewUpdates = intakeRegistry.rumViewEvents
+          .filter((viewEvent) => viewEvent.view.loading_type === 'initial_load')
+          .sort((a, b) => a._dd.document_version - b._dd.document_version)
+        const pageStates = viewUpdates.map((viewEvent) => (viewEvent._dd.page_states ?? []).map(({ state }) => state))
+
+        expect(pageStates.at(-1)?.at(-1)).toBe('terminated')
+        // Nothing follows the terminated update: a later exit would only repeat it.
+        expect(pageStates.filter((states) => states.includes('terminated'))).toHaveLength(1)
+        for (const states of pageStates) {
+          const terminatedIndex = states.indexOf('terminated')
+          if (terminatedIndex !== -1) {
+            expect(states.slice(terminatedIndex + 1)).toEqual([])
+          }
+        }
+      })
+  })
 })
