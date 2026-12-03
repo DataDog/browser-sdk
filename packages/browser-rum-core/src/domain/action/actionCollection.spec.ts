@@ -153,6 +153,33 @@ describe('actionCollection', () => {
     })
   })
 
+  it('should add the pointer signals of auto actions', () => {
+    const event = createNewEvent('pointerup', { target: document.createElement('button') })
+    const pointer = {
+      pointer_type: 'mouse',
+      move_sample_count: 12,
+      time_since_last_move_ms: 67,
+      coalesced_max_count: 2,
+      down_jump_px: 3,
+    }
+    lifeCycle.notify(LifeCycleEventType.AUTO_ACTION_COMPLETED, {
+      counts: { errorCount: 0, longTaskCount: 0, resourceCount: 0 },
+      frustrationTypes: [],
+      duration: 100 as Duration,
+      id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      name: 'foo',
+      nameSource: ActionNameSource.TEXT_CONTENT,
+      startClocks: { relative: 1234 as RelativeTime, timeStamp: 123456789 as TimeStamp },
+      type: ActionType.CLICK,
+      event,
+      pointer,
+      events: [event],
+    })
+
+    const actionDd = (rawRumEvents[0].rawRumEvent as RawRumActionEvent)._dd!.action!
+    expect(actionDd.pointer).toEqual(pointer)
+  })
+
   it('should create action from custom action', () => {
     addAction({
       name: 'foo',

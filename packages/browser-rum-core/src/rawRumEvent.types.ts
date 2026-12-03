@@ -355,9 +355,22 @@ export interface RawRumActionEvent {
         y: number
       }
       pointer_up_delay?: Duration
+      pointer?: ActionPointerSignalsServer
     }
   }
   context?: Context
+}
+
+// `_dd.action.pointer` is only emitted on mouse pointer clicks (non-mouse pointers and
+// keyboard-activated clicks omit it).
+export interface ActionPointerSignalsServer {
+  pointer_type: string
+  // Moves sampled with a 50 ms leading-edge throttle since the previous primary mouse pointerdown
+  move_sample_count?: number
+  time_since_last_move_ms?: number
+  // Largest coalesced events batch of the sampled moves, clamped to 2
+  coalesced_max_count?: number
+  down_jump_px?: number
 }
 
 export const ActionType = {

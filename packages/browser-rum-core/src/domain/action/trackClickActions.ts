@@ -4,7 +4,7 @@ import { PageExitReason } from '@datadog/browser-core'
 import { Observable, generateUUID } from '@datadog/js-core/util'
 import type { MutationRecord } from '@datadog/js-core/dom'
 import { isNodeShadowHost } from '../../browser/htmlDomUtils'
-import type { FrustrationType } from '../../rawRumEvent.types'
+import type { ActionPointerSignalsServer, FrustrationType } from '../../rawRumEvent.types'
 import { ActionType } from '../../rawRumEvent.types'
 import type { LifeCycle } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
@@ -28,6 +28,7 @@ import { listenActionEvents } from './listenActionEvents'
 import { computeFrustration } from './computeFrustration'
 import { CLICK_ACTION_MAX_DURATION, updateInteractionSelector } from './interactionSelectorCache'
 import { isActionChildEvent } from './isActionChildEvent'
+import { trackPointerStats } from './trackPointerStats'
 
 interface ActionCounts {
   errorCount: number
@@ -47,6 +48,7 @@ export interface ClickAction {
     height: number
   }
   position?: { x: number; y: number }
+  pointer?: ActionPointerSignalsServer
   startClocks: ClocksState
   duration?: Duration
   counts: ActionCounts
@@ -66,6 +68,7 @@ export function trackClickActions(
   const actionTracker = startEventTracker<ClickActionBase>(lifeCycle)
   const stopObservable = new Observable<void>()
   let currentClickChain: ClickChain | undefined
+  const pointerStats = configuration.betaTrackAgentSignals ? trackPointerStats() : undefined
 
   lifeCycle.subscribe(LifeCycleEventType.VIEW_ENDED, stopClickChain)
   lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
@@ -86,7 +89,8 @@ export function trackClickActions(
         domMutationObservable,
         pointerDownEvent,
         windowOpenObservable,
-        elementStacks
+        elementStacks,
+        pointerStats
       ),
     onPointerUp: ({ clickActionBase, ignore, hadActivityOnPointerDown }, startEvent, getUserActivity) => {
       startClickAction(
@@ -111,6 +115,7 @@ export function trackClickActions(
       stopClickChain()
       stopObservable.notify()
       stopActionEventsListener()
+      pointerStats?.stop()
       actionTracker.stopAll()
     },
     findActionId: actionTracker.findId,
@@ -146,8 +151,12 @@ function processPointerDown(
   domMutationObservable: Observable<MutationRecord[]>,
   pointerDownEvent: MouseEventOnElement,
   windowOpenObservable: Observable<void>,
-  elementStacks: WeakMap<Element, string>
+  elementStacks: WeakMap<Element, string>,
+  pointerStats: ReturnType<typeof trackPointerStats> | undefined
 ) {
+  // Take the snapshot on every pointerdown, so that intervals always span two pointerdowns
+  const pointer = pointerStats?.takeSnapshot(pointerDownEvent)
+
   let nodePrivacyLevel: NodePrivacyLevel
 
   if (configuration.enablePrivacyForActionName) {
@@ -161,6 +170,9 @@ function processPointerDown(
   }
 
   const clickActionBase = computeClickActionBase(pointerDownEvent, nodePrivacyLevel, configuration, elementStacks)
+  if (pointer) {
+    clickActionBase.pointer = pointer
+  }
 
   let hadActivityOnPointerDown = false
 
@@ -254,7 +266,10 @@ function startClickAction(
   })
 }
 
-export type ClickActionBase = Pick<ClickAction, 'type' | 'name' | 'nameSource' | 'target' | 'position' | 'elementStack'>
+export type ClickActionBase = Pick<
+  ClickAction,
+  'type' | 'name' | 'nameSource' | 'target' | 'position' | 'elementStack' | 'pointer'
+>
 
 function computeClickActionBase(
   event: MouseEventOnElement,
