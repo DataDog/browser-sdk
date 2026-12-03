@@ -20,7 +20,7 @@ export function wrapUseRoutes<T extends AnyUseRoute<any>>({
       pathnameRef.current = pathname
       const matchedRoutes = matchRoutes(routes, pathname)
       if (matchedRoutes) {
-        startReactRouterView(matchedRoutes, pathname)
+        startReactRouterView(matchedRoutes)
       }
     }
 

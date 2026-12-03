@@ -3,11 +3,12 @@ import { onRumInit } from '../reactPlugin'
 import { recordViewRoutes } from '../components/routeComponents'
 import type { AnyRouteMatch } from './types'
 
-export function startReactRouterView(routeMatches: AnyRouteMatch[], pathname = location.pathname) {
+export function startReactRouterView(routeMatches: AnyRouteMatch[]) {
+  const viewName = computeViewName(routeMatches)
   // Route objects also carry `Component`, which the shared route type leaves out to stay
   // compatible with every react-router version.
   recordViewRoutes(
-    pathname,
+    viewName,
     routeMatches.map((match) => match.route as { Component?: unknown; element?: unknown })
   )
   onRumInit((configuration, rumPublicApi) => {
@@ -15,7 +16,7 @@ export function startReactRouterView(routeMatches: AnyRouteMatch[], pathname = l
       display.warn('`router: true` is missing from the react plugin configuration, the view will not be tracked.')
       return
     }
-    rumPublicApi.startView(computeViewName(routeMatches))
+    rumPublicApi.startView(viewName)
   })
 }
 

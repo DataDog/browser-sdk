@@ -107,7 +107,8 @@ export function getReactEventAttributes(
   domainContext: unknown,
   startTime: RelativeTime,
   duration: Duration | undefined,
-  findActionTargetDescriptions: FindActionTargetDescriptions | undefined
+  findActionTargetDescriptions: FindActionTargetDescriptions | undefined,
+  viewName?: string
 ): ReactEventAttributes | undefined {
   switch (eventType) {
     case 'action': {
@@ -121,7 +122,7 @@ export function getReactEventAttributes(
       const end = addDuration(startTime, duration ?? (0 as Duration))
       const timeline = getCommitTimeline(startTime, end)
       return withDefinedKeys({
-        ...getViewAttributes(domainContext as RumViewEventDomainContext),
+        ...getViewAttributes(domainContext as RumViewEventDomainContext, viewName),
         r: getRenderSummary(startTime, end),
         cm: timeline?.commits,
         cmd: timeline?.dropped || undefined,
@@ -143,9 +144,12 @@ export function getReactEventAttributes(
   }
 }
 
-function getViewAttributes({ location, targetDescriptions, interactionToNextPaint: inp }: RumViewEventDomainContext) {
+function getViewAttributes(
+  { targetDescriptions, interactionToNextPaint: inp }: RumViewEventDomainContext,
+  viewName: string | undefined
+) {
   const attributes: ReactEventAttributes = {}
-  const route = getViewRouteComponentIds(location.pathname)
+  const route = getViewRouteComponentIds(viewName)
   if (route) {
     attributes.route = route
   }

@@ -9,6 +9,7 @@ import type { FindActionTargetDescriptions } from './components/reactEventAttrib
 import { setActionLookup, startRenderTracking, stopRenderTracking } from './components/renderTracking'
 import { startInstanceTracking } from './components/componentInstances'
 import { resetExplicitContext } from './components/explicitContext'
+import { resetViewRoutes } from './components/routeComponents'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
@@ -91,14 +92,15 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       }
       registerRequestStartHook(getReactRequestStartContext)
       // The build ID keys the component catalogue the backend resolves component IDs with.
-      registerAssembleEventHook(({ eventType, domainContext, startTime, duration }) => {
+      registerAssembleEventHook(({ eventType, rawRumEvent, domainContext, startTime, duration }) => {
         const buildId = getReactBuildId()
         const react = getReactEventAttributes(
           eventType,
           domainContext,
           startTime,
           duration,
-          globalFindActionTargetDescriptions
+          globalFindActionTargetDescriptions,
+          rawRumEvent.type === 'view' ? rawRumEvent.view.name : undefined
         )
         if (!buildId && !react) {
           return SKIPPED
@@ -168,6 +170,7 @@ export function resetReactPlugin() {
   routerType = undefined
   stopRenderTracking()
   resetExplicitContext()
+  resetViewRoutes()
   onRumInitSubscribers.length = 0
   onRumStartSubscribers.length = 0
 }

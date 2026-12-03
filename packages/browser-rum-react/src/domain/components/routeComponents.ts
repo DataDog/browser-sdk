@@ -5,18 +5,26 @@ interface RouteLike {
   element?: unknown
 }
 
-// The route objects matched for each view, keyed by the view's pathname. IDs are read when events
-// are assembled: lazy routes only get their `Component` once their module has loaded.
-const routesByPathname = new Map<string, RouteLike[]>()
+// Views keep their name across URLs of the same route (`/items/:id`), but splat segments carry the
+// matched path (`/files/a/b`), so the most recent names only are kept.
+const MAX_RECORDED_VIEWS = 20
 
-export function recordViewRoutes(pathname: string, routes: RouteLike[]) {
-  routesByPathname.set(pathname, routes)
+// The route objects matched for each view, keyed by view name. IDs are read when events are
+// assembled: lazy routes only get their `Component` once their module has loaded.
+const routesByViewName = new Map<string, RouteLike[]>()
+
+export function recordViewRoutes(viewName: string, routes: RouteLike[]) {
+  routesByViewName.delete(viewName)
+  routesByViewName.set(viewName, routes)
+  if (routesByViewName.size > MAX_RECORDED_VIEWS) {
+    routesByViewName.delete(routesByViewName.keys().next().value!)
+  }
 }
 
 // Stamped component IDs of a view's route chain, outer layout first. react-router renders
 // `route.Component`, or `route.element` when there is no `Component`.
-export function getViewRouteComponentIds(pathname: string): string[] | undefined {
-  const routes = routesByPathname.get(pathname)
+export function getViewRouteComponentIds(viewName: string | undefined): string[] | undefined {
+  const routes = viewName !== undefined ? routesByViewName.get(viewName) : undefined
   if (!routes) {
     return
   }
@@ -31,5 +39,5 @@ export function getViewRouteComponentIds(pathname: string): string[] | undefined
 }
 
 export function resetViewRoutes() {
-  routesByPathname.clear()
+  routesByViewName.clear()
 }
