@@ -43,6 +43,15 @@ export interface PageStateHistory {
   stop: () => void
 }
 
+function isExitStateRecordedOnUrgentFlush(lifeCycle: LifeCycle | undefined): lifeCycle is LifeCycle {
+  return (
+    // Only startRum passes a lifeCycle; without one, only the DOM listener records page states.
+    lifeCycle !== undefined &&
+    // The experimental feature gates the page exit view update.
+    isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)
+  )
+}
+
 export function startPageStateHistory(
   assembleHook: AssembleHook,
   maxPageStateEntriesSelectable = MAX_PAGE_STATE_ENTRIES_SELECTABLE,
@@ -83,34 +92,45 @@ export function startPageStateHistory(
       DOM_EVENT.PAGE_HIDE,
     ],
     (event) => {
-      addPageStateUnlessPageExited(computePageState(event), event.type, event.timeStamp as RelativeTime)
+      const nextPageState = computePageState(event)
+      if (isOverriddenByPageExit(currentPageState, nextPageState, event.type)) {
+        return
+      }
+      addPageState(nextPageState, event.timeStamp as RelativeTime)
     },
     { capture: true }
   )
 
-  // Record the exit state here, before later subscribers such as trackViews build the view update
-  // in the same urgent flush. The DOM listener above can run too late: the page exit observable
-  // registers its visibilitychange and freeze listeners first, and for pagehide the order would rely
-  // on capture listeners running first at the target.
-  const urgentFlushSubscription =
-    lifeCycle && isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)
-      ? lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
-          if (reason === PageExitReason.HIDDEN) {
-            addPageStateUnlessPageExited(PageState.HIDDEN, DOM_EVENT.VISIBILITY_CHANGE)
-          } else if (reason === PageExitReason.FROZEN) {
-            addPageStateUnlessPageExited(PageState.FROZEN, DOM_EVENT.FREEZE)
-          } else if (reason === PageExitReason.PAGE_TERMINATED) {
+  // Record the exit state before trackViews builds its page exit view update in the same urgent flush.
+  // The DOM listener above can run too late, because the page exit observable listens first.
+  const urgentFlushSubscription = isExitStateRecordedOnUrgentFlush(lifeCycle)
+    ? lifeCycle.subscribe(LifeCycleEventType.PREPARE_URGENT_FLUSH, (reason) => {
+        let nextPageState: PageState
+        let eventType: DOM_EVENT
+        switch (reason) {
+          case PageExitReason.HIDDEN:
+            nextPageState = PageState.HIDDEN
+            eventType = DOM_EVENT.VISIBILITY_CHANGE
+            break
+          case PageExitReason.FROZEN:
+            nextPageState = PageState.FROZEN
+            eventType = DOM_EVENT.FREEZE
+            break
+          case PageExitReason.PAGE_TERMINATED:
             // Emitted only for a pagehide that does not enter the back/forward cache.
-            addPageStateUnlessPageExited(PageState.TERMINATED, DOM_EVENT.PAGE_HIDE)
-          }
-        })
-      : undefined
-
-  function addPageStateUnlessPageExited(nextPageState: PageState, eventType: DOM_EVENT, startTime?: RelativeTime) {
-    if (!isOverriddenByPageExit(currentPageState, nextPageState, eventType)) {
-      addPageState(nextPageState, startTime)
-    }
-  }
+            nextPageState = PageState.TERMINATED
+            eventType = DOM_EVENT.PAGE_HIDE
+            break
+          default:
+            // before_unload and non-exit flushes add no page state.
+            return
+        }
+        if (isOverriddenByPageExit(currentPageState, nextPageState, eventType)) {
+          return
+        }
+        addPageState(nextPageState)
+      })
+    : undefined
 
   function addPageState(nextPageState: PageState, startTime = relativeNow()) {
     if (nextPageState === currentPageState) {
@@ -176,21 +196,17 @@ function processPageStates(
 
 /**
  * With view_update_on_page_exit, keeps the exit state as the last page state.
- *
- * Nothing follows `terminated`: the page is being discarded, but Chrome still fires `visibilitychange`
- * after `pagehide` when a tab closes or reloads.
- *
- * A `visibilitychange` to hidden does not follow `frozen`: entering the back/forward cache can fire it
- * after `pagehide`, and a frozen page is already hidden. A `resume` or `pageshow` still records the
- * state, so a page that runs again is tracked as before.
  */
 function isOverriddenByPageExit(currentPageState: PageState, nextPageState: PageState, eventType: DOM_EVENT) {
   if (!isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)) {
     return false
   }
+  // Nothing follows terminated: Chrome still fires visibilitychange after pagehide when a tab closes or reloads.
   if (currentPageState === PageState.TERMINATED) {
     return true
   }
+  // A frozen page is already hidden: entering the back/forward cache can fire visibilitychange after pagehide.
+  // resume and pageshow still record the state, so a page that runs again is tracked as before.
   return (
     currentPageState === PageState.FROZEN &&
     nextPageState === PageState.HIDDEN &&

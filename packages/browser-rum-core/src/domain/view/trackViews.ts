@@ -323,11 +323,8 @@ function newView(
       isPageExitReason(reason) &&
       !isPageTerminated
     ) {
-      // With view_update_on_page_exit, every page exit (hidden, frozen, terminated) sends a view
-      // update in the same urgent flush, so the last page state reaches the intake before the page
-      // can be killed, discarded or closed without another chance to send. Once the page is
-      // terminated, a later exit (Chrome fires visibilitychange after pagehide) adds no page state,
-      // so its update would only repeat the previous one.
+      // With view_update_on_page_exit, send the exit page state in this urgent flush, before the page can be closed or killed.
+      // After a terminated exit, skip later exits: they add no page state, so the update would repeat.
       isPageTerminated = reason === PageExitReason.PAGE_TERMINATED
       triggerViewUpdate()
     }
@@ -446,19 +443,18 @@ function newView(
 }
 
 /**
- * The view duration is measured with the system clock (`Date.now()`, whole milliseconds), while page
- * states are timed with the monotonic clock (`performance.now()`). With view_update_on_page_exit, use
- * the longer of the two, so a page exit update covers the exit state recorded just before it. With the
- * system clock alone, the page states assemble hook can leave that state out: it starts a fraction of
- * a millisecond (or more, when the system clock drifted) after the end of the view.
+ * With view_update_on_page_exit, the duration also covers the exit page state recorded just before the update.
  */
 export function computeViewDuration(startClocks: ClocksState, endClocks?: ClocksState): Duration {
-  const duration = elapsed(startClocks.timeStamp, endClocks === undefined ? timeStampNow() : endClocks.timeStamp)
+  // System clock (Date.now(), whole milliseconds): the duration as before.
+  const systemClockDuration = elapsed(startClocks.timeStamp, endClocks?.timeStamp ?? timeStampNow())
   if (!isExperimentalFeatureEnabled(ExperimentalFeature.VIEW_UPDATE_ON_PAGE_EXIT)) {
-    return duration
+    return systemClockDuration
   }
-  const relativeDuration = elapsed(startClocks.relative, endClocks === undefined ? relativeNow() : endClocks.relative)
-  return Math.max(duration, relativeDuration) as Duration
+  // Monotonic clock (performance.now()), which also times the page states.
+  const monotonicClockDuration = elapsed(startClocks.relative, endClocks?.relative ?? relativeNow())
+  // The longer one keeps the last page state inside the view, even when the system clock drifted.
+  return Math.max(systemClockDuration, monotonicClockDuration) as Duration
 }
 
 /**
