@@ -12,8 +12,15 @@ import { getReactTargetDescription } from './describeReactElement'
 import type { ReactContext } from './reactRuntime'
 import { getCurrentReactContext, getErrorReactContext } from './reactRuntime'
 import { getCurrentViewName, getViewRouteComponentIds } from './routeComponents'
-import type { CommitEntry, RenderSummary } from './renderTracking'
-import { getCommitTimeline, getInteractionCommitIds, getLastCommitId, getRenderSummary } from './renderTracking'
+import type { CommitEntry, InteractionEntry, RenderSummary } from './renderTracking'
+import {
+  getCommitInteractions,
+  getCommitTimeline,
+  getInteractionCommitIds,
+  getLastCommitId,
+  getMountedComponents,
+  getRenderSummary,
+} from './renderTracking'
 import type { InstancePath } from './componentInstances'
 import { getInstancePath } from './componentInstances'
 import { getErrorExplicitComponentId, isExplicitContext } from './explicitContext'
@@ -85,6 +92,13 @@ export interface ReactEventAttributes {
   // View: its commits, and how many were left out past the cap.
   cm?: CommitEntry[]
   cmd?: number
+  // View: its commits grouped by interaction, and how many interactions were left out.
+  ix?: InteractionEntry[]
+  ixd?: number
+  // View, final update only: the components mounted during the view, with the most instances
+  // live at once, and how many components were left out.
+  seen?: Record<string, number>
+  seend?: number
 }
 
 export type FindActionTargetDescriptions = (startTime: RelativeTime) => ElementDescription[]
@@ -116,7 +130,8 @@ export function getReactEventAttributes(
   startTime: RelativeTime,
   duration: Duration | undefined,
   findActionTargetDescriptions: FindActionTargetDescriptions | undefined,
-  viewName?: string
+  viewName?: string,
+  isViewActive?: boolean
 ): ReactEventAttributes | undefined {
   switch (eventType) {
     case 'action': {
@@ -129,11 +144,18 @@ export function getReactEventAttributes(
     case 'view': {
       const end = addDuration(startTime, duration ?? (0 as Duration))
       const timeline = getCommitTimeline(startTime, end)
+      const interactions = getCommitInteractions(startTime, end)
+      // Sent once per view: every update would repeat a set that only grows.
+      const mounted = isViewActive === false ? getMountedComponents(startTime, end) : undefined
       return withDefinedKeys({
         ...getViewAttributes(domainContext as RumViewEventDomainContext, viewName),
         r: getRenderSummary(startTime, end),
         cm: timeline?.commits,
         cmd: timeline?.dropped || undefined,
+        ix: interactions?.interactions,
+        ixd: interactions?.dropped || undefined,
+        seen: mounted?.components,
+        seend: mounted?.dropped || undefined,
       })
     }
     case 'resource': {

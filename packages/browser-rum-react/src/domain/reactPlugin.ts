@@ -8,6 +8,8 @@ import { getReactEventAttributes, getReactRequestStartContext } from './componen
 import type { FindActionTargetDescriptions } from './components/reactEventAttributes'
 import { setActionLookup, startRenderTracking, stopRenderTracking } from './components/renderTracking'
 import { startInstanceTracking } from './components/componentInstances'
+import { enablePrologueSignals } from './components/prologueSignals'
+import { startCommitSignals } from './components/commitSignals'
 import { resetExplicitContext } from './components/explicitContext'
 import { resetViewRoutes } from './components/routeComponents'
 
@@ -88,9 +90,11 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       registerRequestStartHook,
     }) {
       registerElementDescriber(describeReactElement)
-      // Instance paths cost a tree scan per commit, so they follow the render tracking sample.
+      // Instance paths cost a tree scan per commit, and prologue timings two timestamps per body
+      // and effect, so both follow the render tracking sample.
       if (startRenderTracking(configuration.renderSampleRate ?? 0)) {
         startInstanceTracking()
+        startCommitSignals(enablePrologueSignals())
       }
       registerRequestStartHook(() => getReactRequestStartContext(isViewLoading))
       // The build ID keys the component catalogue the backend resolves component IDs with.
@@ -102,7 +106,8 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
           startTime,
           duration,
           globalFindActionTargetDescriptions,
-          rawRumEvent.type === 'view' ? rawRumEvent.view.name : undefined
+          rawRumEvent.type === 'view' ? rawRumEvent.view.name : undefined,
+          rawRumEvent.type === 'view' ? rawRumEvent.view.is_active : undefined
         )
         if (!buildId && !react) {
           return SKIPPED

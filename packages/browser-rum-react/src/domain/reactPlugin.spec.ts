@@ -1,6 +1,8 @@
 import { version as reactVersion } from 'react'
 import { toMajorVersionIntegration } from '@datadog/browser-core'
 import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
+import { globalObject } from '@datadog/js-core/util'
+import { registerCleanupTask } from '@datadog/browser-core/test'
 import { onRumInit, onRumStart, reactPlugin, resetReactPlugin, setReactRouterType } from './reactPlugin'
 
 const PUBLIC_API = {} as RumPublicApi
@@ -105,6 +107,43 @@ describe('reactPlugin', () => {
     expect(reactPlugin().getConfigurationTelemetry()).toEqual({
       router: false,
       integrations: [toMajorVersionIntegration('react', reactVersion)],
+    })
+  })
+
+  describe('prologue signals', () => {
+    let enable: jasmine.Spy
+
+    beforeEach(() => {
+      enable = jasmine.createSpy('enable').and.returnValue(true)
+      ;(globalObject as { $dd_rc?: unknown }).$dd_rc = {
+        v: 5,
+        devtools: { renderers: [], onCommit: () => undefined },
+        signals: { enable, take: () => ({ bodies: {}, effects: {} }) },
+      }
+      registerCleanupTask(() => {
+        delete (globalObject as { $dd_rc?: unknown }).$dd_rc
+      })
+    })
+
+    function initPlugin(renderSampleRate: number) {
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
+      reactPlugin({ renderSampleRate }).onInit({
+        ...REGISTER_HOOKS,
+        publicApi: PUBLIC_API,
+        initConfiguration: INIT_CONFIGURATION,
+      } as unknown as RumPluginOnInitOptions)
+    }
+
+    it('are enabled on page loads sampled for render tracking', () => {
+      initPlugin(100)
+
+      expect(enable).toHaveBeenCalledTimes(1)
+    })
+
+    it('stay off on page loads not sampled for render tracking', () => {
+      initPlugin(0)
+
+      expect(enable).not.toHaveBeenCalled()
     })
   })
 

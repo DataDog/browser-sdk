@@ -18,7 +18,10 @@ function startFakeRenderTracking() {
   let onCommit: ((root: unknown, rendererId: number) => void) | undefined
   ;(globalObject as GlobalWithRuntime).$dd_rc = {
     v: 4,
-    devtools: { renderers: [{ id: 1, version: '19.1.0' }], onCommit: (listener: typeof onCommit) => (onCommit = listener) },
+    devtools: {
+      renderers: [{ id: 1, version: '19.1.0' }],
+      onCommit: (listener: typeof onCommit) => (onCommit = listener),
+    },
   }
   startRenderTracking(100)
   registerCleanupTask(() => {
@@ -128,5 +131,46 @@ describe('view INP commits, render tracking off', () => {
     const click = dispatch('click')
 
     expect(getInp({ startTime: click, duration: 48 })).toEqual(INP_TARGET.react)
+  })
+})
+
+describe('view commit interactions and mounted components', () => {
+  let clock: Clock
+  let commit: () => void
+
+  beforeEach(() => {
+    clock = mockClock()
+    commit = startFakeRenderTracking()
+  })
+
+  function getView(isViewActive: boolean) {
+    const domainContext = { location: { pathname: '/feed' } as Location } as RumViewEventDomainContext
+    return getReactEventAttributes(
+      'view',
+      domainContext,
+      0 as RelativeTime,
+      relativeNow(),
+      undefined,
+      '/feed',
+      isViewActive
+    )
+  }
+
+  it('groups the commits of each interaction', () => {
+    dispatch('pointerdown')
+    dispatch('click')
+    commit()
+    commit()
+    clock.tick(2000)
+
+    expect(getView(true)?.ix).toEqual([{ e: 'click', k: [1, 2], n: 2 }])
+  })
+
+  it("sends the components mounted during the view on the view's final update only", () => {
+    commit()
+    commit()
+
+    expect(getView(true)?.seen).toBeUndefined()
+    expect(getView(false)?.seen).toEqual({ stamped1: 2 })
   })
 })
