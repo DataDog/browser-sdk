@@ -462,6 +462,25 @@ describe('commit interactions', () => {
     })
   })
 
+  it("gives each interaction and commit its own copy of the trigger's target", () => {
+    const button = document.createElement('button')
+    ;(button as unknown as Record<string, unknown>).__reactFiber$test = fiber('button', [], { return: fiber(Item) })
+    document.body.appendChild(button)
+    registerCleanupTask(() => button.remove())
+    button.dispatchEvent(createNewEvent('pointerdown', { bubbles: true }))
+    button.dispatchEvent(createNewEvent('click', { bubbles: true }))
+    runtime.commit(fiber(Item))
+    runtime.commit(fiber(Item))
+
+    const [first, second] = getCommits()!
+    const [interaction] = getCommitInteractions(...ALL_TIME)!.interactions
+    expect(first.g?.t).toEqual({ c: ['item0001'], h: 'BUTTON' })
+    expect(interaction.t).toEqual(first.g?.t)
+    expect(interaction.t).not.toBe(first.g?.t)
+    expect(second.g?.t).not.toBe(first.g?.t)
+    expect(second.g?.t?.c).not.toBe(first.g?.t?.c)
+  })
+
   it('keeps the interactions with the most renders past the cap', () => {
     for (let index = 0; index < 21; index += 1) {
       dispatch('pointerdown')

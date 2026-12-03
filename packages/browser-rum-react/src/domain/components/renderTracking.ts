@@ -888,7 +888,7 @@ export function getCommitInteractions(start: RelativeTime, end: RelativeTime): I
     const { e, t } = group[0].trigger!
     const entry: InteractionEntry = { e, k: group.map(({ id }) => id), n: 0 }
     if (t) {
-      entry.t = t
+      entry.t = copyTarget(t)
     }
     group.forEach((commit) => (entry.n += countRenders(commit)))
     return { time: group[0].time, entry }
@@ -1002,7 +1002,7 @@ function toCommitEntry(commit: CommitRecord, start: RelativeTime): CommitEntry {
     }
   }
   if (commit.trigger) {
-    entry.g = commit.trigger
+    entry.g = commit.trigger.t ? { ...commit.trigger, t: copyTarget(commit.trigger.t) } : commit.trigger
   }
   if (commit.actionIds?.length) {
     entry.a = commit.actionIds
@@ -1011,4 +1011,10 @@ function toCommitEntry(commit: CommitRecord, start: RelativeTime): CommitEntry {
     entry.x = 1
   }
   return entry
+}
+
+// RUM's assembly drops an object it already merged elsewhere in the event, and the commits of one
+// event share its target.
+function copyTarget(target: ReactTargetDescription): ReactTargetDescription {
+  return { ...target, c: target.c.slice() }
 }
