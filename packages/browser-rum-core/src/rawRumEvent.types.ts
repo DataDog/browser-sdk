@@ -185,6 +185,15 @@ export interface ActionAgentSignalsServer {
   input_without_keydown_count: number
   paste_count: number
   autofill_count: number
+  submit_without_gesture_count: number
+  // Supplementary interaction context, not standalone automation evidence (programmatic and
+  // browser-restored scrolls are normal in human sessions).
+  scroll_max_step_px: number
+  scroll_without_gesture_count: number
+  // Supplementary interaction context for SPA route changes, not standalone automation evidence
+  // (full-page navigations are not route changes and are not automation evidence).
+  route_change_without_gesture_count: number
+  route_change_time_since_gesture_ms?: number
   // Untrusted device and input events ignored by the SDK. Absent when untrusted events are allowed.
   untrusted_event_count?: number
   // Key timing statistics are only reported with enough samples

@@ -1,18 +1,21 @@
 import {
   addEventListener,
+  addEventListeners,
   areUntrustedEventsAllowed,
   DOM_EVENT,
   getDroppedUntrustedEventsCount,
   setTrackDroppedUntrustedEvents,
 } from '@datadog/js-core/dom'
+import type { TrustableEvent } from '@datadog/js-core/dom'
 import { SKIPPED } from '@datadog/js-core/assembly'
 import { globalObject, noop } from '@datadog/js-core/util'
 import type { ActionAgentSignalsServer } from '../../rawRumEvent.types'
-import { RumEventType } from '../../rawRumEvent.types'
+import { RumEventType, ViewLoadingType } from '../../rawRumEvent.types'
 import type { DefaultRumEventAttributes, Hooks } from '../hooks'
 import type { RumConfiguration } from '../configuration'
 import { getNodePrivacyLevel, getNodeSelfPrivacyLevel, reducePrivacyLevel } from '../privacy'
 import { getParentNode } from '../../browser/htmlDomUtils'
+import { getScrollY } from '../../browser/scroll'
 import { NodePrivacyLevel } from '../privacyConstants'
 import type { LifeCycle } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
@@ -31,6 +34,16 @@ export const INPUT_KEYDOWN_WINDOW = 250
 
 // Other input types (checkboxes, selects, dates...) legitimately fire `input` events without keys
 const TEXT_INPUT_TYPES = ['text', 'search', 'url']
+
+// A form submit later than this after the last gesture was not triggered by it
+export const SUBMIT_GESTURE_WINDOW = 500
+
+// A scroll starting later than this after the last wheel, key, touch or pointer gesture was not triggered by it.
+// Scroll events closer than this to the previous one belong to the same scroll (smooth scrolling, momentum).
+export const SCROLL_GESTURE_WINDOW = 100
+
+// A route change starting later than this after the last gesture is considered not triggered by it.
+export const ROUTE_CHANGE_GESTURE_WINDOW = 3000
 
 const CAPTURE_PASSIVE = { capture: true, passive: true }
 
@@ -58,12 +71,15 @@ type CounterName = Exclude<
 >
 
 /**
- * Adds `_dd.action.signals` to action events: keyboard, input and untrusted event counters since the
- * previous action that was sent. They are not added to view events, since intake drops their
- * unknown `_dd` fields. Only counts and durations are collected, never keys or text. Keys and
- * inputs in masked fields
- * (passwords, credit cards, `mask` and `mask-unless-allowlisted` privacy levels...) are left out, so
- * that their length and typing rhythm are not leaked.
+ * Adds `_dd.action.signals` to action events: keyboard, input, form submit, scroll, route-change,
+ * and untrusted event counters since the previous action that was sent, along with the time
+ * between the last gesture and SPA route changes. Scroll and route-change counters are
+ * supplementary interaction context rather than standalone automation evidence (programmatic or
+ * restored scrolls and full-page navigations are normal in human sessions, and initial loads are
+ * excluded from route-change tracking). Signals are not added to view events, since intake drops
+ * their unknown `_dd` fields. Only counts and durations are collected, never keys or text. Keys
+ * and inputs in masked fields (passwords, credit cards, `mask` and `mask-unless-allowlisted`
+ * privacy levels...) are left out, so that their length and typing rhythm are not leaked.
  */
 export function startAgentSignalsCollection(lifeCycle: LifeCycle, hooks: Hooks, configuration: RumConfiguration) {
   // Without a window (e.g. in a Web Worker), there are no user interactions to observe.
@@ -73,10 +89,17 @@ export function startAgentSignalsCollection(lifeCycle: LifeCycle, hooks: Hooks, 
 
   setTrackDroppedUntrustedEvents(true)
   let hasViewStarted = false
+  let lastGestureTimeStamp = -Infinity
+  let lastScrollGestureTimeStamp = -Infinity
+  // Back/forward navigations are triggered from the browser UI, outside the page: they start route
+  // changes, but not submits or scrolls.
+  let lastPopStateTimeStamp = -Infinity
   let lastKeydownTimeStamp: number | undefined
   let lastAnyKeydownTimeStamp = -Infinity
   // Keyed by `KeyboardEvent.code`: the time each currently pressed key went down
   const keydownTimeStamps = new Map<string, number>()
+  let lastScrollTimeStamp = -Infinity
+  let lastScrollY = getScrollY()
   let actionSignals = createActionAgentSignals()
   // Keys and inputs mostly target the focused element: compute the privacy level of its ancestors
   // once per focus
@@ -113,16 +136,101 @@ export function startAgentSignalsCollection(lifeCycle: LifeCycle, hooks: Hooks, 
     return isMaskedPrivacyLevel(reducePrivacyLevel(getNodeSelfPrivacyLevel(target), parentPrivacyLevel))
   }
 
+  function onGesture({ timeStamp }: Event) {
+    lastGestureTimeStamp = timeStamp
+    // Pressing a scrollbar, the middle button or a key, or clicking an in-page link scrolls as well
+    lastScrollGestureTimeStamp = timeStamp
+  }
+
   function clearKeydownTimeStamps() {
     // Keyups are lost when the page loses focus while a key is held
     keydownTimeStamps.clear()
   }
 
-  const { unsubscribe: unsubscribeViewCreated } = lifeCycle.subscribe(LifeCycleEventType.VIEW_CREATED, () => {
-    hasViewStarted = true
-  })
+  const { unsubscribe: unsubscribeViewCreated } = lifeCycle.subscribe(
+    LifeCycleEventType.VIEW_CREATED,
+    ({ startClocks, loadingType }) => {
+      hasViewStarted = true
+      if (loadingType !== ViewLoadingType.ROUTE_CHANGE) {
+        return
+      }
+      const timeSinceGesture = startClocks.relative - Math.max(lastGestureTimeStamp, lastPopStateTimeStamp)
+      actionSignals.route_change_time_since_gesture_ms = isFinite(timeSinceGesture)
+        ? Math.round(timeSinceGesture)
+        : undefined
+      if (timeSinceGesture > ROUTE_CHANGE_GESTURE_WINDOW) {
+        actionSignals.route_change_without_gesture_count += 1
+      }
+    }
+  )
 
   const listeners = [
+    addEventListeners(
+      window,
+      [DOM_EVENT.POINTER_DOWN, DOM_EVENT.POINTER_UP, DOM_EVENT.TOUCH_START],
+      onGesture,
+      CAPTURE_PASSIVE
+    ),
+    addEventListener(
+      window,
+      DOM_EVENT.CLICK,
+      (event: TrustableEvent) => {
+        // Unlike pointer events, scripts commonly dispatch clicks, with `element.click()`
+        if (event.isTrusted || event.__ddIsTrusted) {
+          onGesture(event)
+        }
+      },
+      CAPTURE_PASSIVE
+    ),
+    addEventListeners(
+      window,
+      [DOM_EVENT.WHEEL, DOM_EVENT.TOUCH_MOVE],
+      (event) => {
+        lastScrollGestureTimeStamp = event.timeStamp
+      },
+      CAPTURE_PASSIVE
+    ),
+    addEventListener(
+      window,
+      DOM_EVENT.SCROLL,
+      (event) => {
+        // Element scrolls also reach window capture listeners: only measure the document scroll
+        if (event.target !== document) {
+          return
+        }
+        const scrollY = getScrollY()
+        if (hasViewStarted) {
+          actionSignals.scroll_max_step_px = Math.max(actionSignals.scroll_max_step_px, Math.abs(scrollY - lastScrollY))
+        }
+        lastScrollY = scrollY
+        if (
+          event.timeStamp - lastScrollTimeStamp > SCROLL_GESTURE_WINDOW &&
+          event.timeStamp - lastScrollGestureTimeStamp > SCROLL_GESTURE_WINDOW
+        ) {
+          increment('scroll_without_gesture_count')
+        }
+        lastScrollTimeStamp = event.timeStamp
+      },
+      CAPTURE_PASSIVE
+    ),
+    addEventListener(
+      window,
+      DOM_EVENT.SUBMIT,
+      (event) => {
+        if (event.timeStamp - lastGestureTimeStamp > SUBMIT_GESTURE_WINDOW) {
+          increment('submit_without_gesture_count')
+        }
+      },
+      CAPTURE_PASSIVE
+    ),
+    addEventListener(
+      window,
+      DOM_EVENT.POP_STATE,
+      (event) => {
+        lastPopStateTimeStamp = event.timeStamp
+      },
+      CAPTURE_PASSIVE
+    ),
     addEventListener(
       window,
       DOM_EVENT.FOCUS,
@@ -137,6 +245,7 @@ export function startAgentSignalsCollection(lifeCycle: LifeCycle, hooks: Hooks, 
       window,
       DOM_EVENT.KEY_DOWN,
       (event) => {
+        onGesture(event)
         // Chrome autofill fires keydowns without a key
         if (typeof event.key !== 'string') {
           return
@@ -170,6 +279,7 @@ export function startAgentSignalsCollection(lifeCycle: LifeCycle, hooks: Hooks, 
       window,
       DOM_EVENT.KEY_UP,
       (event) => {
+        onGesture(event)
         if (typeof event.key !== 'string') {
           return
         }
@@ -292,6 +402,10 @@ function createActionAgentSignals(): ActionAgentSignals {
     input_without_keydown_count: 0,
     paste_count: 0,
     autofill_count: 0,
+    submit_without_gesture_count: 0,
+    scroll_max_step_px: 0,
+    scroll_without_gesture_count: 0,
+    route_change_without_gesture_count: 0,
     keyIntervals: createDurationStats(),
     keyHolds: createDurationStats(),
     untrustedEventCountAtStart: getDroppedUntrustedEventsCount(),

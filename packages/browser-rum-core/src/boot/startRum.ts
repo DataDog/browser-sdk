@@ -152,6 +152,12 @@ export function startRumEventCollection(
   cleanupTasks.push(() => pageStateHistory.stop())
   const viewHistory = startViewHistory(lifeCycle)
   cleanupTasks.push(() => viewHistory.stop())
+  if (configuration.betaTrackAgentSignals) {
+    // Started before the location change observable listens to popstate events, so that back/forward
+    // navigations are known before the route change view is created
+    const agentSignalsCollection = startAgentSignalsCollection(lifeCycle, hooks, configuration)
+    cleanupTasks.push(agentSignalsCollection.stop)
+  }
   const urlContexts = startUrlContexts(lifeCycle, assembleHook, locationChangeObservable)
   cleanupTasks.push(() => urlContexts.stop())
   const featureFlagContexts = startFeatureFlagContexts(lifeCycle, assembleHook, configuration)
@@ -172,11 +178,6 @@ export function startRumEventCollection(
   cleanupTasks.push(actionCollection.stop)
 
   const eventCollection = startEventCollection(lifeCycle)
-
-  if (configuration.betaTrackAgentSignals) {
-    const agentSignalsCollection = startAgentSignalsCollection(lifeCycle, hooks, configuration)
-    cleanupTasks.push(agentSignalsCollection.stop)
-  }
 
   const displayContext = startDisplayContext(assembleHook)
   cleanupTasks.push(displayContext.stop)

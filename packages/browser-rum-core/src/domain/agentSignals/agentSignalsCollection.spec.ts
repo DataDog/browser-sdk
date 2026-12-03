@@ -7,16 +7,23 @@ import {
   setAllowUntrustedEvents,
 } from '@datadog/js-core/dom'
 import { noop } from '@datadog/js-core/util'
-import { createNewEvent, registerCleanupTask } from '@datadog/browser-core/test'
+import { createNewEvent, registerCleanupTask, waitAfterNextPaint } from '@datadog/browser-core/test'
 import { DefaultPrivacyLevel } from '@datadog/browser-core'
 import { createRawRumEvent, mockRumConfiguration } from '../../../test'
 import type { RumConfiguration } from '../configuration'
 import type { ActionAgentSignalsServer } from '../../rawRumEvent.types'
-import { RumEventType } from '../../rawRumEvent.types'
+import { RumEventType, ViewLoadingType } from '../../rawRumEvent.types'
 import type { AssembleHookParams, DefaultRumEventAttributes, Hooks } from '../hooks'
 import { createHooks } from '../hooks'
 import { LifeCycle, LifeCycleEventType } from '../lifeCycle'
-import { INPUT_KEYDOWN_WINDOW, MAX_KEY_INTERVAL, startAgentSignalsCollection } from './agentSignalsCollection'
+import {
+  INPUT_KEYDOWN_WINDOW,
+  MAX_KEY_INTERVAL,
+  ROUTE_CHANGE_GESTURE_WINDOW,
+  SCROLL_GESTURE_WINDOW,
+  SUBMIT_GESTURE_WINDOW,
+  startAgentSignalsCollection,
+} from './agentSignalsCollection'
 
 describe('agentSignalsCollection', () => {
   let lifeCycle: LifeCycle
@@ -41,10 +48,11 @@ describe('agentSignalsCollection', () => {
     stopCollection = startAgentSignalsCollection(lifeCycle, hooks, mockRumConfiguration(partialConfiguration)).stop
   }
 
-  function createView(startTime: number) {
+  function createView(startTime: number, loadingType?: ViewLoadingType) {
     lifeCycle.notify(LifeCycleEventType.VIEW_CREATED, {
       id: `view-${startTime}`,
       startClocks: { relative: startTime as RelativeTime, timeStamp: startTime as TimeStamp },
+      loadingType,
     })
   }
 
@@ -121,6 +129,10 @@ describe('agentSignalsCollection', () => {
       input_without_keydown_count: 0,
       paste_count: 0,
       autofill_count: 0,
+      submit_without_gesture_count: 0,
+      scroll_max_step_px: 0,
+      scroll_without_gesture_count: 0,
+      route_change_without_gesture_count: 0,
     })
   })
 
@@ -148,6 +160,10 @@ describe('agentSignalsCollection', () => {
         input_without_keydown_count: 0,
         paste_count: 0,
         autofill_count: 0,
+        submit_without_gesture_count: 0,
+        scroll_max_step_px: 0,
+        scroll_without_gesture_count: 0,
+        route_change_without_gesture_count: 0,
       })
 
       dispatchKeydown(200)
@@ -172,6 +188,16 @@ describe('agentSignalsCollection', () => {
       dispatchKeydown(5100)
 
       expect(getActionSignals()!.keydown_count).toBe(2)
+    })
+
+    it('counts route changes without a gesture since the previous action', () => {
+      createView(0, ViewLoadingType.INITIAL_LOAD)
+      createView(5000, ViewLoadingType.ROUTE_CHANGE)
+      window.dispatchEvent(createNewEvent('pointerdown', { timeStamp: 9900 }))
+      createView(10000, ViewLoadingType.ROUTE_CHANGE)
+
+      expect(getActionSignals()!.route_change_without_gesture_count).toBe(1)
+      expect(getActionSignals()!.route_change_without_gesture_count).toBe(0)
     })
 
     it('counts untrusted events dropped since the previous action', () => {
@@ -609,6 +635,192 @@ describe('agentSignalsCollection', () => {
 
         expect(getActionSignals()!.keydown_count).toBe(1)
       })
+    })
+  })
+
+  describe('form submits', () => {
+    function dispatchSubmit(timeStamp: number) {
+      const form = document.createElement('form')
+      // Prevent Firefox < 85 from submitting the form on synthetic submit events
+      form.onsubmit = (event) => event.preventDefault()
+      document.body.appendChild(form)
+      const event: TrustableEvent = new Event('submit', { cancelable: true })
+      event.__ddIsTrusted = true
+      Object.defineProperty(event, 'timeStamp', { value: timeStamp })
+      form.dispatchEvent(event)
+      form.remove()
+    }
+
+    it('counts submits without a recent gesture', () => {
+      createView(0)
+      dispatchSubmit(1000)
+      window.dispatchEvent(createNewEvent('pointerdown', { timeStamp: 2000 }))
+      dispatchSubmit(2000 + SUBMIT_GESTURE_WINDOW)
+      dispatchSubmit(2000 + SUBMIT_GESTURE_WINDOW + 1)
+
+      expect(getActionSignals()!.submit_without_gesture_count).toBe(2)
+    })
+
+    it('considers keydowns and touchstarts as gestures', () => {
+      createView(0)
+      dispatchKeydown(1000)
+      dispatchSubmit(1100)
+      window.dispatchEvent(createNewEvent('touchstart', { timeStamp: 2000 }))
+      dispatchSubmit(2100)
+
+      expect(getActionSignals()!.submit_without_gesture_count).toBe(0)
+    })
+
+    it('considers the end of long presses as gestures', () => {
+      createView(0)
+      window.dispatchEvent(createNewEvent('pointerdown', { timeStamp: 1000 }))
+      window.dispatchEvent(createNewEvent('pointerup', { timeStamp: 1000 + SUBMIT_GESTURE_WINDOW + 100 }))
+      dispatchSubmit(1000 + SUBMIT_GESTURE_WINDOW + 150)
+      dispatchKeydown(3000)
+      dispatchKeyup(3000 + SUBMIT_GESTURE_WINDOW + 100)
+      dispatchSubmit(3000 + SUBMIT_GESTURE_WINDOW + 150)
+
+      expect(getActionSignals()!.submit_without_gesture_count).toBe(0)
+    })
+
+    it('considers trusted clicks as gestures', () => {
+      createView(0)
+      window.dispatchEvent(createNewEvent('click', { timeStamp: 1000 }))
+      dispatchSubmit(1100)
+      window.dispatchEvent(createNewEvent('click', { timeStamp: 5000, __ddIsTrusted: undefined }))
+      dispatchSubmit(5100)
+
+      expect(getActionSignals()!.submit_without_gesture_count).toBe(1)
+    })
+
+    it('does not consider back/forward navigations as gestures', () => {
+      createView(0)
+      window.dispatchEvent(createNewEvent('popstate', { timeStamp: 1000 }))
+      dispatchSubmit(1100)
+
+      expect(getActionSignals()!.submit_without_gesture_count).toBe(1)
+    })
+  })
+
+  describe('scrolls', () => {
+    function dispatchScroll(timeStamp: number, target: EventTarget = document) {
+      target.dispatchEvent(createNewEvent('scroll', { timeStamp }))
+    }
+
+    afterEach(async () => {
+      document.body.style.removeProperty('margin-bottom')
+      window.scrollTo(0, 0)
+      // Wait for the asynchronous scroll events so they do not reach the next tests
+      await waitAfterNextPaint()
+    })
+
+    it('reports the largest document scroll step', () => {
+      document.body.style.setProperty('margin-bottom', '5000px')
+      createView(0)
+      window.scrollTo(0, 300)
+      dispatchScroll(1000)
+      window.scrollTo(0, 350)
+      dispatchScroll(1010)
+
+      expect(getActionSignals()!.scroll_max_step_px).toBe(300)
+    })
+
+    it('counts scrolls not started by a wheel, key, touch or pointer gesture', () => {
+      createView(0)
+      dispatchScroll(1000)
+      dispatchScroll(1000 + SCROLL_GESTURE_WINDOW)
+      window.dispatchEvent(createNewEvent('wheel', { timeStamp: 2000 }))
+      dispatchScroll(2000 + SCROLL_GESTURE_WINDOW)
+      window.dispatchEvent(createNewEvent('touchmove', { timeStamp: 3000 }))
+      dispatchScroll(3050)
+      dispatchScroll(4000)
+
+      expect(getActionSignals()!.scroll_without_gesture_count).toBe(2)
+    })
+
+    it('considers the end of a press as a gesture', () => {
+      createView(0)
+      window.dispatchEvent(createNewEvent('pointerdown', { timeStamp: 1000 }))
+      window.dispatchEvent(createNewEvent('pointerup', { timeStamp: 1150 }))
+      dispatchScroll(1170)
+      dispatchKeydown(3000)
+      dispatchKeyup(3150)
+      dispatchScroll(3170)
+
+      expect(getActionSignals()!.scroll_without_gesture_count).toBe(0)
+    })
+
+    it('ignores element scrolls', () => {
+      createView(0)
+      dispatchScroll(1000, textInput)
+
+      expect(getActionSignals()!.scroll_without_gesture_count).toBe(0)
+    })
+  })
+
+  describe('route changes', () => {
+    it('counts and times a route change without a preceding gesture', () => {
+      createView(0)
+      dispatchKeydown(100)
+      createView(100 + ROUTE_CHANGE_GESTURE_WINDOW + 1, ViewLoadingType.ROUTE_CHANGE)
+
+      expect(getActionSignals()).toEqual(
+        jasmine.objectContaining({
+          route_change_without_gesture_count: 1,
+          route_change_time_since_gesture_ms: ROUTE_CHANGE_GESTURE_WINDOW + 1,
+        })
+      )
+    })
+
+    it('does not time a route change before any gesture', () => {
+      createView(0)
+      createView(5000, ViewLoadingType.ROUTE_CHANGE)
+
+      const signals = getActionSignals()!
+      expect(signals.route_change_without_gesture_count).toBe(1)
+      expect(signals.route_change_time_since_gesture_ms).toBeUndefined()
+    })
+
+    it('does not count a route change shortly after a pointerdown', () => {
+      createView(0)
+      window.dispatchEvent(createNewEvent('pointerdown', { timeStamp: 4900 }))
+      createView(5000, ViewLoadingType.ROUTE_CHANGE)
+
+      expect(getActionSignals()).toEqual(
+        jasmine.objectContaining({ route_change_without_gesture_count: 0, route_change_time_since_gesture_ms: 100 })
+      )
+    })
+
+    it('does not count a route change right after popstate', () => {
+      createView(0)
+      window.dispatchEvent(createNewEvent('popstate', { timeStamp: 4900 }))
+      createView(5000, ViewLoadingType.ROUTE_CHANGE)
+
+      expect(getActionSignals()).toEqual(
+        jasmine.objectContaining({ route_change_without_gesture_count: 0, route_change_time_since_gesture_ms: 100 })
+      )
+    })
+
+    it('times the last route change since the previous action', () => {
+      createView(0)
+      window.dispatchEvent(createNewEvent('pointerdown', { timeStamp: 4900 }))
+      createView(5000, ViewLoadingType.ROUTE_CHANGE)
+      createView(5000 + ROUTE_CHANGE_GESTURE_WINDOW + 1000, ViewLoadingType.ROUTE_CHANGE)
+
+      expect(getActionSignals()).toEqual(
+        jasmine.objectContaining({
+          route_change_without_gesture_count: 1,
+          route_change_time_since_gesture_ms: ROUTE_CHANGE_GESTURE_WINDOW + 1100,
+        })
+      )
+    })
+
+    it('does not report route change signals on initial loads', () => {
+      createView(0, ViewLoadingType.INITIAL_LOAD)
+
+      const signals = getActionSignals()!
+      expect(signals.route_change_without_gesture_count).toBe(0)
+      expect(signals.route_change_time_since_gesture_ms).toBeUndefined()
     })
   })
 })
