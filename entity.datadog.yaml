@@ -1,0 +1,99 @@
+# Software Catalog entity definitions for this repository.
+# The service names match the `service` attribute of the SDK telemetry events
+# (see TelemetryService in packages/browser-core/src/domain/telemetry/telemetry.ts).
+# Each path belongs to one service only: the Logs SDK owns packages/browser-logs,
+# the RUM SDK owns the rest of the repository.
+apiVersion: v3
+kind: service
+metadata:
+  name: browser-rum-sdk
+  displayName: RUM Browser SDK
+  owner: rum-browser
+  contacts:
+    - name: '#rum-browser-sdk'
+      type: slack
+      contact: https://dd.enterprise.slack.com/archives/C01UQK8CX0F
+  links:
+    - name: Source
+      type: repo
+      provider: github
+      url: https://github.com/DataDog/browser-sdk
+datadog:
+  codeLocations:
+    - repositoryURL: https://github.com/DataDog/browser-sdk.git
+      paths:
+        # Root files. Do not use '*': some Datadog matchers (the file-to-service mapping, DORA) let it match files
+        # at any depth, so it would also match packages/browser-logs. Add new root files to this list.
+        - '.env.example'
+        - '.gitignore'
+        - '.gitlab-ci.yml'
+        - '.prettierignore'
+        - '.prettierrc.yml'
+        - '.release-please-manifest.json'
+        - '.wokeignore'
+        - '.worktreeinclude'
+        - '.yarnrc.yml'
+        - 'AGENTS.md'
+        - 'CHANGELOG.md'
+        - 'CONTRIBUTING.md'
+        - 'Dockerfile'
+        - 'LEGAL'
+        - 'LICENSE'
+        - 'LICENSE-3rdparty.csv'
+        - 'NOTICE'
+        - 'README.md'
+        - 'entity.datadog.yaml'
+        - 'eslint.config.ts'
+        - 'package.json'
+        - 'release-please-config.json'
+        - 'renovate.json'
+        - 'repository.datadog.yml'
+        - 'static-analysis.datadog.yml'
+        - 'tsconfig.base.json'
+        - 'tsconfig.default.json'
+        - 'tsconfig.json'
+        - 'tsconfig.scripts.json'
+        - 'tsconfig.webpack.json'
+        - 'typedoc.css'
+        - 'typedoc.json'
+        - 'webpack.base.ts'
+        - 'yarn.lock'
+        - '.claude/**'
+        - '.github/**'
+        - '.gitlab/**'
+        - '.yarn/**'
+        - 'developer-extension/**'
+        - 'docs/**'
+        - 'eslint-local-rules/**'
+        - 'packages/browser-core/**'
+        - 'packages/browser-debugger/**'
+        - 'packages/browser-early-collection/**'
+        - 'packages/browser-plugin-wasm/**'
+        - 'packages/browser-rum*/**'
+        - 'packages/browser-worker/**'
+        - 'packages/js-core/**'
+        - 'remote-configuration/**'
+        - 'sandbox/**'
+        - 'scripts/**'
+        - 'test/**'
+---
+apiVersion: v3
+kind: service
+metadata:
+  name: browser-logs-sdk
+  displayName: Logs Browser SDK
+  owner: rum-browser
+  contacts:
+    - name: '#rum-browser-sdk'
+      type: slack
+      contact: https://dd.enterprise.slack.com/archives/C01UQK8CX0F
+  links:
+    - name: Source
+      type: repo
+      provider: github
+      url: https://github.com/DataDog/browser-sdk/tree/main/packages/browser-logs
+datadog:
+  codeLocations:
+    - repositoryURL: https://github.com/DataDog/browser-sdk.git
+      paths:
+        - 'packages/browser-logs/**'
