@@ -73,6 +73,27 @@ const handle = profileWorker(worker)
 
 _(If your app dynamically imports `@datadog/browser-rum` after spawning workers, or if you prefer explicit plugin registration, you can also pass `plugins: [workerProfilingPlugin()]` to `datadogRum.init(...)`.)_
 
+When loading the SDK from the CDN, add the standalone bundles to the page and worker and use the `DD_RUM_WORKER_PROFILING` global they expose:
+
+```html
+<!-- Main thread -->
+<script src="https://www.datadoghq-browser-agent.com/eu/v7/datadog-rum.js" crossorigin></script>
+<script>
+  window.DD_RUM.init({ ... })
+</script>
+<script src="https://www.datadoghq-browser-agent.com/eu/v7/datadog-rum-worker-profiling.js" crossorigin></script>
+<script>
+  const worker = new Worker('/my-worker.js')
+  window.DD_RUM_WORKER_PROFILING.profileWorker(worker)
+</script>
+```
+
+```javascript
+// Inside the worker (my-worker.js)
+importScripts('https://www.datadoghq-browser-agent.com/eu/v7/datadog-rum-worker-profiling-worker.js')
+const workerProfiler = self.DD_RUM_WORKER_PROFILING.startWorkerProfiling()
+```
+
 If your application uses a strict message protocol or wrapper (such as Comlink) where the worker cannot accept a one-time handshake message on `onmessage`, transfer a dedicated `MessagePort` instead:
 
 ```javascript
