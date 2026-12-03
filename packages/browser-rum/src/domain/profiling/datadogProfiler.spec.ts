@@ -8,7 +8,13 @@ import {
   relativeNow,
 } from '@datadog/js-core/time'
 import type { ClocksState, Duration } from '@datadog/js-core/time'
-import { deepClone, globalObject, type Profiler, type ProfilerTrace } from '@datadog/js-core/util'
+import {
+  deepClone,
+  globalObject,
+  type Profiler,
+  type ProfilerConstructor,
+  type ProfilerTrace,
+} from '@datadog/js-core/util'
 
 import { BridgeCapability, createIdentityEncoder, createValueHistory } from '@datadog/browser-core'
 import type { ViewHistoryEntry } from '@datadog/browser-rum-core'
@@ -175,6 +181,7 @@ describe('profiler', () => {
         ...profilerConfigOverrides,
       }
     )
+    registerCleanupTask(() => profiler.stop())
     return {
       profiler,
       earlyProfiler,
@@ -232,6 +239,23 @@ describe('profiler', () => {
     expect(payload.profile.session).toEqual({ id: 'session-id-1' })
     expect(payload.trace.stacks).toEqual(mockedRumProfilerTrace.stacks)
     expect(payload.trace.samples).toEqual(mockedRumProfilerTrace.samples)
+  })
+
+  it('should not retry startup on session renewal when startup fails', () => {
+    const { profiler, profilingContextManager } = setupProfiler()
+    const constructorSpy = spyOn(globalObject as { Profiler: ProfilerConstructor }, 'Profiler').and.throwError(
+      'Profiler constructor failed'
+    )
+
+    profiler.start()
+    expect(profilingContextManager.get()?.error_reason).toBe('unexpected-exception')
+
+    expireSession()
+    lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+
+    expect(profiler.isStopped()).toBe(true)
+    expect(constructorSpy).toHaveBeenCalledTimes(1)
+    expect(checkProfilingQuotaSpy).toHaveBeenCalledTimes(1)
   })
 
   it('excludes views created after stop is requested while the trace is pending', async () => {
@@ -332,6 +356,22 @@ describe('profiler', () => {
     expect(payload.profile.session).toEqual({ id: 'session-id-1' })
     expect(payload.trace.stacks).toEqual(mockedRumProfilerTrace.stacks)
     expect(payload.trace.samples).toEqual(mockedRumProfilerTrace.samples)
+  })
+
+  it('should not start a new profiler on beforeunload when paused', async () => {
+    const { profiler, instances } = setupProfiler()
+    profiler.start()
+    setVisibilityState('hidden')
+    expect(profiler.isPaused()).toBe(true)
+    await waitNextMicrotask()
+    expect(emitPayloadSpy).toHaveBeenCalledTimes(1)
+
+    window.dispatchEvent(createNewEvent('beforeunload'))
+    await waitNextMicrotask()
+
+    expect(profiler.isPaused()).toBe(true)
+    expect(instances.size).toBe(1)
+    expect(emitPayloadSpy).toHaveBeenCalledTimes(1)
   })
 
   it('should collect long task happening during a profiling session', async () => {
@@ -945,7 +985,7 @@ describe('profiler', () => {
     expect(emitPayloadSpy.calls.count()).toBe(3)
   })
 
-  it('should not restart profiling on session renewal if profiler was manually stopped', async () => {
+  it('should not restart profiling on session renewal after cleanup', async () => {
     const { profiler, profilingContextManager } = setupProfiler()
 
     profiler.start()
@@ -955,7 +995,7 @@ describe('profiler', () => {
 
     expect(profilingContextManager.get()?.status).toBe('running')
 
-    // Manually stop the profiler (not via session expiration) - sync
+    // Clean up the profiler.
     profiler.stop()
 
     expect(profiler.isStopped()).toBe(true)
@@ -967,7 +1007,7 @@ describe('profiler', () => {
     // Wait a bit to ensure profiler doesn't restart
     await new Promise((resolve) => setTimeout(resolve, 100))
 
-    // Profiler should remain stopped - manual stop should not be overridden by session renewal
+    // Cleanup removes the session subscriptions, so renewal cannot restart profiling.
     expect(profiler.isStopped()).toBe(true)
     expect(profilingContextManager.get()?.status).toBe('stopped')
   })
@@ -1007,7 +1047,7 @@ describe('profiler', () => {
     expect(profiler.isStopped()).toBe(true)
   })
 
-  it('should not restart profiling on session renewal if user called stop after session expiration', async () => {
+  it('should not restart profiling on session renewal after cleanup following session expiration', async () => {
     const { profiler, profilingContextManager } = setupProfiler()
 
     profiler.start()
@@ -1023,7 +1063,7 @@ describe('profiler', () => {
     expect(profiler.isStopped()).toBe(true)
     expect(profilingContextManager.get()?.status).toBe('stopped')
 
-    // User explicitly stops the profiler after session expiration
+    // Clean up the profiler after session expiration.
     profiler.stop()
 
     expect(profiler.isStopped()).toBe(true)
@@ -1031,9 +1071,24 @@ describe('profiler', () => {
     // Session is renewed — start() is called synchronously, so no need to wait
     lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
 
-    // Profiler should remain stopped - user's explicit stop should take priority over session expiration
+    // Cleanup removes the session subscriptions even when profiling was already stopped.
     expect(profiler.isStopped()).toBe(true)
     expect(profilingContextManager.get()?.status).toBe('stopped')
+  })
+
+  it('should handle session renewal after explicitly restarting following cleanup', () => {
+    const { profiler } = setupProfiler()
+
+    profiler.start()
+    profiler.stop()
+    profiler.start()
+
+    expireSession()
+    expect(profiler.isStopped()).toBe(true)
+
+    lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+    expect(profiler.isRunning()).toBe(true)
+    expect(checkProfilingQuotaSpy.calls.count()).toBe(3)
   })
 
   it('should not restart profiling on session renewal when new session is not sampled for profiling', async () => {
@@ -1590,7 +1645,7 @@ describe('profiler', () => {
       profiler.stop()
     })
 
-    it('should NOT restart profiler on SESSION_RENEWED after stopped-by-user', async () => {
+    it('should not restart profiler on SESSION_RENEWED after cleanup', async () => {
       // default spy already returns quota-ok
       const { profiler } = setupProfiler()
 
