@@ -2,7 +2,7 @@
 import '@angular/compiler'
 import type { EnvironmentProviders } from '@angular/core'
 import { provideLocationMocks } from '@angular/common/testing'
-import { Router, provideRouter } from '@angular/router'
+import { Router, defaultUrlMatcher, provideRouter, type UrlMatcher } from '@angular/router'
 import { createTestApplication } from '../../../test/createTestApplication'
 import { initializeAngularPlugin } from '../../../test/initializeAngularPlugin'
 import { provideDatadogRouter, provideNoopDatadogRouter } from './provideDatadogRouter'
@@ -34,12 +34,29 @@ describe('provideDatadogRouter', () => {
     return applicationRef.injector.get(Router)
   }
 
+  // Matcher route equivalent to `path: ':name/p/:code'`
+  const customMatcher: UrlMatcher = (segments, group, route) =>
+    defaultUrlMatcher(segments, group, { ...route, path: ':name/p/:code' })
+
   it('creates a new view when the router navigates', async () => {
     const router = await createRouter([provideDatadogRouter()])
 
     await router.navigateByUrl('/user/42?tab=1')
 
     expect(startViewSpy).toHaveBeenCalledOnceWith({ name: '/user/:id', url: '/user/42?tab=1' })
+  })
+
+  it('creates a view named after the route pattern for matcher routes', async () => {
+    const applicationRef = await createTestApplication([
+      provideRouter([{ matcher: customMatcher, children: [] }]),
+      provideLocationMocks(),
+      [provideDatadogRouter()],
+    ])
+    const router = applicationRef.injector.get(Router)
+
+    await router.navigateByUrl('/foo/p/42')
+
+    expect(startViewSpy).toHaveBeenCalledOnceWith({ name: '/:name/p/:code', url: '/foo/p/42' })
   })
 
   it('does not create a new view when only the query string changes', async () => {
