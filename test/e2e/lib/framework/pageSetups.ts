@@ -49,6 +49,7 @@ export interface CallerLocation {
 
 export interface WorkerOptions {
   importScripts?: boolean
+  profiling?: boolean
   rumSdk?: string
   rumConfiguration?: RumInitConfiguration
   rumInit: (initConfiguration: RumInitConfiguration) => void
@@ -251,6 +252,22 @@ export function appSetup(options: SetupOptions, servers: Servers, appName: strin
 export function workerSetup(setupOptions: SetupOptions, servers: Servers) {
   const { worker, context } = setupOptions
   let setup = ''
+
+  if (worker?.profiling) {
+    // Must run first: `startWorkerProfiling()` registers a capturing `message` listener that
+    // swallows the main-thread handshake via `stopImmediatePropagation()`, so it needs to be
+    // registered before any other `onmessage` handler.
+    //
+    // Profiling workers are always classic (importScripts) workers: on current Chromium, the
+    // `Document-Policy: js-profiling` response header of a network worker script is only
+    // honored for classic workers (module workers require a newer build).
+    // The bundle exposes its API on the `DD_RUM_WORKER_PROFILING` global (its webpack exports are
+    // dropped).
+    setup += js`
+      importScripts('/datadog-rum-worker-profiling-worker.js');
+      self.workerProfiler = self.DD_RUM_WORKER_PROFILING.startWorkerProfiling();
+    `
+  }
 
   if (worker?.logsConfiguration) {
     setup += js`

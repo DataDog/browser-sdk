@@ -68,6 +68,9 @@ export function createMockServerApp(servers: Servers, setup: string, setupOption
   })
 
   app.get('/sw.js', (_req, res) => {
+    if (_req.query['js-profiling'] === 'true') {
+      res.header('Document-Policy', 'js-profiling')
+    }
     res.contentType('application/javascript').send(
       workerSetup(
         {
@@ -217,6 +220,17 @@ export function createMockServerApp(servers: Servers, setup: string, setupOption
     )
     res.send(setup)
     res.end()
+  })
+
+  // Web Worker Profiling subpath bundles: must be matched before the generic
+  // `datadog-<package>.js` route below, which would otherwise derive a wrong package name
+  // (`browser-rum-worker-profiling-worker`) from the URL.
+  app.get(/^\/(?:chunks\/)?(?:[\w-]+-)?datadog-rum-worker-profiling(?:-worker)?\.js$/, (req, res) => {
+    if (process.env.CI) {
+      res.sendFile(getSdkBundlePath('browser-rum', req.originalUrl))
+    } else {
+      forwardToDevServer(req.originalUrl, res)
+    }
   })
 
   app.get(/datadog-(?<packageName>[a-z-]*)\.js/, (req, res) => {
