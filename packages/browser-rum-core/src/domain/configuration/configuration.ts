@@ -408,6 +408,28 @@ export interface RumInitConfiguration extends InitConfiguration {
   betaTrackSoftNavigations?: boolean | undefined
 
   /**
+   * Enables collection of aggregated interaction signals that help tell automated (agentic) traffic
+   * apart from human traffic. Actions get mouse movement aggregates (on mouse click actions only —
+   * touch, pen, and keyboard-activated clicks are excluded: sampled move count, time since the last
+   * move, coalesced event count and pointerdown jump distance), key counts and key timing
+   * aggregates (interval and hold time statistics, only sent with at least 5 samples, including from
+   * fields masked as `mask-user-input`), text input, paste and autofill counts, counts of form
+   * submits, document scrolls and route changes without a recent gesture, and the count of
+   * untrusted (script-dispatched) device and input events ignored by the SDK.
+   *
+   * Scroll and route-change counters are supplementary interaction context: programmatic or
+   * browser-restored scrolls and full-page navigations are normal in human sessions and must not be
+   * treated as standalone automation evidence.
+   *
+   * Key values, text and coordinates are never collected. Fields under the `mask`, `hidden`,
+   * `ignore` or `mask-unless-allowlisted` privacy levels (passwords, credit cards...) are skipped.
+   *
+   * @category Beta
+   * @defaultValue false
+   */
+  betaTrackAgentSignals?: boolean | undefined
+
+  /**
    * [Internal option] Disable automatic view metrics (FCP, LCP, CLS, INP, scroll, loading time, …).
    * Manual view loading time (`setViewLoadingTime()`) is always collected.
    *
@@ -531,6 +553,7 @@ export const RUM_SCHEMA = {
   betaEnableViewUpdates: { type: 'boolean' },
   betaTrackWebSockets: { type: 'boolean', default: false, strict: false },
   betaTrackSoftNavigations: { type: 'boolean', default: false, strict: false },
+  betaTrackAgentSignals: { type: 'boolean', default: false, strict: false },
   trackViewMetricsManually: { type: 'boolean', default: false, strict: false },
   enablePrivacyForActionName: { type: 'boolean', default: true },
   propagateTraceBaggage: { type: 'boolean', default: true },
