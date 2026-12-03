@@ -95,8 +95,8 @@ export interface ReactEventAttributes {
   // View: its commits grouped by interaction, and how many interactions were left out.
   ix?: InteractionEntry[]
   ixd?: number
-  // View, final update only: the components mounted during the view, with the most instances
-  // live at once, and how many components were left out.
+  // View: the components mounted during the view, with the most instances live at once, and how
+  // many components were left out. On every update: the latest one replaces the others.
   seen?: Record<string, number>
   seend?: number
 }
@@ -130,8 +130,7 @@ export function getReactEventAttributes(
   startTime: RelativeTime,
   duration: Duration | undefined,
   findActionTargetDescriptions: FindActionTargetDescriptions | undefined,
-  viewName?: string,
-  isViewActive?: boolean
+  viewName?: string
 ): ReactEventAttributes | undefined {
   switch (eventType) {
     case 'action': {
@@ -145,8 +144,7 @@ export function getReactEventAttributes(
       const end = addDuration(startTime, duration ?? (0 as Duration))
       const timeline = getCommitTimeline(startTime, end)
       const interactions = getCommitInteractions(startTime, end)
-      // Sent once per view: every update would repeat a set that only grows.
-      const mounted = isViewActive === false ? getMountedComponents(startTime, end) : undefined
+      const mounted = getMountedComponents(startTime, end)
       return withDefinedKeys({
         ...getViewAttributes(domainContext as RumViewEventDomainContext, viewName),
         r: getRenderSummary(startTime, end),

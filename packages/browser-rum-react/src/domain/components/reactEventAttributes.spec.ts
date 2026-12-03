@@ -143,17 +143,9 @@ describe('view commit interactions and mounted components', () => {
     commit = startFakeRenderTracking()
   })
 
-  function getView(isViewActive: boolean) {
+  function getView() {
     const domainContext = { location: { pathname: '/feed' } as Location } as RumViewEventDomainContext
-    return getReactEventAttributes(
-      'view',
-      domainContext,
-      0 as RelativeTime,
-      relativeNow(),
-      undefined,
-      '/feed',
-      isViewActive
-    )
+    return getReactEventAttributes('view', domainContext, 0 as RelativeTime, relativeNow(), undefined, '/feed')
   }
 
   it('groups the commits of each interaction', () => {
@@ -163,14 +155,13 @@ describe('view commit interactions and mounted components', () => {
     commit()
     clock.tick(2000)
 
-    expect(getView(true)?.ix).toEqual([{ e: 'click', k: [1, 2], n: 2 }])
+    expect(getView()?.ix).toEqual([{ e: 'click', k: [1, 2], n: 2 }])
   })
 
-  it("sends the components mounted during the view on the view's final update only", () => {
+  it('sends the components mounted during the view', () => {
     commit()
     commit()
 
-    expect(getView(true)?.seen).toBeUndefined()
-    expect(getView(false)?.seen).toEqual({ stamped1: 2 })
+    expect(getView()?.seen).toEqual({ stamped1: 2 })
   })
 })

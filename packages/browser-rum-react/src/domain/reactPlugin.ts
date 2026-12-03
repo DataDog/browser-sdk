@@ -106,8 +106,7 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
           startTime,
           duration,
           globalFindActionTargetDescriptions,
-          rawRumEvent.type === 'view' ? rawRumEvent.view.name : undefined,
-          rawRumEvent.type === 'view' ? rawRumEvent.view.is_active : undefined
+          rawRumEvent.type === 'view' ? rawRumEvent.view.name : undefined
         )
         if (!buildId && !react) {
           return SKIPPED
