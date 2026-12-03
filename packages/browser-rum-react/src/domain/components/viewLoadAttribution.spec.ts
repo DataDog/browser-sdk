@@ -1,8 +1,11 @@
 import type { RelativeTime } from '@datadog/js-core/time'
+import type { RequestStartHook, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
+import { registerCleanupTask } from '@datadog/browser-core/test'
 import { createMemoryRouter } from 'react-router-dom'
 import type { RouteObject } from 'react-router-dom'
 import { initializeReactPlugin } from '../../../test/initializeReactPlugin'
 import { startReactRouterView } from '../reactRouter'
+import { reactPlugin, resetReactPlugin } from '../reactPlugin'
 import type { FindActionTargetDescriptions } from './reactEventAttributes'
 import { getReactEventAttributes, getReactRequestStartContext } from './reactEventAttributes'
 import { installFakeReactRuntime, stamp } from './reactRuntime.specHelper'
@@ -97,5 +100,40 @@ describe('view_load attribution without the router integration', () => {
     initializeReactPlugin()
 
     expect(startRequest(true)()).toBeUndefined()
+  })
+})
+
+describe('view loading state of the react plugin', () => {
+  let requestStartHook: RequestStartHook
+  let plugin: ReturnType<typeof reactPlugin>
+
+  beforeEach(() => {
+    plugin = reactPlugin({ router: true })
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
+    plugin.onInit({
+      publicApi: { startView: () => undefined } as unknown as RumPublicApi,
+      initConfiguration: {},
+      registerAssembleEventHook: () => ({ unregister: () => undefined }),
+      registerElementDescriber: () => ({ unregister: () => undefined }),
+      registerRequestStartHook: (hook: RequestStartHook) => {
+        requestStartHook = hook
+        return { unregister: () => undefined }
+      },
+    } as unknown as RumPluginOnInitOptions)
+    registerCleanupTask(resetReactPlugin)
+    navigate('/items/1')
+  })
+
+  it("counts requests started before RUM starts in the initial view's loading", () => {
+    expect(requestStartHook()).toEqual({ reactLoadingView: '/items/:id' })
+  })
+
+  it("follows RUM's view loading state once started", () => {
+    let isLoading = true
+    plugin.onRumStart({ isViewLoading: () => isLoading })
+
+    expect(requestStartHook()).toEqual({ reactLoadingView: '/items/:id' })
+    isLoading = false
+    expect(requestStartHook()).toBeUndefined()
   })
 })

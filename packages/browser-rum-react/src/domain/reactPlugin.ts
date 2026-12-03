@@ -20,6 +20,7 @@ let globalConfiguration: ReactPluginConfiguration | undefined
 let globalAddError: StartRumResult['addError'] | undefined
 let globalFindActionTargetDescriptions: FindActionTargetDescriptions | undefined
 let globalIsViewLoading: (() => boolean) | undefined
+let isRumStarted = false
 let routerType: ReactRouterType | undefined
 
 const onRumInitSubscribers: InitSubscriber[] = []
@@ -91,7 +92,7 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       if (startRenderTracking(configuration.renderSampleRate ?? 0)) {
         startInstanceTracking()
       }
-      registerRequestStartHook(() => getReactRequestStartContext(globalIsViewLoading))
+      registerRequestStartHook(() => getReactRequestStartContext(isViewLoading))
       // The build ID keys the component catalogue the backend resolves component IDs with.
       registerAssembleEventHook(({ eventType, rawRumEvent, domainContext, startTime, duration }) => {
         const buildId = getReactBuildId()
@@ -125,6 +126,7 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       globalAddError = addError
       globalFindActionTargetDescriptions = findActionTargetDescriptions
       globalIsViewLoading = isViewLoading
+      isRumStarted = true
       if (findLatestClickActionIds) {
         setActionLookup(findLatestClickActionIds)
       }
@@ -142,6 +144,12 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       }
     },
   } satisfies RumPlugin
+}
+
+// Before RUM starts, the current view is the initial one: its loading time is measured from the
+// time origin to a page activity end that RUM only starts watching once started.
+function isViewLoading() {
+  return isRumStarted ? !!globalIsViewLoading?.() : true
 }
 
 export function setReactRouterType(type: ReactRouterType) {
@@ -170,6 +178,7 @@ export function resetReactPlugin() {
   globalAddError = undefined
   globalFindActionTargetDescriptions = undefined
   globalIsViewLoading = undefined
+  isRumStarted = false
   routerType = undefined
   stopRenderTracking()
   resetExplicitContext()
