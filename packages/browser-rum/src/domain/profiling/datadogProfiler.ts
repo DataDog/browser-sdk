@@ -14,7 +14,7 @@ import type { ProfilingContextManager } from './profilingContext'
 import { takeEarlyCollectionProfiler } from './earlyCollectionProfiler'
 import type { EarlyCollectionProfiler } from './earlyCollectionProfiler'
 import { checkProfilingQuota } from './quotaCheck'
-import type { QuotaReason } from './quotaCheck'
+import type { QuotaResult } from './quotaCheck'
 import { createProfileAssembly } from './profileAssembly'
 import { createBridgeEmitter } from './transport/profilingBridge'
 import { createFormDataEmitter } from './transport/formDataEmitter'
@@ -128,25 +128,25 @@ export function createRumProfiler(
             (instance.state === 'running' || instance.state === 'paused') &&
             result.decision === 'quota_ko'
           ) {
-            stopProfiling(result.reason)
+            stopProfiling(result)
           }
         })
         .catch(monitorError)
     }
   }
 
-  function stopProfiling(quotaReason?: QuotaReason) {
+  function stopProfiling(quotaResult?: QuotaResult) {
     const previousInstance = instance
 
     // Update state synchronously so SESSION_RENEWED check works immediately
     instance = { state: 'stopped' }
 
     if (previousInstance.state === 'running') {
-      stopRunningProfiler(previousInstance, { assemble: quotaReason === undefined })
+      stopRunningProfiler(previousInstance, { assemble: quotaResult?.decision !== 'quota_ko' })
     }
 
     // Update Profiling status once the Profiler has been stopped.
-    profilingContextManager.set({ status: 'stopped', error_reason: undefined, quota_reason: quotaReason })
+    profilingContextManager.set({ status: 'stopped', error_reason: undefined, quota_reason: quotaResult?.reason })
   }
 
   function startNextProfilerInstance(earlyProfiler?: EarlyCollectionProfiler): void {
