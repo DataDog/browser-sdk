@@ -1,5 +1,5 @@
 import type { RelativeTime, Duration, ServerDuration, ClocksState } from '@datadog/js-core/time'
-import { elapsed, timeStampNow } from '@datadog/js-core/time'
+import { elapsed, relativeNow, timeStampNow } from '@datadog/js-core/time'
 import { addExperimentalFeatures, ExperimentalFeature, PageExitReason } from '@datadog/browser-core'
 import { createHook } from '@datadog/js-core/assembly'
 import { DOM_EVENT } from '@datadog/js-core/dom'
@@ -375,7 +375,6 @@ describe('pageStateHistory', () => {
         registerCleanupTask(restorePageVisibility)
       }
 
-      // DOM events carry the browser's own timeStamp, not the mocked clock: only check the order.
       function getPageStates() {
         const attributes = hook.trigger({
           eventType: 'view',
@@ -385,9 +384,18 @@ describe('pageStateHistory', () => {
         return attributes._dd.page_states.map(({ state }) => state)
       }
 
+      // The event is timed with the mocked clock: the browser's own timeStamp can be earlier than
+      // clock.relative(0), which would leave the entry out of the view. It is dispatched on document:
+      // the pageStateHistory capture listener on window still sees it, but the other listeners on
+      // window (such as the test runner's) are not told that the page exits.
+      function dispatchPageEvent(eventName: DOM_EVENT, properties: { [name: string]: unknown } = {}) {
+        clock.tick(1)
+        document.dispatchEvent(createNewEvent(eventName, { timeStamp: relativeNow(), ...properties }))
+      }
+
       function hidePage() {
         setPageVisibility('hidden')
-        window.dispatchEvent(createNewEvent(DOM_EVENT.VISIBILITY_CHANGE))
+        dispatchPageEvent(DOM_EVENT.VISIBILITY_CHANGE)
       }
 
       describe('with view_update_on_page_exit', () => {
@@ -397,7 +405,7 @@ describe('pageStateHistory', () => {
         })
 
         it('should keep terminated as the last page state when the page is hidden after pagehide', () => {
-          window.dispatchEvent(createNewEvent(DOM_EVENT.PAGE_HIDE, { persisted: false }))
+          dispatchPageEvent(DOM_EVENT.PAGE_HIDE, { persisted: false })
           hidePage()
           lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
 
@@ -406,7 +414,7 @@ describe('pageStateHistory', () => {
         })
 
         it('should keep frozen as the last page state when the page is hidden after entering the back/forward cache', () => {
-          window.dispatchEvent(createNewEvent(DOM_EVENT.PAGE_HIDE, { persisted: true }))
+          dispatchPageEvent(DOM_EVENT.PAGE_HIDE, { persisted: true })
           hidePage()
           lifeCycle.notify(LifeCycleEventType.PREPARE_URGENT_FLUSH, PageExitReason.HIDDEN)
 
@@ -416,8 +424,8 @@ describe('pageStateHistory', () => {
 
         it('should record hidden when a frozen page resumes while hidden', () => {
           hidePage()
-          window.dispatchEvent(createNewEvent(DOM_EVENT.FREEZE))
-          window.dispatchEvent(createNewEvent(DOM_EVENT.RESUME))
+          dispatchPageEvent(DOM_EVENT.FREEZE)
+          dispatchPageEvent(DOM_EVENT.RESUME)
 
           expect(getPageStates().slice(-3)).toEqual([PageState.HIDDEN, PageState.FROZEN, PageState.HIDDEN])
         })
@@ -426,7 +434,7 @@ describe('pageStateHistory', () => {
       it('should record hidden after terminated by default', () => {
         startHistory()
 
-        window.dispatchEvent(createNewEvent(DOM_EVENT.PAGE_HIDE, { persisted: false }))
+        dispatchPageEvent(DOM_EVENT.PAGE_HIDE, { persisted: false })
         hidePage()
 
         expect(getPageStates().slice(-2)).toEqual([PageState.TERMINATED, PageState.HIDDEN])
