@@ -56,7 +56,7 @@ export function startInstanceTracking() {
 }
 
 export function getInstancePath(componentId: string): InstancePath | undefined {
-  if (!isReactAdapterEnabled()) {
+  if (!isTracking || !isReactAdapterEnabled()) {
     return
   }
   if (indexedCommitCount !== commitCount) {

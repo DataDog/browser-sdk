@@ -85,8 +85,10 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
       registerRequestStartHook,
     }) {
       registerElementDescriber(describeReactElement)
-      startRenderTracking(configuration.renderSampleRate ?? 0)
-      startInstanceTracking()
+      // Instance paths cost a tree scan per commit, so they follow the render tracking sample.
+      if (startRenderTracking(configuration.renderSampleRate ?? 0)) {
+        startInstanceTracking()
+      }
       // The instance path is read when the request starts, while the component is still mounted.
       registerRequestStartHook(() => {
         const context = getCurrentReactContext()

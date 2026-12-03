@@ -161,10 +161,14 @@ export function getLastCommitId(componentId: string) {
   return lastCommitIds.get(componentId)
 }
 
-export function startRenderTracking(sampleRate: number) {
+// Returns whether this page load is sampled for render tracking.
+export function startRenderTracking(sampleRate: number): boolean {
   const devtools = (globalObject as { $dd_rc?: { v: number; devtools?: DevtoolsRuntime } }).$dd_rc?.devtools
-  if (isTracking || !devtools || Math.random() * 100 >= sampleRate) {
-    return
+  if (isTracking) {
+    return true
+  }
+  if (!devtools || Math.random() * 100 >= sampleRate) {
+    return false
   }
   isTracking = true
   startTriggerTracking()
@@ -177,6 +181,7 @@ export function startRenderTracking(sampleRate: number) {
     }
     recordCommit(root.current)
   })
+  return true
 }
 
 export function stopRenderTracking() {
