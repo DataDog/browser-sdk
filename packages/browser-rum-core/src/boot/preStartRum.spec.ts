@@ -201,7 +201,12 @@ describe('preStartRum', () => {
     strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
     await collectAsyncCalls(startSessionManagerSpy, 1)
 
-    expect(startSessionManagerSpy).toHaveBeenCalledOnceWith(jasmine.anything(), jasmine.anything(), createSessionStore)
+    expect(startSessionManagerSpy).toHaveBeenCalledOnceWith(
+      jasmine.anything(),
+      jasmine.anything(),
+      createSessionStore,
+      undefined
+    )
   })
 
   describe('init', () => {

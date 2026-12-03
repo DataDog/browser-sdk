@@ -29,7 +29,7 @@ export function shopifyAppPixelPlugin(): RumPlugin {
           Object.assign(initConfiguration, rumConfig, { plugins: initConfiguration.plugins })
           forceWorkerConfiguration(initConfiguration)
 
-          mockable(setShopifyBrowserApi)(api.browser)
+          mockable(setShopifyBrowserApi)(api.browser, api.analytics)
           initShopifyBindings(publicApi, api.analytics)
 
           resolve(undefined)

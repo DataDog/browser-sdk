@@ -415,25 +415,9 @@ test.describe('Service workers Rum', () => {
 })
 
 test.describe('Web workers Rum', () => {
-  // This scenario only verifies that the SDK initializes and sends a view in a dedicated web worker,
+  // Only checks that the app pixel SDK starts in a worker without using an unguarded browser API.
   createTest('dedicated web worker with worker rum')
-    .withWorker(
-      createWorker({ dedicated: true, importScripts: true })
-        .withRum({}, { sdk: 'rum-shopify' })
-        .withRumInit((configuration) => {
-          self.DD_RUM!.init({
-            ...configuration,
-            plugins: [{ name: 'shopify-app-pixel' }],
-            trackViewsManually: true,
-            trackUserInteractions: false,
-            trackResources: false,
-            trackLongTasks: false,
-            trackViewMetricsManually: true,
-            sessionReplaySampleRate: 0,
-            profilingSampleRate: 0,
-          })
-        })
-    )
+    .withWorker(createWorker({ dedicated: true, importScripts: true }).withShopifyAppPixel())
     .run(async ({ flushEvents, intakeRegistry, evaluateInWorker }) => {
       await evaluateInWorker(() => {
         self.DD_RUM!.startView()
