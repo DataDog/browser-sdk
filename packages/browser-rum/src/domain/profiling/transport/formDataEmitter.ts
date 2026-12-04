@@ -10,8 +10,19 @@ export function createFormDataEmitter(
   createEncoder: (streamId: DeflateEncoderStreamId) => Encoder
 ): (payload: ProfilingPayload) => void {
   const transport = createFormDataTransport(configuration, lifeCycle, createEncoder, DeflateEncoderStreamId.PROFILING)
+  let inFlightSend: Promise<void> | undefined
+
   return ({ profile, trace }: ProfilingPayload) => {
     const formPayload = { event: profile, 'wall-time.json': trace }
-    void transport.send(formPayload as unknown as TransportPayload)
+    const startSend = () => transport.send(formPayload as unknown as TransportPayload)
+    const nextSend = (inFlightSend ? inFlightSend.then(startSend, startSend) : startSend()).catch(() => {
+      // Errors are reported by transport; keep queue alive for subsequent payloads
+    })
+    inFlightSend = nextSend
+    void nextSend.then(() => {
+      if (inFlightSend === nextSend) {
+        inFlightSend = undefined
+      }
+    })
   }
 }

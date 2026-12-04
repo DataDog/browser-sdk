@@ -12,12 +12,13 @@
     "src",
     "internal",
     "internal-synthetics",
+    "worker-profiling",
     "!src/**/*.spec.ts",
     "!src/**/*.specHelper.ts"
   ],
   "scripts": {
-    "build": "node ../../scripts/build/build-package.ts --modules --worker-string --bundle datadog-rum.js --bundle datadog-rum-salesforce.js=./src/entries/salesforce.ts",
-    "build:bundle": "node ../../scripts/build/build-package.ts --worker-string --bundle datadog-rum.js --bundle datadog-rum-salesforce.js=./src/entries/salesforce.ts",
+    "build": "node ../../scripts/build/build-package.ts --modules --worker-string --bundle datadog-rum.js --bundle datadog-rum-salesforce.js=./src/entries/salesforce.ts --bundle datadog-rum-worker-profiling.js=./src/entries/workerProfilingMain.ts --bundle datadog-rum-worker-profiling-worker.js=./src/entries/workerProfiling.ts",
+    "build:bundle": "node ../../scripts/build/build-package.ts --worker-string --bundle datadog-rum.js --bundle datadog-rum-salesforce.js=./src/entries/salesforce.ts --bundle datadog-rum-worker-profiling.js=./src/entries/workerProfilingMain.ts --bundle datadog-rum-worker-profiling-worker.js=./src/entries/workerProfiling.ts",
     "prepack": "yarn build"
   },
   "dependencies": {

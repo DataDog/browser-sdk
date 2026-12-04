@@ -33,11 +33,12 @@ export interface ProfileEventAttributes {
 export function buildProfileEvent(
   profilerTrace: BrowserProfilerTrace,
   configuration: RumConfiguration,
-  sessionId: string | undefined
+  sessionId: string | undefined,
+  extraTags?: string[]
 ): BrowserProfileEvent {
   const tags = buildTags(configuration) // TODO: get that from the tagContext hook
   const profileAttributes = buildProfileEventAttributes(profilerTrace, configuration.applicationId, sessionId)
-  const profileEventTags = buildProfileEventTags(tags)
+  const profileEventTags = buildProfileEventTags(tags, extraTags)
 
   return {
     ...profileAttributes,
@@ -99,8 +100,9 @@ function extractVitalAttributes(vitals?: RumProfilerVitalEntry[]) {
   }
 }
 
-function buildProfileEventTags(tags: string[]): string[] {
+function buildProfileEventTags(tags: string[], extraTags?: string[]): string[] {
   // Tags already contains the common tags for all events. (service, env, version, etc.)
   // Here we are adding some specific-to-profiling tags.
-  return tags.concat(['language:javascript', 'runtime:chrome', 'family:chrome', 'host:browser'])
+  const baseTags = tags.concat(['language:javascript', 'runtime:chrome', 'family:chrome', 'host:browser'])
+  return extraTags?.length ? baseTags.concat(extraTags) : baseTags
 }

@@ -6,6 +6,9 @@ interface WorkerOptions {
   importScripts?: boolean
   // Run as a dedicated Web Worker (`new Worker()`) instead of a Service Worker
   dedicated?: boolean
+  // Load the `@datadog/browser-rum/worker-profiling/worker` bundle and call `startWorkerProfiling()`
+  // at the top of the generated worker script. Only supported for dedicated Web Workers.
+  profiling?: boolean | { documentPolicy?: boolean }
 }
 
 export function createWorker(options: WorkerOptions = {}) {
@@ -15,13 +18,17 @@ export function createWorker(options: WorkerOptions = {}) {
 export class Worker {
   public importScripts: boolean
   public dedicated: boolean
+  public profiling: boolean
+  public profilingDocumentPolicy: boolean
   public rumSdk: string | undefined
   public rumConfiguration: RumInitConfiguration | undefined
   public logsConfiguration: LogsInitConfiguration | undefined
 
-  constructor({ importScripts = false, dedicated = false }: WorkerOptions = {}) {
+  constructor({ importScripts = false, dedicated = false, profiling = false }: WorkerOptions = {}) {
     this.importScripts = importScripts
     this.dedicated = dedicated
+    this.profiling = Boolean(profiling)
+    this.profilingDocumentPolicy = typeof profiling === 'object' ? (profiling.documentPolicy ?? true) : true
   }
 
   public rumInit: (initConfiguration: RumInitConfiguration) => void = (configuration) => {

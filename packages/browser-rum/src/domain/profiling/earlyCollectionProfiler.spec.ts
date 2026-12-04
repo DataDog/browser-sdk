@@ -1,4 +1,5 @@
 import type { RelativeTime, TimeStamp } from '@datadog/js-core/time'
+import { isSafari } from '@datadog/browser-core'
 import { globalObject, noop } from '@datadog/js-core/util'
 import { registerCleanupTask } from '@datadog/browser-core/test'
 import {
@@ -7,7 +8,9 @@ import {
   takeEarlyCollectionProfiler,
 } from './earlyCollectionProfiler'
 
-describe('earlyCollectionProfiler', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('earlyCollectionProfiler', () => {
   interface MockProfilerInstance {
     sampleInterval: number
     stopped: boolean

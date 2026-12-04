@@ -1,9 +1,12 @@
 import { type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
+import { isSafari } from '@datadog/browser-core'
 import { LifeCycle, LifeCycleEventType, RumEventType, RumPerformanceEntryType } from '@datadog/browser-rum-core'
 import { createRawRumEvent } from '@datadog/browser-rum-core/test'
 import { createLongTaskHistory } from './longTaskHistory'
 
-describe('longTaskHistory', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('longTaskHistory', () => {
   let lifeCycle: LifeCycle
 
   beforeEach(() => {

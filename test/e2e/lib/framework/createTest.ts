@@ -270,8 +270,17 @@ class TestBuilder {
   withWorker(worker: Worker) {
     this.worker = worker
 
-    const url = worker.importScripts ? '/sw.js?importScripts=true' : '/sw.js'
-    const options = worker.importScripts ? '{}' : '{ type: "module" }'
+    let url = worker.importScripts ? '/sw.js?importScripts=true' : '/sw.js'
+    if (worker.profiling && worker.profilingDocumentPolicy) {
+      // Serve the worker script with `Document-Policy: js-profiling` so the (network-loaded)
+      // dedicated worker is allowed to use the Profiler API. Pass `documentPolicy: false` to
+      // simulate a server that does not send the header.
+      url += url.includes('?') ? '&' : '?'
+      url += 'js-profiling=true'
+    }
+    // Profiling requires a classic worker: on current Chromium, the `Document-Policy: js-profiling`
+    // header of the worker script response is only honored for classic workers.
+    const options = worker.importScripts || worker.profiling ? '{}' : '{ type: "module" }'
 
     if (worker.dedicated) {
       this.withBody(html`

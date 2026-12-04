@@ -180,7 +180,20 @@ function project(name: string, device: string) {
   return {
     name,
     metadata: { sessionName: device, name } satisfies BrowserConfiguration,
-    use: devices[device],
+    use: {
+      ...devices[device],
+      // Dedicated Web Worker JS profiling (`self.Profiler` inside `new Worker()`) is behind
+      // blink features on current Chromium. Enabling them is harmless otherwise: the main-thread
+      // Profiler API is already stable, and worker profiling only activates when a worker script
+      // response carries `Document-Policy: js-profiling`.
+      ...(name === 'chromium'
+        ? {
+            launchOptions: {
+              args: ['--enable-blink-features=DocumentPolicyInDedicatedWorker,ProfilerAPIForDedicatedWorker'],
+            },
+          }
+        : {}),
+    },
   }
 }
 

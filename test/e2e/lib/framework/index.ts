@@ -16,6 +16,7 @@ export {
   microfrontendSetup,
 } from './pageSetups'
 export { IntakeRegistry } from './intakeRegistry'
+export type { ProfileIntakeRequest } from './intakeProxyMiddleware'
 export { getTestServers, waitForServersIdle } from './httpServers'
 export type { Servers } from './httpServers'
 export type { DatadogHttpApiControl } from './serverApps/datadogHttpApi'

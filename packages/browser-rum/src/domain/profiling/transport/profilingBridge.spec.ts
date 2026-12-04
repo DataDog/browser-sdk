@@ -1,10 +1,12 @@
-import { BridgeCapability } from '@datadog/browser-core'
+import { BridgeCapability, isSafari } from '@datadog/browser-core'
 import { mockEventBridge } from '@datadog/browser-core/test'
 import { mockedTrace } from '../test-utils/mockedTrace'
 import type { ProfilingPayload } from '../types'
 import { createBridgeEmitter } from './profilingBridge'
 
-describe('createBridgeEmitter', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('createBridgeEmitter', () => {
   it('sends the payload through the bridge as a profile event', () => {
     const bridge = mockEventBridge({ capabilities: [BridgeCapability.RECORDS, BridgeCapability.PROFILES] })
     const sendSpy = spyOn(bridge, 'send')

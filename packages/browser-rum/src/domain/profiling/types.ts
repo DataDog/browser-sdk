@@ -1,5 +1,6 @@
 import type { Profiler, TimeoutId } from '@datadog/js-core/util'
 import type { ClocksState } from '@datadog/js-core/time'
+import type { ProfilerExtension } from '@datadog/browser-rum-core'
 import type { BrowserProfileEvent, BrowserProfilerTrace } from '../../types'
 
 /**
@@ -40,6 +41,7 @@ export interface RUMProfiler {
   isStopped: () => boolean
   isRunning: () => boolean
   isPaused: () => boolean
+  attachExtension: (extension: ProfilerExtension) => void
 }
 
 export interface ProfilingPayload {

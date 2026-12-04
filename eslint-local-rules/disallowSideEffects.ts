@@ -40,6 +40,8 @@ const pathsWithSideEffect = new Set([
   `${packagesRoot}/browser-logs/src/entries/main.ts`,
   `${packagesRoot}/browser-rum/src/entries/main.ts`,
   `${packagesRoot}/browser-rum/src/entries/salesforce.ts`,
+  `${packagesRoot}/browser-rum/src/entries/workerProfilingMain.ts`,
+  `${packagesRoot}/browser-rum/src/entries/workerProfiling.ts`,
   `${packagesRoot}/browser-rum-slim/src/entries/main.ts`,
   `${packagesRoot}/browser-rum-shopify/src/entries/main.ts`,
   `${packagesRoot}/browser-debugger/src/entries/main.ts`,
