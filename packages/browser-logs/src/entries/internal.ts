@@ -7,7 +7,9 @@
  * The account, user and global hooks are `startAccountContextHook`, `startUserContextHook` and
  * `startGlobalContextHook` from `@datadog/browser-core`. The global hook takes RUM's
  * `getGlobalContext` and `useContextNamespace` set to `false`, so RUM's global context lands at
- * the top level of each log, like Logs' own in standalone.
+ * the top level of each log, like Logs' own in standalone. Plugins also register
+ * `startTrackingConsentContext`, and pass the buffered data of their early capture to
+ * `startLogsEventCollection`.
  *
  * WARNING: this module is not intended for public usages, and won't follow semver for breaking
  * changes.
