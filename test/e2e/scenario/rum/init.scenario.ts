@@ -149,8 +149,8 @@ test.describe('API calls and events around init', () => {
     .withRumSlim()
     .withRumInit((configuration) => {
       window.DD_RUM!.init(configuration)
-      window.DD_RUM!.setViewContext({ foo: 'bar' })
-      window.DD_RUM!.setViewContextProperty('bar', 'foo')
+      window.DD_RUM!.setViewAttributes({ foo: 'bar' })
+      window.DD_RUM!.addViewAttribute('bar', 'foo')
 
       // context should populate the context of the children events
       window.DD_RUM!.addAction('custom action')
