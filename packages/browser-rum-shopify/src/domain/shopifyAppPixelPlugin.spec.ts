@@ -6,11 +6,19 @@ import { createFakeAnalytics, pageViewedEvent } from '../../test/mockShopifyAnal
 import { shopifyAppPixelPlugin } from './shopifyAppPixelPlugin'
 import { setShopifyBrowserApi } from './session/shopifySessionStore'
 
-function setupShopifyGlobal(settings: Record<string, unknown>) {
+const CHECKOUT_URL = 'https://shop.example/checkouts/cn/abc'
+
+function setupShopifyGlobal(settings: Record<string, unknown>, pageUrl: string) {
   const { analytics, emit } = createFakeAnalytics()
   const browser = { cookie: { get: () => Promise.resolve('id=abc'), set: () => Promise.resolve('') } }
   const shopify: ShopifyGlobal = {
-    extend: (_target, callback) => callback({ analytics, settings, browser } as unknown as ExtensionApi),
+    extend: (_target, callback) =>
+      callback({
+        analytics,
+        settings,
+        browser,
+        init: { context: { document: { location: { href: pageUrl } } } },
+      } as unknown as ExtensionApi),
   }
   ;(window as { shopify?: ShopifyGlobal }).shopify = shopify
   registerCleanupTask(() => {
@@ -19,11 +27,14 @@ function setupShopifyGlobal(settings: Record<string, unknown>) {
   return { analytics, browser, emit }
 }
 
-function setup(settings: Record<string, unknown> = {}) {
-  const { analytics, browser, emit } = setupShopifyGlobal({
-    rumConfig: JSON.stringify({ clientToken: 'token', applicationId: 'app-id' }),
-    ...settings,
-  })
+function setup(settings: Record<string, unknown> = {}, pageUrl = CHECKOUT_URL) {
+  const { analytics, browser, emit } = setupShopifyGlobal(
+    {
+      rumConfig: JSON.stringify({ clientToken: 'token', applicationId: 'app-id' }),
+      ...settings,
+    },
+    pageUrl
+  )
   const publicApi = jasmine.createSpyObj<RumPublicApi>('publicApi', ['startView'])
   const initConfiguration = {
     plugins: [{ name: 'some-plugin' }],
@@ -48,6 +59,13 @@ describe('shopifyAppPixelPlugin', () => {
 
     expect(result).toBeFalse()
     expect(displaySpy).toHaveBeenCalledOnceWith('shopifyAppPixelPlugin must run in a Shopify Web Pixel extension')
+  })
+
+  it('aborts initialization outside of checkout pages', async () => {
+    const { onInitResult, setShopifyBrowserApiSpy } = setup({}, 'https://shop.example/products/shirt')
+
+    expect(await onInitResult).toBeFalse()
+    expect(setShopifyBrowserApiSpy).not.toHaveBeenCalled()
   })
 
   for (const rumConfig of [undefined, 'not json', 'null', '[]', '"token"']) {

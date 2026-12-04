@@ -26,6 +26,7 @@ export async function unlockShopifyStorePassword(page: Page): Promise<void> {
 export function initShopifyAppPixel(configuration: RumInitConfiguration) {
   // `browser.cookie` persists nothing, so the session is in memory
   const api = {
+    init: { context: { document: { location: { href: 'https://shop.example/checkouts/cn/abc' } } } },
     settings: { rumConfig: JSON.stringify(configuration) },
     browser: { cookie: { get: () => Promise.resolve(''), set: () => Promise.resolve('') } },
     analytics: { subscribe: () => undefined },
