@@ -1,11 +1,14 @@
 import { clocksOrigin } from '@datadog/js-core/time'
+import { isSafari } from '@datadog/browser-core'
 import { RumPerformanceEntryType } from '@datadog/browser-rum-core'
 import { mockRumConfiguration } from '../../../../browser-rum-core/test'
 import type { BrowserProfilerTrace, RumViewEntry } from '../../types'
 import type { LongTaskContext } from './contexts/longTaskHistory'
 import { buildProfileEvent, buildProfileEventAttributes, type ProfileEventAttributes } from './buildProfileEvent'
 
-describe('buildProfileEventAttributes', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('buildProfileEventAttributes', () => {
   const applicationId = 'test-app-id'
   const sessionId = 'test-session-id'
 
@@ -329,7 +332,7 @@ describe('buildProfileEventAttributes', () => {
   })
 })
 
-describe('buildProfileEvent extraTags', () => {
+describeUnlessSafari('buildProfileEvent extraTags', () => {
   function createMockProfilerTrace(): BrowserProfilerTrace {
     return {
       startClocks: clocksOrigin(),

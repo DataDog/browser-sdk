@@ -1,7 +1,10 @@
 import { mockSourceCodeContext } from '@datadog/browser-core/test'
+import { isSafari } from '@datadog/browser-core'
 import { buildProfilerDebugIds } from './profilerDebugIds'
 
-describe('buildProfilerDebugIds', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('buildProfilerDebugIds', () => {
   it('should resolve matching resources to { resourceId, debugId }', () => {
     const url = 'http://example.com/resource1.js'
     mockSourceCodeContext({ [`Error: ctx\n    at fn (${url}:1:1)`]: { ddDebugId: 'debug-id-1' } })

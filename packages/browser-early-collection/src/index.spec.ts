@@ -1,9 +1,13 @@
 import type { ProfilerInitOptions } from '@datadog/js-core/util'
+import { isSafari } from '@datadog/browser-core'
 import { registerCleanupTask } from '@datadog/browser-core/test'
 import type { EarlyCollectionGlobalV1 } from './index'
 import { startEarlyCollection } from './index'
 
-describe('early collection', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+
+describeUnlessSafari('early collection', () => {
   function startAndCleanup(): EarlyCollectionGlobalV1 {
     startEarlyCollection()
     const earlyCollection = readEarlyCollection()

@@ -10,7 +10,7 @@ import {
 import type { ClocksState, Duration } from '@datadog/js-core/time'
 import { deepClone, globalObject, type Profiler, type ProfilerTrace } from '@datadog/js-core/util'
 
-import { BridgeCapability, createIdentityEncoder, createValueHistory } from '@datadog/browser-core'
+import { BridgeCapability, createIdentityEncoder, createValueHistory, isSafari } from '@datadog/browser-core'
 import type { ViewHistoryEntry } from '@datadog/browser-rum-core'
 import {
   LifeCycle,
@@ -53,7 +53,9 @@ import { createActionHistory } from './contexts/actionHistory'
 import type { VitalContext } from './contexts/vitalHistory'
 import { createVitalHistory } from './contexts/vitalHistory'
 
-describe('profiler', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('profiler', () => {
   let emitPayloadSpy: jasmine.Spy
   let checkProfilingQuotaSpy: jasmine.Spy
 

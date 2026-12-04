@@ -1,5 +1,5 @@
 import { relativeNow, timeStampNow } from '@datadog/js-core/time'
-import { createIdentityEncoder } from '@datadog/browser-core'
+import { createIdentityEncoder, isSafari } from '@datadog/browser-core'
 import { interceptRequests, DEFAULT_FETCH_MOCK, readFormDataRequest } from '@datadog/browser-core/test'
 import { LifeCycle } from '@datadog/browser-rum-core'
 import { mockRumConfiguration } from '@datadog/browser-rum-core/test'
@@ -8,7 +8,9 @@ import { createDeflateEncoder } from '../../deflate'
 import { mockedTrace } from '../test-utils/mockedTrace'
 import { createFormDataEmitter } from './formDataEmitter'
 
-describe('createFormDataEmitter', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('createFormDataEmitter', () => {
   let interceptor: ReturnType<typeof interceptRequests>
 
   beforeEach(() => {

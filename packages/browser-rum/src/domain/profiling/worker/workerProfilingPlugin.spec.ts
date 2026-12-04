@@ -1,4 +1,5 @@
 import { deepClone, globalObject } from '@datadog/js-core/util'
+import { isSafari } from '@datadog/browser-core'
 import { clocksNow, clocksOrigin } from '@datadog/js-core/time'
 import type { RelativeTime, TimeStamp } from '@datadog/js-core/time'
 import type {
@@ -34,7 +35,9 @@ function createMockWorker() {
   }
 }
 
-describe('workerProfilingPlugin', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('workerProfilingPlugin', () => {
   afterEach(() => {
     resetWorkerProfilingPlugin()
   })
@@ -169,7 +172,7 @@ describe('workerProfilingPlugin', () => {
   })
 })
 
-describe('buildWorkerProfilerDebugIds', () => {
+describeUnlessSafari('buildWorkerProfilerDebugIds', () => {
   it('resolves worker resource debug IDs from forwarded sourceCodeContext', () => {
     const workerUrl = 'http://example.com/worker.js'
     const otherUrl = 'http://example.com/other.js'

@@ -1,4 +1,4 @@
-import { BridgeCapability, createIdentityEncoder } from '@datadog/browser-core'
+import { BridgeCapability, createIdentityEncoder, isSafari } from '@datadog/browser-core'
 import { deepClone, globalObject } from '@datadog/js-core/util'
 import {
   MID_HASH_UUID,
@@ -19,7 +19,9 @@ import { isProfilingSupported } from '../domain/profiling/profilingSupported'
 import { makeProfilerApi } from './profilerApi'
 import { lazyLoadProfiler } from './lazyLoadProfiler'
 
-describe('profilerApi', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('profilerApi', () => {
   describe('deterministic sampling', () => {
     it('should apply the correction factor for chained sampling on the profiling sample rate', () => {
       // MID_HASH_UUID has a hash of ~50.7%. With sessionSampleRate=60 and profilingSampleRate=60:

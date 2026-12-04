@@ -1,6 +1,6 @@
 import { deepClone } from '@datadog/js-core/util'
 import type { Profiler, ProfilerConstructor, ProfilerTrace } from '@datadog/js-core/util'
-import { createIdentityEncoder, display } from '@datadog/browser-core'
+import { createIdentityEncoder, display, isSafari } from '@datadog/browser-core'
 import { LifeCycle, createHooks } from '@datadog/browser-rum-core'
 import {
   createSessionManagerMock,
@@ -105,7 +105,9 @@ async function waitForCondition(predicate: () => boolean, timeoutMs = 1000): Pro
   }
 }
 
-describe('workerProfilerCoordinator', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('workerProfilerCoordinator', () => {
   afterEach(() => {
     restorePageVisibility()
     resetWorkerProfilingPlugin()

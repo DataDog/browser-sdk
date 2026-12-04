@@ -1,4 +1,5 @@
 import { deepClone } from '@datadog/js-core/util'
+import { isSafari } from '@datadog/browser-core'
 import { clocksNow, clocksOrigin } from '@datadog/js-core/time'
 import type { Duration } from '@datadog/js-core/time'
 import { LifeCycle, LifeCycleEventType, RumEventType, RumPerformanceEntryType } from '@datadog/browser-rum-core'
@@ -8,7 +9,9 @@ import { mockedTrace } from './test-utils/mockedTrace'
 import { createProfileAssembly } from './profileAssembly'
 import type { ProfilingPayload } from './types'
 
-describe('createProfileAssembly', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('createProfileAssembly', () => {
   function setupAssembly(mainThreadId = 'main-thread-1') {
     const emitPayload = jasmine.createSpy<(payload: ProfilingPayload) => void>('emitPayload')
     const lifeCycle = new LifeCycle()
