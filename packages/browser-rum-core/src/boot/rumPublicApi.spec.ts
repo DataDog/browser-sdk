@@ -27,6 +27,7 @@ import {
   replaceMockable,
   replaceMockableWithSpy,
   createStartSessionManagerMock,
+  MOCK_SESSION_ID,
 } from '@datadog/browser-core/test'
 import type { RumPlugin } from '../domain/plugins'
 import { noopRecorderApi, noopProfilerApi } from '../../test'
@@ -954,6 +955,21 @@ describe('rum public api', () => {
       expect(addFeatureFlagEvaluationSpy).toHaveBeenCalledTimes(1)
       expect(addFeatureFlagEvaluationSpy.calls.argsFor(0)).toEqual(['feature', 'foo'])
       expect(displaySpy).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('getCurrentSessionId', () => {
+    it('should return undefined before init', () => {
+      const { rumPublicApi } = makeRumPublicApiWithDefaults()
+      expect(rumPublicApi.getCurrentSessionId()).toBeUndefined()
+    })
+
+    it('should return the id of the current session once RUM has started', async () => {
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults()
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(startRumSpy, 1)
+
+      expect(rumPublicApi.getCurrentSessionId()).toBe(MOCK_SESSION_ID)
     })
   })
 

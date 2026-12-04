@@ -374,6 +374,31 @@ describe('validateAndBuildRumConfiguration', () => {
     })
   })
 
+  describe('trackViews', () => {
+    it('tracks views automatically by default', () => {
+      expect(validateAndBuildRumConfiguration(DEFAULT_INIT_CONFIGURATION)!.trackViewsManually).toBeFalse()
+    })
+
+    it('tracks views manually when set to false', () => {
+      expect(
+        validateAndBuildRumConfiguration({ ...DEFAULT_INIT_CONFIGURATION, trackViews: false })!.trackViewsManually
+      ).toBeTrue()
+    })
+
+    it('keeps tracking views manually when trackViewsManually is set', () => {
+      expect(
+        validateAndBuildRumConfiguration({ ...DEFAULT_INIT_CONFIGURATION, trackViews: true, trackViewsManually: true })!
+          .trackViewsManually
+      ).toBeTrue()
+    })
+
+    it('is serialized as track_views_manually', () => {
+      expect(
+        serializeRumConfiguration({ ...DEFAULT_INIT_CONFIGURATION, trackViews: false }).track_views_manually
+      ).toBeTrue()
+    })
+  })
+
   describe('startSessionReplayRecordingManually', () => {
     it('defaults to false', () => {
       expect(
@@ -1199,6 +1224,7 @@ describe('serializeRumConfiguration', () => {
       trackUserInteractions: true,
       actionNameAttribute: 'test-id',
       trackViewsManually: true,
+      trackViews: true,
       trackResources: true,
       trackLongTasks: true,
       remoteConfigurationId: '123',
@@ -1232,7 +1258,13 @@ describe('serializeRumConfiguration', () => {
             // field. The `remote_configuration` telemetry field is unrelated: it carries the sync
             // metadata of the applied version, which does not come from the init configuration.
             // `trackViewMetricsManually` is an internal option, not serialized as configuration telemetry.
-            Key extends 'applicationId' | 'subdomain' | 'remoteConfiguration' | 'trackViewMetricsManually'
+            Key extends
+                | 'applicationId'
+                | 'subdomain'
+                | 'remoteConfiguration'
+                | 'trackViewMetricsManually'
+                // Serialized as track_views_manually
+                | 'trackViews'
             ? never
             : CamelToSnakeCase<Key>
     // By specifying the type here, we can ensure that serializeConfiguration is returning an

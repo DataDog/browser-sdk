@@ -286,6 +286,15 @@ export interface RumInitConfiguration extends InitConfiguration {
   trackViewsManually?: boolean | undefined
 
   /**
+   * Create RUM views automatically on page loads and route changes. Set it to `false` to start
+   * views yourself with `startView()`. `trackViewsManually: true` also turns it off.
+   *
+   * @category Data Collection
+   * @defaultValue true
+   */
+  trackViews?: boolean | undefined
+
+  /**
    * Enables collection of resource events.
    *
    * @category Data Collection
@@ -528,6 +537,7 @@ export const RUM_SCHEMA = {
   trackResources: { type: 'boolean', default: true, strict: false },
   trackLongTasks: { type: 'boolean', default: true, strict: false },
   trackViewsManually: { type: 'boolean', default: false, strict: false },
+  trackViews: { type: 'boolean', strict: false },
   betaEnableViewUpdates: { type: 'boolean' },
   betaTrackWebSockets: { type: 'boolean', default: false, strict: false },
   betaTrackSoftNavigations: { type: 'boolean', default: false, strict: false },
@@ -671,6 +681,8 @@ export function validateAndBuildRumConfiguration(
   return {
     ...config,
     service: config.service || config.applicationId,
+    // Framework plugins set trackViewsManually, so it keeps working when trackViews is also set.
+    trackViewsManually: config.trackViewsManually || config.trackViews === false,
     storeContextsAcrossPages: config.storeAttributesAcrossPages ?? config.storeContextsAcrossPages,
     sessionReplayCanvasRecording,
     betaEnableViewUpdates: isViewUpdatesEnabled(config.betaEnableViewUpdates, config.proxy, sdkName),
@@ -859,7 +871,7 @@ export function serializeRumConfiguration(
     use_excluded_activity_urls: isNonEmptyArray(configuration.excludedActivityUrls),
     use_worker_url: !!configuration.workerUrl,
     compress_intake_requests: configuration.compressIntakeRequests,
-    track_views_manually: configuration.trackViewsManually,
+    track_views_manually: configuration.trackViews === false || configuration.trackViewsManually,
     track_user_interactions: configuration.trackUserInteractions,
     track_resources: configuration.trackResources,
     track_long_task: configuration.trackLongTasks,
