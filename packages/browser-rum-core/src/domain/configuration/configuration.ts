@@ -409,7 +409,7 @@ export interface RumInitConfiguration extends InitConfiguration {
 
   /**
    * [Internal option] Disable automatic view metrics (FCP, LCP, CLS, INP, scroll, loading time, …).
-   * Manual view loading time (`setViewLoadingTime()`) is always collected.
+   * Manual view loading time (`addViewLoadingTime()`) is always collected.
    *
    * @internal
    */

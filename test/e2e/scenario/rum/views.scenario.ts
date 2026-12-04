@@ -18,7 +18,7 @@ test.describe('rum views', () => {
   createTest('collects only manual view metrics when trackViewMetricsManually is enabled')
     .withRum({ trackViewMetricsManually: true })
     .withRumSlim()
-    .withBody(html`<button onclick="DD_RUM.setViewLoadingTime()">Set loading time</button>`)
+    .withBody(html`<button onclick="DD_RUM.addViewLoadingTime()">Set loading time</button>`)
     .run(async ({ flushEvents, intakeRegistry, page }) => {
       await page.evaluate(() => {
         window.DD_RUM!.startView('manual loading time')
