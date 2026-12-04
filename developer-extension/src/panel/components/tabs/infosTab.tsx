@@ -319,12 +319,10 @@ function formatSessionType(value: string, ...labels: string[]) {
 }
 
 function endSession() {
-  const fourHours = 1000 * 60 * 60 * 4
-  const expires = new Date(Date.now() + fourHours).toUTCString()
 
   evalInWindow(
     `
-      document.cookie = '_dd_s=isExpired=1; expires=${expires}; path=/'
+      DD_RUM.stopSession()
     `
   ).catch((error) => logger.error('Error while ending session:', error))
 }
