@@ -179,6 +179,35 @@ export interface RawRumViewEvent {
   }
 }
 
+export interface ActionAgentSignalsServer {
+  keydown_count: number
+  input_count: number
+  input_without_keydown_count: number
+  paste_count: number
+  autofill_count: number
+  submit_without_gesture_count: number
+  // Supplementary interaction context, not standalone automation evidence (programmatic and
+  // browser-restored scrolls are normal in human sessions).
+  scroll_max_step_px: number
+  scroll_without_gesture_count: number
+  // Supplementary interaction context for SPA route changes, not standalone automation evidence
+  // (full-page navigations are not route changes and are not automation evidence).
+  route_change_without_gesture_count: number
+  route_change_time_since_gesture_ms?: number
+  // Untrusted device and input events ignored by the SDK. Absent when untrusted events are allowed.
+  untrusted_event_count?: number
+  // Key timing statistics are only reported with enough samples
+  key_interval_ms?: {
+    count: number
+    mean: number
+    cv: number
+  }
+  key_hold_ms?: {
+    count: number
+    mean: number
+  }
+}
+
 export interface RawRumViewUpdateEvent {
   date: TimeStamp
   type: typeof RumEventType.VIEW_UPDATE
@@ -355,9 +384,23 @@ export interface RawRumActionEvent {
         y: number
       }
       pointer_up_delay?: Duration
+      pointer?: ActionPointerSignalsServer
+      signals?: ActionAgentSignalsServer
     }
   }
   context?: Context
+}
+
+// `_dd.action.pointer` is only emitted on mouse pointer clicks (non-mouse pointers and
+// keyboard-activated clicks omit it).
+export interface ActionPointerSignalsServer {
+  pointer_type: string
+  // Moves sampled with a 50 ms leading-edge throttle since the previous primary mouse pointerdown
+  move_sample_count?: number
+  time_since_last_move_ms?: number
+  // Largest coalesced events batch of the sampled moves, clamped to 2
+  coalesced_max_count?: number
+  down_jump_px?: number
 }
 
 export const ActionType = {

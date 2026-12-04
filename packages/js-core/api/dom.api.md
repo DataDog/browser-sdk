@@ -19,6 +19,9 @@ export function addEventListeners<Target extends EventTarget, EventName extends 
     stop: () => void;
 };
 
+// @internal
+export function areUntrustedEventsAllowed(): boolean;
+
 // @public
 export interface AttributesMutationRecord {
     attributeName: string;
@@ -59,6 +62,7 @@ export const enum DOM_EVENT {
     HASH_CHANGE = "hashchange",
     INPUT = "input",
     KEY_DOWN = "keydown",
+    KEY_UP = "keyup",
     LOAD = "load",
     MOUSE_DOWN = "mousedown",
     MOUSE_MOVE = "mousemove",
@@ -69,6 +73,7 @@ export const enum DOM_EVENT {
     PLAY = "play",
     POINTER_CANCEL = "pointercancel",
     POINTER_DOWN = "pointerdown",
+    POINTER_MOVE = "pointermove",
     POINTER_UP = "pointerup",
     POP_STATE = "popstate",
     RESIZE = "resize",
@@ -77,16 +82,21 @@ export const enum DOM_EVENT {
     SECURITY_POLICY_VIOLATION = "securitypolicyviolation",
     SELECTION_CHANGE = "selectionchange",
     STORAGE = "storage",
+    SUBMIT = "submit",
     TOUCH_END = "touchend",
     TOUCH_MOVE = "touchmove",
     TOUCH_START = "touchstart",
     UNHANDLED_REJECTION = "unhandledrejection",
-    VISIBILITY_CHANGE = "visibilitychange"
+    VISIBILITY_CHANGE = "visibilitychange",
+    WHEEL = "wheel"
 }
 
 // @public
 function fetch_2(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 export { fetch_2 as fetch }
+
+// @internal
+export function getDroppedUntrustedEventsCount(): number;
 
 // @public
 export function getMutationObserverConstructor(): MutationObserverConstructor;
@@ -101,8 +111,14 @@ export { MutationRecord_2 as MutationRecord }
 // @internal
 export function resetAllowUntrustedEvents(): void;
 
+// @internal
+export function resetDroppedUntrustedEvents(): void;
+
 // @public
 export function setAllowUntrustedEvents(value: boolean | undefined): void;
+
+// @internal
+export function setTrackDroppedUntrustedEvents(value: boolean): void;
 
 // @public
 export type TrustableEvent<E extends Event = Event> = E & {

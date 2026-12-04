@@ -343,6 +343,82 @@ describe('trackClickActions', () => {
     expect(events.length).toBe(1)
   })
 
+  describe('agent signals', () => {
+    it('does not collect pointer signals by default', () => {
+      startClickActionsTracking()
+      emulateClick({ activity: {}, eventProperty: { pointerType: 'mouse' } })
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events[0].pointer).toBeUndefined()
+    })
+
+    // Leak detection wraps these methods for the whole spec, so they are only replaced during the callback
+    function collectEventNames(method: 'addEventListener' | 'removeEventListener', callback: () => void) {
+      const eventNames: string[] = []
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const original = EventTarget.prototype[method]
+      EventTarget.prototype[method] = function (this: EventTarget, ...args: Parameters<typeof original>) {
+        eventNames.push(args[0])
+        return original.apply(this, args)
+      }
+      try {
+        callback()
+      } finally {
+        EventTarget.prototype[method] = original
+      }
+      return eventNames
+    }
+
+    it('does not listen to pointer moves by default', () => {
+      const eventNames = collectEventNames('addEventListener', () => startClickActionsTracking())
+
+      expect(eventNames).not.toContain('pointermove')
+    })
+
+    it('stops listening to pointer moves when stopped', () => {
+      startClickActionsTracking({ betaTrackAgentSignals: true })
+
+      const eventNames = collectEventNames('removeEventListener', () => stopClickActionsTracking())
+
+      expect(eventNames).toContain('pointermove')
+    })
+
+    it('collects pointer signals when betaTrackAgentSignals is enabled', () => {
+      startClickActionsTracking({ betaTrackAgentSignals: true })
+      emulateClick({ activity: {}, eventProperty: { pointerType: 'mouse' } })
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events[0].pointer).toEqual(jasmine.objectContaining({ pointer_type: 'mouse', move_sample_count: 0 }))
+    })
+
+    it('does not attach pointer signals for non-mouse pointerdowns', () => {
+      startClickActionsTracking({ betaTrackAgentSignals: true })
+      emulateClick({ activity: {}, eventProperty: { pointerType: 'touch' } })
+      clock.tick(EXPIRE_DELAY)
+      emulateClick({ activity: {}, eventProperty: { pointerType: '' } })
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events.length).toBe(2)
+      expect(events[0].pointer).toBeUndefined()
+      expect(events[1].pointer).toBeUndefined()
+    })
+
+    it('keeps the pointer signals of the first click for a rage click', () => {
+      startClickActionsTracking({ betaTrackAgentSignals: true })
+      window.dispatchEvent(
+        createNewEvent('pointermove', { pointerType: 'mouse', isPrimary: true, clientX: 0, clientY: 0 })
+      )
+      emulateClick({ activity: { delay: 5 }, eventProperty: { pointerType: 'mouse' } })
+      emulateClick({ activity: { delay: 5 }, eventProperty: { pointerType: 'mouse' } })
+      emulateClick({ activity: { delay: 5 }, eventProperty: { pointerType: 'mouse' } })
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events.length).toBe(1)
+      expect(events[0].frustrationTypes).toContain(FrustrationType.RAGE_CLICK)
+      expect(events[0].pointer?.move_sample_count).toBe(1)
+    })
+  })
+
   describe('with enablePrivacyForActionName false', () => {
     it('extracts action name when default privacy level is mask', () => {
       startClickActionsTracking({

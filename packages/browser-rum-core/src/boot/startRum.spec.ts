@@ -1,4 +1,4 @@
-import { ONE_SECOND, toServerDuration, relativeNow, relativeToClocks } from '@datadog/js-core/time'
+import { ONE_SECOND, clocksNow, toServerDuration, relativeNow, relativeToClocks } from '@datadog/js-core/time'
 import type { Duration } from '@datadog/js-core/time'
 import type { BufferedData, SessionManager } from '@datadog/browser-core'
 import { findLast, createIdentityEncoder } from '@datadog/browser-core'
@@ -16,9 +16,9 @@ import {
 import { mockRumConfiguration, noopProfilerApi, noopRecorderApi } from '../../test'
 import { LifeCycle, LifeCycleEventType } from '../domain/lifeCycle'
 import { SESSION_KEEP_ALIVE_INTERVAL } from '../domain/view/trackViews'
-import type { RumEvent, RumViewEvent } from '../rumEvent.types'
+import type { RumActionEvent, RumEvent, RumViewEvent } from '../rumEvent.types'
 import type { RumConfiguration } from '../domain/configuration'
-import { RumEventType } from '../rawRumEvent.types'
+import { ActionType, RumEventType } from '../rawRumEvent.types'
 import { createHooks } from '../domain/hooks'
 import { startRum, startRumEventCollection } from './startRum'
 
@@ -259,5 +259,60 @@ describe('view events', () => {
       (serverRumEvent): serverRumEvent is RumViewEvent => serverRumEvent.type === RumEventType.VIEW
     )!
     expect(lastRumViewEvent._dd.sdk_name).toBe('rum')
+  })
+})
+
+describe('agent signals', () => {
+  let interceptor: ReturnType<typeof interceptRequests>
+
+  function startRumWithAgentSignals(betaTrackAgentSignals: boolean) {
+    const startResult = startRum(
+      mockRumConfiguration({ betaTrackAgentSignals }),
+      createSessionManagerMock(),
+      noopRecorderApi,
+      noopProfilerApi,
+      undefined,
+      createIdentityEncoder,
+      new BufferedObservable<BufferedData>(100),
+      createFakeTelemetryObject(),
+      createHooks(),
+      'rum'
+    )
+    registerCleanupTask(startResult.stop)
+    interceptor = interceptRequests()
+    return startResult
+  }
+
+  function getLastActionSignals() {
+    const lastRumEvents = interceptor.requests[interceptor.requests.length - 1].body
+      .split('\n')
+      .map((line) => JSON.parse(line) as RumEvent)
+    const rumActionEvent = findLast(
+      lastRumEvents,
+      (serverRumEvent): serverRumEvent is RumActionEvent => serverRumEvent.type === RumEventType.ACTION
+    )!
+    return (rumActionEvent._dd.action as { signals?: unknown } | undefined)?.signals
+  }
+
+  beforeEach(() => {
+    mockClock()
+  })
+
+  it('adds agent signals to action events when betaTrackAgentSignals is enabled', () => {
+    const { addAction } = startRumWithAgentSignals(true)
+
+    addAction({ name: 'foo', type: ActionType.CUSTOM, startClocks: clocksNow() })
+    window.dispatchEvent(createNewEvent('beforeunload'))
+
+    expect(getLastActionSignals()).toEqual(jasmine.objectContaining({ keydown_count: 0 }))
+  })
+
+  it('does not add agent signals to action events by default', () => {
+    const { addAction } = startRumWithAgentSignals(false)
+
+    addAction({ name: 'foo', type: ActionType.CUSTOM, startClocks: clocksNow() })
+    window.dispatchEvent(createNewEvent('beforeunload'))
+
+    expect(getLastActionSignals()).toBeUndefined()
   })
 })

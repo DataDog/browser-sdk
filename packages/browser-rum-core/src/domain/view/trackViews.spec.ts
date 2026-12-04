@@ -62,6 +62,15 @@ describe('track views automatically', () => {
   })
 
   describe('location changes', () => {
+    it('should create the initial view as an initial load and the next ones as route changes', () => {
+      const { getViewCreate } = viewTest
+
+      changeLocation('/bar')
+
+      expect(getViewCreate(0).loadingType).toBe(ViewLoadingType.INITIAL_LOAD)
+      expect(getViewCreate(1).loadingType).toBe(ViewLoadingType.ROUTE_CHANGE)
+    })
+
     it('should create new view on path change', () => {
       const { getViewCreateCount } = viewTest
 

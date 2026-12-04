@@ -36,6 +36,7 @@ import { startDisplayContext } from '../domain/contexts/displayContext'
 import { startVitalCollection } from '../domain/vital/vitalCollection'
 import { startCiVisibilityContext } from '../domain/contexts/ciVisibilityContext'
 import { startLongTaskCollection } from '../domain/longTask/longTaskCollection'
+import { startAgentSignalsCollection } from '../domain/agentSignals/agentSignalsCollection'
 import { startSyntheticsContext } from '../domain/contexts/syntheticsContext'
 import { startRumAssembly } from '../domain/assembly'
 import { startSessionContext } from '../domain/contexts/sessionContext'
@@ -151,6 +152,12 @@ export function startRumEventCollection(
   cleanupTasks.push(() => pageStateHistory.stop())
   const viewHistory = startViewHistory(lifeCycle)
   cleanupTasks.push(() => viewHistory.stop())
+  if (configuration.betaTrackAgentSignals) {
+    // Started before the location change observable listens to popstate events, so that back/forward
+    // navigations are known before the route change view is created
+    const agentSignalsCollection = startAgentSignalsCollection(lifeCycle, hooks, configuration)
+    cleanupTasks.push(agentSignalsCollection.stop)
+  }
   const urlContexts = startUrlContexts(lifeCycle, assembleHook, locationChangeObservable)
   cleanupTasks.push(() => urlContexts.stop())
   const featureFlagContexts = startFeatureFlagContexts(lifeCycle, assembleHook, configuration)

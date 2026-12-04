@@ -146,6 +146,7 @@ function processAction(action: AutoAction | ManualAction): RawRumEventCollectedD
                 },
                 position: action.position,
                 name_source: action.nameSource,
+                ...(action.pointer && { pointer: action.pointer }),
               },
             },
           }
