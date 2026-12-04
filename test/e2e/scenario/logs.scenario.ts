@@ -422,7 +422,7 @@ test.describe('logs', () => {
     .withLogs()
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       await page.evaluate(() => {
-        window.DD_LOGS!.logger.setContextProperty('ddtags', 'planet:mars')
+        window.DD_LOGS!.logger.addAttribute('ddtags', 'planet:mars')
         window.DD_LOGS!.logger.log('hello world!', { ddtags: 'planet:earth' })
       })
 

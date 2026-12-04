@@ -59,13 +59,13 @@ export class Logger {
 
   logImplementation(
     message: string,
-    messageContext?: object,
+    attributes?: object,
     status: StatusType = StatusType.info,
     error?: Error,
     handlingStack?: string
   ) {
     callMonitored(() => {
-      const sanitizedMessageContext = sanitize(messageContext) as Context
+      const sanitizedAttributes = sanitize(attributes) as Context
       let context: Context
       let debugIds: DebugIdEntry[] | undefined
 
@@ -84,10 +84,10 @@ export class Logger {
             error: createErrorFieldFromRawError(rawError, { includeMessage: true }),
           },
           rawError.context,
-          sanitizedMessageContext
+          sanitizedAttributes
         )
       } else {
-        context = sanitizedMessageContext
+        context = sanitizedAttributes
       }
 
       this.handleLogStrategy(
@@ -103,34 +103,81 @@ export class Logger {
     })
   }
 
-  log(message: string, messageContext?: object, status: StatusType = StatusType.info, error?: Error) {
+  log(message: string, attributes?: object, status: StatusType = StatusType.info, error?: Error) {
     let handlingStack: string | undefined
 
     if (isAuthorized(status, HandlerType.http, this)) {
       handlingStack = createHandlingStack('log')
     }
 
-    this.logImplementation(message, messageContext, status, error, handlingStack)
+    this.logImplementation(message, attributes, status, error, handlingStack)
   }
 
-  setContext(context: object) {
-    this.contextManager.setContext(context)
+  setAttributes(attributes: object) {
+    this.contextManager.setContext(attributes)
   }
 
-  getContext() {
+  getAttributes() {
     return this.contextManager.getContext()
   }
 
-  setContextProperty(key: string, value: any) {
+  addAttribute(key: string, value: any) {
     this.contextManager.setContextProperty(key, value)
   }
 
-  removeContextProperty(key: string) {
+  removeAttribute(key: string) {
     this.contextManager.removeContextProperty(key)
   }
 
-  clearContext() {
+  clearAttributes() {
     this.contextManager.clearContext()
+  }
+
+  // TODO: remove the deprecated methods below in the next major version (RUM-19580).
+
+  /**
+   * Replace all the attributes of the logger.
+   *
+   * @deprecated Use {@link Logger.setAttributes | setAttributes} instead.
+   */
+  setContext(context: object) {
+    this.setAttributes(context)
+  }
+
+  /**
+   * Get the attributes of the logger.
+   *
+   * @deprecated Use {@link Logger.getAttributes | getAttributes} instead.
+   */
+  getContext() {
+    return this.getAttributes()
+  }
+
+  /**
+   * Set or update an attribute of the logger.
+   *
+   * @deprecated Use {@link Logger.addAttribute | addAttribute} instead.
+   */
+  setContextProperty(key: string, value: any) {
+    this.addAttribute(key, value)
+  }
+
+  /**
+   * Remove an attribute of the logger.
+   *
+   * @deprecated Use {@link Logger.removeAttribute | removeAttribute} instead.
+   */
+  removeContextProperty(key: string) {
+    this.removeAttribute(key)
+  }
+
+  /**
+   * Clear the attributes of the logger.
+   *
+   * @deprecated Use {@link Logger.clearAttributes | clearAttributes} instead.
+   */
+  clearContext() {
+    this.clearAttributes()
   }
 
   addTag(key: string, value?: string) {
@@ -179,25 +226,25 @@ Logger.prototype.emerg = createLoggerMethod(StatusType.emerg)
 // note: it is safe to merge declarations as long as the methods are actually defined on the prototype
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export interface Logger {
-  ok(message: string, messageContext?: object, error?: Error): void
-  debug(message: string, messageContext?: object, error?: Error): void
-  info(message: string, messageContext?: object, error?: Error): void
-  notice(message: string, messageContext?: object, error?: Error): void
-  warn(message: string, messageContext?: object, error?: Error): void
-  error(message: string, messageContext?: object, error?: Error): void
-  critical(message: string, messageContext?: object, error?: Error): void
-  alert(message: string, messageContext?: object, error?: Error): void
-  emerg(message: string, messageContext?: object, error?: Error): void
+  ok(message: string, attributes?: object, error?: Error): void
+  debug(message: string, attributes?: object, error?: Error): void
+  info(message: string, attributes?: object, error?: Error): void
+  notice(message: string, attributes?: object, error?: Error): void
+  warn(message: string, attributes?: object, error?: Error): void
+  error(message: string, attributes?: object, error?: Error): void
+  critical(message: string, attributes?: object, error?: Error): void
+  alert(message: string, attributes?: object, error?: Error): void
+  emerg(message: string, attributes?: object, error?: Error): void
 }
 
 function createLoggerMethod(status: StatusType) {
-  return function (this: Logger, message: string, messageContext?: object, error?: Error) {
+  return function (this: Logger, message: string, attributes?: object, error?: Error) {
     let handlingStack: string | undefined
 
     if (isAuthorized(status, HandlerType.http, this)) {
       handlingStack = createHandlingStack('log')
     }
 
-    this.logImplementation(message, messageContext, status, error, handlingStack)
+    this.logImplementation(message, attributes, status, error, handlingStack)
   }
 }

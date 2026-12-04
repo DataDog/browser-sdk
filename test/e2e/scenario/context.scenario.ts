@@ -31,9 +31,9 @@ test.describe('user, account and global context', () => {
   createTest('should be included in all logs')
     .withLogs()
     .withLogsInit((configuration) => {
-      window.DD_LOGS!.setUser({ id: '123', name: 'user' })
-      window.DD_LOGS!.setAccount({ id: '123', name: 'account' })
-      window.DD_LOGS!.setGlobalContext({ foo: 'bar' })
+      window.DD_LOGS!.setUserInfo({ id: '123', name: 'user' })
+      window.DD_LOGS!.setAccountInfo({ id: '123', name: 'account' })
+      window.DD_LOGS!.setAttributes({ foo: 'bar' })
 
       window.DD_LOGS!.init(configuration)
       window.DD_LOGS!.logger.log('hello')

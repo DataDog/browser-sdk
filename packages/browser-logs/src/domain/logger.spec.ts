@@ -255,7 +255,39 @@ describe('Logger', () => {
     })
   })
 
-  describe('context methods', () => {
+  describe('attribute methods', () => {
+    beforeEach(() => {
+      const loggerContext = { foo: 'bar' }
+      logger = new Logger(handleLogSpy, undefined, HandlerType.http, StatusType.debug, loggerContext)
+    })
+
+    it('getAttributes should return the attributes', () => {
+      expect(logger.getAttributes()).toEqual({ foo: 'bar' })
+    })
+
+    it('setAttributes should overwrite all the attributes', () => {
+      logger.setAttributes({ qux: 'qix' })
+      expect(logger.getAttributes()).toEqual({ qux: 'qix' })
+    })
+
+    it('addAttribute should set an attribute', () => {
+      logger.addAttribute('qux', 'qix')
+      expect(logger.getAttributes()).toEqual({ foo: 'bar', qux: 'qix' })
+    })
+
+    it('removeAttribute should remove an attribute', () => {
+      logger.removeAttribute('foo')
+      expect(logger.getAttributes()).toEqual({})
+    })
+
+    it('clearAttributes should clear the attributes', () => {
+      logger.clearAttributes()
+      expect(logger.getAttributes()).toEqual({})
+    })
+  })
+
+  // TODO: remove in the next major version (RUM-19580).
+  describe('deprecated context methods', () => {
     beforeEach(() => {
       const loggerContext = { foo: 'bar' }
       logger = new Logger(handleLogSpy, undefined, HandlerType.http, StatusType.debug, loggerContext)
@@ -267,22 +299,22 @@ describe('Logger', () => {
 
     it('setContext should overwrite the whole context', () => {
       logger.setContext({ qux: 'qix' })
-      expect(logger.getContext()).toEqual({ qux: 'qix' })
+      expect(logger.getAttributes()).toEqual({ qux: 'qix' })
     })
 
     it('setContextProperty should set a context value', () => {
       logger.setContextProperty('qux', 'qix')
-      expect(logger.getContext()).toEqual({ foo: 'bar', qux: 'qix' })
+      expect(logger.getAttributes()).toEqual({ foo: 'bar', qux: 'qix' })
     })
 
     it('removeContextProperty should remove a context value', () => {
       logger.removeContextProperty('foo')
-      expect(logger.getContext()).toEqual({})
+      expect(logger.getAttributes()).toEqual({})
     })
 
     it('clearContext should clear the context', () => {
       logger.clearContext()
-      expect(logger.getContext()).toEqual({})
+      expect(logger.getAttributes()).toEqual({})
     })
   })
 
