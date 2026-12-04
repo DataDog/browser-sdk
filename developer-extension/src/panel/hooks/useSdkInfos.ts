@@ -92,15 +92,17 @@ async function getInfos(): Promise<SdkInfos> {
           version: window.DD_RUM?.version,
           config: serializeWithFunctions(window.DD_RUM?.getInitConfiguration?.()),
           internalContext: window.DD_RUM?.getInternalContext?.(),
-          globalContext: window.DD_RUM?.getGlobalContext?.(),
-          user: window.DD_RUM?.getUser?.(),
+          // Try the common names first, and fall back to the names of older SDK versions
+          globalContext: window.DD_RUM?.getAttributes?.() ?? window.DD_RUM?.getGlobalContext?.(),
+          user: window.DD_RUM?.getUserInfo?.() ?? window.DD_RUM?.getUser?.(),
         }
 
         const logs = window.DD_LOGS && {
           version: window.DD_LOGS?.version,
           config: serializeWithFunctions(window.DD_LOGS?.getInitConfiguration?.()),
-          globalContext: window.DD_LOGS?.getGlobalContext?.(),
-          user: window.DD_LOGS?.getUser?.(),
+          // Try the common names first, and fall back to the names of older SDK versions
+          globalContext: window.DD_LOGS?.getAttributes?.() ?? window.DD_LOGS?.getGlobalContext?.(),
+          user: window.DD_LOGS?.getUserInfo?.() ?? window.DD_LOGS?.getUser?.(),
         }
 
         return { rum, logs, cookie }
