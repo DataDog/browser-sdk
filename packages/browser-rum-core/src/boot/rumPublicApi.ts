@@ -229,9 +229,9 @@ export interface RumPublicApi extends PublicApi {
    *
    * @category Data Collection
    * @param name - Name of the action
-   * @param context - Context of the action
+   * @param attributes - Attributes of the action
    */
-  addAction: (name: string, context?: object) => void
+  addAction: (name: string, attributes?: object) => void
 
   /**
    * Capture the caller's stack to attribute clicks on this element and its descendants.
@@ -320,9 +320,9 @@ export interface RumPublicApi extends PublicApi {
    *
    * @category Data Collection
    * @param error - Error. Favor sending a [Javascript Error](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error) to have a stack trace attached to the error event.
-   * @param context - Context of the error
+   * @param attributes - Attributes of the error
    */
-  addError: (error: unknown, context?: object) => void
+  addError: (error: unknown, attributes?: object) => void
 
   /**
    * Add a custom timing relative to the start of the current view,
@@ -345,6 +345,14 @@ export interface RumPublicApi extends PublicApi {
    * elapsed time since the view started. Each call replaces any previously set value (last-call-wins).
    *
    * @category Data Collection
+   */
+  addViewLoadingTime: () => void
+
+  /**
+   * [Experimental] Manually set the current view's loading time.
+   *
+   * @category Data Collection
+   * @deprecated Use {@link addViewLoadingTime} instead.
    */
   setViewLoadingTime: () => void
 
@@ -996,6 +1004,14 @@ export function makeRumPublicApi(
     strategy.addOperationStepVital(name, 'end', options, failureReason)
   })
 
+  const addViewLoadingTime = monitor(() => {
+    const callTimestamp = timeStampNow()
+    strategy.setLoadingTime(callTimestamp)
+    addTelemetryUsage({
+      feature: 'addViewLoadingTime',
+    })
+  })
+
   const setViewAttributes = monitor((attributes: Context) => {
     strategy.setViewContext(attributes)
     addTelemetryUsage({ feature: 'set-view-context' })
@@ -1156,13 +1172,13 @@ export function makeRumPublicApi(
       })
     },
 
-    addAction: (name, context) => {
+    addAction: (name, attributes) => {
       const handlingStack = createHandlingStack('action')
 
       callMonitored(() => {
         strategy.addAction({
           name: sanitize(name)!,
-          context: sanitize(context) as Context,
+          context: sanitize(attributes) as Context,
           startClocks: clocksNow(),
           type: ActionType.CUSTOM,
           handlingStack,
@@ -1212,13 +1228,13 @@ export function makeRumPublicApi(
       })
     }),
 
-    addError: (error, context) => {
+    addError: (error, attributes) => {
       const handlingStack = createHandlingStack('error')
       callMonitored(() => {
         strategy.addError({
           error, // Do not sanitize error here, it is needed unserialized by computeRawError()
           handlingStack,
-          context: sanitize(context) as Context,
+          context: sanitize(attributes) as Context,
           startClocks: clocksNow(),
         })
         addTelemetryUsage({ feature: 'add-error' })
@@ -1230,13 +1246,7 @@ export function makeRumPublicApi(
       strategy.addTiming(sanitize(name)!, time as RelativeTime | TimeStamp | undefined)
     }),
 
-    setViewLoadingTime: monitor(() => {
-      const callTimestamp = timeStampNow()
-      strategy.setLoadingTime(callTimestamp)
-      addTelemetryUsage({
-        feature: 'addViewLoadingTime',
-      })
-    }),
+    addViewLoadingTime,
 
     setAttributes,
     getAttributes,
@@ -1257,6 +1267,7 @@ export function makeRumPublicApi(
 
     // Deprecated aliases, kept for backwards compatibility.
     // TODO: remove in the next major version (RUM-19580).
+    setViewLoadingTime: addViewLoadingTime,
     setViewContext: setViewAttributes,
     setViewContextProperty: addViewAttribute,
     getViewContext: getViewAttributes,

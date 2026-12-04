@@ -827,6 +827,7 @@ describe('rum public api', () => {
   describe('deprecated aliases of the common names', () => {
     // TODO: remove in the next major version (RUM-19580).
     const ALIASES: Array<[keyof RumPublicApi, keyof RumPublicApi]> = [
+      ['setViewLoadingTime', 'addViewLoadingTime'],
       ['setViewContext', 'setViewAttributes'],
       ['setViewContextProperty', 'addViewAttribute'],
       ['getViewContext', 'getViewAttributes'],
@@ -908,7 +909,7 @@ describe('rum public api', () => {
     })
   })
 
-  describe('setViewLoadingTime', () => {
+  describe('addViewLoadingTime', () => {
     let setLoadingTimeSpy: jasmine.Spy<ReturnType<StartRum>['setLoadingTime']>
     let rumPublicApi: RumPublicApi
 
@@ -924,14 +925,14 @@ describe('rum public api', () => {
     it('should call setLoadingTime with timestamp', async () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
 
-      rumPublicApi.setViewLoadingTime()
+      rumPublicApi.addViewLoadingTime()
 
       await collectAsyncCalls(setLoadingTimeSpy, 1)
       expect(setLoadingTimeSpy).toHaveBeenCalledOnceWith(jasmine.any(Number))
     })
 
     it('should not throw when called before init', () => {
-      expect(() => rumPublicApi.setViewLoadingTime()).not.toThrow()
+      expect(() => rumPublicApi.addViewLoadingTime()).not.toThrow()
 
       expect(setLoadingTimeSpy).not.toHaveBeenCalled()
     })
