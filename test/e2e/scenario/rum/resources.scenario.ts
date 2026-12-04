@@ -564,14 +564,14 @@ test.describe('manual resources with startResource/stopResource', () => {
       expect(resourceEvents[0].resource.status_code).toBe(201)
     })
 
-  createTest('track multiple concurrent manual resources with resourceKey')
+  createTest('track multiple concurrent manual resources with key')
     .withRum()
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       await page.evaluate(() => {
-        window.DD_RUM!.startResource('https://api.example.com/data', { resourceKey: 'request1' })
-        window.DD_RUM!.startResource('https://api.example.com/data', { resourceKey: 'request2' })
-        window.DD_RUM!.stopResource('https://api.example.com/data', { resourceKey: 'request2' })
-        window.DD_RUM!.stopResource('https://api.example.com/data', { resourceKey: 'request1' })
+        window.DD_RUM!.startResource('https://api.example.com/data', { key: 'request1' })
+        window.DD_RUM!.startResource('https://api.example.com/data', { key: 'request2' })
+        window.DD_RUM!.stopResource('https://api.example.com/data', { key: 'request2' })
+        window.DD_RUM!.stopResource('https://api.example.com/data', { key: 'request1' })
       })
       await flushEvents()
 

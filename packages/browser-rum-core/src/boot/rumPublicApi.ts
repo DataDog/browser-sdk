@@ -287,7 +287,7 @@ export interface RumPublicApi extends PublicApi {
    * Start tracking a resource manually.
    *
    * Use this for network activity that the SDK cannot automatically instrument. Call {@link stopResource}
-   * with the same URL (and optional `resourceKey`) to send a RUM resource event with the elapsed duration.
+   * with the same URL (and optional `key`) to send a RUM resource event with the elapsed duration.
    *
    * @category Data Collection
    * @param url - URL of the resource
@@ -1211,7 +1211,8 @@ export function makeRumPublicApi(
         type: sanitize(options?.type) as ResourceType | undefined,
         method: sanitize(options?.method) as string | undefined,
         context: sanitize(options?.context) as Context,
-        resourceKey: options?.resourceKey,
+        // TODO: remove resourceKey in the next major version (RUM-19580).
+        resourceKey: options?.key ?? options?.resourceKey,
         tracing: options?.tracing,
       })
     }),
@@ -1223,7 +1224,8 @@ export function makeRumPublicApi(
         statusCode: options?.statusCode,
         size: options?.size,
         context: sanitize(options?.context) as Context,
-        resourceKey: options?.resourceKey,
+        // TODO: remove resourceKey in the next major version (RUM-19580).
+        resourceKey: options?.key ?? options?.resourceKey,
         tracing: options?.tracing,
       })
     }),

@@ -18,6 +18,7 @@ export const EXHAUSTIVE_INIT_CONFIGURATION: Required<InitConfiguration> = {
   sessionPersistence: ['cookie'],
   allowUntrustedEvents: true,
   storeContextsAcrossPages: true,
+  storeAttributesAcrossPages: true,
   trackingConsent: 'not-granted',
   proxy: 'proxy',
   site: 'datadoghq.com',
@@ -80,6 +81,8 @@ export type MapInitConfigurationKey<Key extends string> =
           | 'datacenter'
           | 'replica'
           | 'enableExperimentalFeatures'
+          // Serialized as store_contexts_across_pages
+          | 'storeAttributesAcrossPages'
       ? never
       : // Other keys are simply snake cased
         CamelToSnakeCase<Key>

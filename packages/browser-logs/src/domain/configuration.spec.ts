@@ -12,6 +12,36 @@ import { serializeLogsConfiguration, validateAndBuildLogsConfiguration } from '.
 const DEFAULT_INIT_CONFIGURATION = { clientToken: 'xxx' }
 
 describe('validateAndBuildLogsConfiguration', () => {
+  describe('storeAttributesAcrossPages', () => {
+    it('defaults to false', () => {
+      expect(validateAndBuildLogsConfiguration(DEFAULT_INIT_CONFIGURATION)!.storeContextsAcrossPages).toBeFalse()
+    })
+
+    it('is set to the provided value', () => {
+      expect(
+        validateAndBuildLogsConfiguration({ ...DEFAULT_INIT_CONFIGURATION, storeAttributesAcrossPages: true })!
+          .storeContextsAcrossPages
+      ).toBeTrue()
+    })
+
+    it('falls back to the deprecated storeContextsAcrossPages', () => {
+      expect(
+        validateAndBuildLogsConfiguration({ ...DEFAULT_INIT_CONFIGURATION, storeContextsAcrossPages: true })!
+          .storeContextsAcrossPages
+      ).toBeTrue()
+    })
+
+    it('takes precedence over the deprecated storeContextsAcrossPages', () => {
+      expect(
+        validateAndBuildLogsConfiguration({
+          ...DEFAULT_INIT_CONFIGURATION,
+          storeAttributesAcrossPages: false,
+          storeContextsAcrossPages: true,
+        })!.storeContextsAcrossPages
+      ).toBeFalse()
+    })
+  })
+
   describe('forwardErrorsToLogs', () => {
     it('defaults to true if the option is not provided', () => {
       expect(validateAndBuildLogsConfiguration(DEFAULT_INIT_CONFIGURATION)!.forwardErrorsToLogs).toBeTrue()
