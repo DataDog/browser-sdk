@@ -534,7 +534,7 @@ describe('rum public api', () => {
     })
   })
 
-  describe('setUser', () => {
+  describe('setUserInfo', () => {
     let addActionSpy: jasmine.Spy<ReturnType<StartRum>['addAction']>
     let displaySpy: jasmine.Spy<() => void>
     let rumPublicApi: RumPublicApi
@@ -551,9 +551,9 @@ describe('rum public api', () => {
 
     it('should attach valid objects', () => {
       const user = { id: 'foo', name: 'bar', email: 'qux', foo: { bar: 'qux' } }
-      rumPublicApi.setUser(user)
+      rumPublicApi.setUserInfo(user)
 
-      expect(rumPublicApi.getUser()).toEqual({
+      expect(rumPublicApi.getUserInfo()).toEqual({
         email: 'qux',
         foo: { bar: 'qux' },
         id: 'foo',
@@ -564,10 +564,10 @@ describe('rum public api', () => {
 
     it('should sanitize predefined properties', () => {
       const user = { id: false, name: 2, email: { bar: 'qux' } }
-      rumPublicApi.setUser(user as any)
+      rumPublicApi.setUserInfo(user as any)
       rumPublicApi.addAction('message')
 
-      expect(rumPublicApi.getUser()).toEqual({
+      expect(rumPublicApi.getUserInfo()).toEqual({
         email: '[object Object]',
         id: 'false',
         name: '2',
@@ -577,23 +577,23 @@ describe('rum public api', () => {
 
     it('should remove the user', () => {
       const user = { id: 'foo', name: 'bar', email: 'qux' }
-      rumPublicApi.setUser(user)
-      rumPublicApi.clearUser()
+      rumPublicApi.setUserInfo(user)
+      rumPublicApi.clearUserInfo()
       rumPublicApi.addAction('message')
 
-      expect(rumPublicApi.getUser()).toEqual({})
+      expect(rumPublicApi.getUserInfo()).toEqual({})
       expect(displaySpy).not.toHaveBeenCalled()
     })
 
     it('should reject non object input', () => {
-      rumPublicApi.setUser(2 as any)
-      rumPublicApi.setUser(null as any)
-      rumPublicApi.setUser(undefined as any)
+      rumPublicApi.setUserInfo(2 as any)
+      rumPublicApi.setUserInfo(null as any)
+      rumPublicApi.setUserInfo(undefined as any)
       expect(displaySpy).toHaveBeenCalledTimes(3)
     })
   })
 
-  describe('getUser', () => {
+  describe('getUserInfo', () => {
     let rumPublicApi: RumPublicApi
 
     beforeEach(() => {
@@ -601,15 +601,15 @@ describe('rum public api', () => {
     })
 
     it('should return empty object if no user has been set', () => {
-      const userClone = rumPublicApi.getUser()
+      const userClone = rumPublicApi.getUserInfo()
       expect(userClone).toEqual({})
     })
 
     it('should return a clone of the original object if set', () => {
       const user = { id: 'foo', name: 'bar', email: 'qux', foo: { bar: 'qux' } }
-      rumPublicApi.setUser(user)
-      const userClone = rumPublicApi.getUser()
-      const userClone2 = rumPublicApi.getUser()
+      rumPublicApi.setUserInfo(user)
+      const userClone = rumPublicApi.getUserInfo()
+      const userClone2 = rumPublicApi.getUserInfo()
 
       expect(userClone).not.toBe(user)
       expect(userClone).not.toBe(userClone2)
@@ -617,7 +617,7 @@ describe('rum public api', () => {
     })
   })
 
-  describe('setUserProperty', () => {
+  describe('addUserAttribute', () => {
     const user = { id: 'foo', name: 'bar', email: 'qux', foo: { bar: 'qux' } }
     const addressAttribute = { city: 'Paris' }
     let rumPublicApi: RumPublicApi
@@ -627,36 +627,36 @@ describe('rum public api', () => {
     })
 
     it('should add attribute', () => {
-      rumPublicApi.setUser(user)
-      rumPublicApi.setUserProperty('address', addressAttribute)
-      const userClone = rumPublicApi.getUser()
+      rumPublicApi.setUserInfo(user)
+      rumPublicApi.addUserAttribute('address', addressAttribute)
+      const userClone = rumPublicApi.getUserInfo()
 
       expect(userClone.address).toEqual(addressAttribute)
     })
 
     it('should not contain original reference to object', () => {
       const userDetails: { [key: string]: any } = { name: 'john' }
-      rumPublicApi.setUser(user)
-      rumPublicApi.setUserProperty('userDetails', userDetails)
+      rumPublicApi.setUserInfo(user)
+      rumPublicApi.addUserAttribute('userDetails', userDetails)
       userDetails.DOB = '11/11/1999'
-      const userClone = rumPublicApi.getUser()
+      const userClone = rumPublicApi.getUserInfo()
 
       expect(userClone.userDetails).not.toBe(userDetails)
     })
 
     it('should override attribute', () => {
-      rumPublicApi.setUser(user)
-      rumPublicApi.setUserProperty('foo', addressAttribute)
-      const userClone = rumPublicApi.getUser()
+      rumPublicApi.setUserInfo(user)
+      rumPublicApi.addUserAttribute('foo', addressAttribute)
+      const userClone = rumPublicApi.getUserInfo()
 
       expect(userClone).toEqual({ ...user, foo: addressAttribute })
     })
 
     it('should sanitize properties', () => {
-      rumPublicApi.setUserProperty('id', 123)
-      rumPublicApi.setUserProperty('name', ['Adam', 'Smith'])
-      rumPublicApi.setUserProperty('email', { foo: 'bar' })
-      const userClone = rumPublicApi.getUser()
+      rumPublicApi.addUserAttribute('id', 123)
+      rumPublicApi.addUserAttribute('name', ['Adam', 'Smith'])
+      rumPublicApi.addUserAttribute('email', { foo: 'bar' })
+      const userClone = rumPublicApi.getUserInfo()
 
       expect(userClone.id).toEqual('123')
       expect(userClone.name).toEqual('Adam,Smith')
@@ -664,7 +664,7 @@ describe('rum public api', () => {
     })
   })
 
-  describe('removeUserProperty', () => {
+  describe('removeUserAttribute', () => {
     let rumPublicApi: RumPublicApi
 
     beforeEach(() => {
@@ -674,14 +674,14 @@ describe('rum public api', () => {
     it('should remove property', () => {
       const user = { id: 'foo', name: 'bar', email: 'qux', foo: { bar: 'qux' } }
 
-      rumPublicApi.setUser(user)
-      rumPublicApi.removeUserProperty('foo')
-      const userClone = rumPublicApi.getUser()
+      rumPublicApi.setUserInfo(user)
+      rumPublicApi.removeUserAttribute('foo')
+      const userClone = rumPublicApi.getUserInfo()
       expect(userClone.foo).toBeUndefined()
     })
   })
 
-  describe('setAccount', () => {
+  describe('setAccountInfo', () => {
     let addActionSpy: jasmine.Spy<ReturnType<StartRum>['addAction']>
     let displaySpy: jasmine.Spy<() => void>
     let rumPublicApi: RumPublicApi
@@ -698,10 +698,10 @@ describe('rum public api', () => {
 
     it('should attach valid objects', () => {
       const account = { id: 'foo', name: 'bar', foo: { bar: 'qux' } }
-      rumPublicApi.setAccount(account)
+      rumPublicApi.setAccountInfo(account)
       rumPublicApi.addAction('message')
 
-      expect(rumPublicApi.getAccount()).toEqual({
+      expect(rumPublicApi.getAccountInfo()).toEqual({
         foo: { bar: 'qux' },
         id: 'foo',
         name: 'bar',
@@ -711,10 +711,10 @@ describe('rum public api', () => {
 
     it('should sanitize predefined properties', () => {
       const account = { id: false, name: 2 }
-      rumPublicApi.setAccount(account as any)
+      rumPublicApi.setAccountInfo(account as any)
       rumPublicApi.addAction('message')
 
-      expect(rumPublicApi.getAccount()).toEqual({
+      expect(rumPublicApi.getAccountInfo()).toEqual({
         id: 'false',
         name: '2',
       })
@@ -723,23 +723,23 @@ describe('rum public api', () => {
 
     it('should remove the account', () => {
       const account = { id: 'foo', name: 'bar' }
-      rumPublicApi.setAccount(account)
-      rumPublicApi.clearAccount()
+      rumPublicApi.setAccountInfo(account)
+      rumPublicApi.clearAccountInfo()
       rumPublicApi.addAction('message')
 
-      expect(rumPublicApi.getAccount()).toEqual({})
+      expect(rumPublicApi.getAccountInfo()).toEqual({})
       expect(displaySpy).not.toHaveBeenCalled()
     })
 
     it('should reject non object input', () => {
-      rumPublicApi.setAccount(2 as any)
-      rumPublicApi.setAccount(null as any)
-      rumPublicApi.setAccount(undefined as any)
+      rumPublicApi.setAccountInfo(2 as any)
+      rumPublicApi.setAccountInfo(null as any)
+      rumPublicApi.setAccountInfo(undefined as any)
       expect(displaySpy).toHaveBeenCalledTimes(3)
     })
   })
 
-  describe('getAccount', () => {
+  describe('getAccountInfo', () => {
     let rumPublicApi: RumPublicApi
 
     beforeEach(() => {
@@ -747,15 +747,15 @@ describe('rum public api', () => {
     })
 
     it('should return empty object if no account has been set', () => {
-      const accountClone = rumPublicApi.getAccount()
+      const accountClone = rumPublicApi.getAccountInfo()
       expect(accountClone).toEqual({})
     })
 
     it('should return a clone of the original object if set', () => {
       const account = { id: 'foo', name: 'bar', foo: { bar: 'qux' } }
-      rumPublicApi.setAccount(account)
-      const accountClone = rumPublicApi.getAccount()
-      const accountClone2 = rumPublicApi.getAccount()
+      rumPublicApi.setAccountInfo(account)
+      const accountClone = rumPublicApi.getAccountInfo()
+      const accountClone2 = rumPublicApi.getAccountInfo()
 
       expect(accountClone).not.toBe(account)
       expect(accountClone).not.toBe(accountClone2)
@@ -763,7 +763,7 @@ describe('rum public api', () => {
     })
   })
 
-  describe('setAccountProperty', () => {
+  describe('addAccountAttribute', () => {
     const account = { id: 'foo', name: 'bar', foo: { bar: 'qux' } }
     const addressAttribute = { city: 'Paris' }
     let rumPublicApi: RumPublicApi
@@ -773,41 +773,41 @@ describe('rum public api', () => {
     })
 
     it('should add attribute', () => {
-      rumPublicApi.setAccount(account)
-      rumPublicApi.setAccountProperty('address', addressAttribute)
-      const accountClone = rumPublicApi.getAccount()
+      rumPublicApi.setAccountInfo(account)
+      rumPublicApi.addAccountAttribute('address', addressAttribute)
+      const accountClone = rumPublicApi.getAccountInfo()
 
       expect(accountClone.address).toEqual(addressAttribute)
     })
 
     it('should not contain original reference to object', () => {
       const accountDetails: { [key: string]: any } = { name: 'company' }
-      rumPublicApi.setAccount(account)
-      rumPublicApi.setAccountProperty('accountDetails', accountDetails)
-      const accountClone = rumPublicApi.getAccount()
+      rumPublicApi.setAccountInfo(account)
+      rumPublicApi.addAccountAttribute('accountDetails', accountDetails)
+      const accountClone = rumPublicApi.getAccountInfo()
 
       expect(accountClone.accountDetails).not.toBe(accountDetails)
     })
 
     it('should override attribute', () => {
-      rumPublicApi.setAccount(account)
-      rumPublicApi.setAccountProperty('foo', addressAttribute)
-      const accountClone = rumPublicApi.getAccount()
+      rumPublicApi.setAccountInfo(account)
+      rumPublicApi.addAccountAttribute('foo', addressAttribute)
+      const accountClone = rumPublicApi.getAccountInfo()
 
       expect(accountClone).toEqual({ ...account, foo: addressAttribute })
     })
 
     it('should sanitize properties', () => {
-      rumPublicApi.setAccountProperty('id', 123)
-      rumPublicApi.setAccountProperty('name', ['My', 'Company'])
-      const accountClone = rumPublicApi.getAccount()
+      rumPublicApi.addAccountAttribute('id', 123)
+      rumPublicApi.addAccountAttribute('name', ['My', 'Company'])
+      const accountClone = rumPublicApi.getAccountInfo()
 
       expect(accountClone.id).toEqual('123')
       expect(accountClone.name).toEqual('My,Company')
     })
   })
 
-  describe('removeAccountProperty', () => {
+  describe('removeAccountAttribute', () => {
     let rumPublicApi: RumPublicApi
 
     beforeEach(() => {
@@ -817,10 +817,34 @@ describe('rum public api', () => {
     it('should remove property', () => {
       const account = { id: 'foo', name: 'bar', email: 'qux', foo: { bar: 'qux' } }
 
-      rumPublicApi.setAccount(account)
-      rumPublicApi.removeAccountProperty('foo')
-      const accountClone = rumPublicApi.getAccount()
+      rumPublicApi.setAccountInfo(account)
+      rumPublicApi.removeAccountAttribute('foo')
+      const accountClone = rumPublicApi.getAccountInfo()
       expect(accountClone.foo).toBeUndefined()
+    })
+  })
+
+  describe('deprecated aliases of the common names', () => {
+    // TODO: remove in the next major version (RUM-19580).
+    const ALIASES: Array<[keyof RumPublicApi, keyof RumPublicApi]> = [
+      ['setUserProperty', 'addUserAttribute'],
+      ['removeUserProperty', 'removeUserAttribute'],
+      ['setAccountProperty', 'addAccountAttribute'],
+      ['removeAccountProperty', 'removeAccountAttribute'],
+      ['setUser', 'setUserInfo'],
+      ['getUser', 'getUserInfo'],
+      ['clearUser', 'clearUserInfo'],
+      ['setAccount', 'setAccountInfo'],
+      ['getAccount', 'getAccountInfo'],
+      ['clearAccount', 'clearAccountInfo'],
+    ]
+
+    ALIASES.forEach(([deprecatedName, name]) => {
+      it(`${deprecatedName} should be the same function as ${name}`, () => {
+        const { rumPublicApi } = makeRumPublicApiWithDefaults()
+        // eslint-disable-next-line @typescript-eslint/unbound-method
+        expect(rumPublicApi[deprecatedName]).toBe(rumPublicApi[name])
+      })
     })
   })
 

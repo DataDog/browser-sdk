@@ -5,8 +5,8 @@ test.describe('user, account and global context', () => {
   createTest('should be included in all rum events')
     .withRum()
     .withRumInit((configuration) => {
-      window.DD_RUM!.setUser({ id: '123', name: 'user' })
-      window.DD_RUM!.setAccount({ id: '123', name: 'account' })
+      window.DD_RUM!.setUserInfo({ id: '123', name: 'user' })
+      window.DD_RUM!.setAccountInfo({ id: '123', name: 'account' })
       window.DD_RUM!.setGlobalContext({ foo: 'bar' })
 
       window.DD_RUM!.init(configuration)
