@@ -7,7 +7,7 @@ import {
 } from '@datadog/browser-core'
 import { LOW_HASH_UUID, mockBaseConfiguration, mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import { createFakeShopifyCookie } from '../../../test/mockShopifyCookie'
-import { createShopifySessionStore, setShopifyBrowserApi } from './shopifySessionStore'
+import { createShopifyAppPixelSessionStore, setShopifyBrowserApi } from './shopifySessionStore'
 
 describe('Shopify session store', () => {
   beforeEach(() => {
@@ -22,7 +22,7 @@ describe('Shopify session store', () => {
     return startSessionManager(
       mockBaseConfiguration({ sessionSampleRate: 100 }),
       createTrackingConsentState(TrackingConsent.GRANTED),
-      createShopifySessionStore
+      createShopifyAppPixelSessionStore
     )
   }
 

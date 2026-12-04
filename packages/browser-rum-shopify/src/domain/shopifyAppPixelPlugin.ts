@@ -27,7 +27,7 @@ export function shopifyAppPixelPlugin(): RumPlugin {
           }
           // Plugins can't be serialized to JSON, so keep the ones passed to init()
           Object.assign(initConfiguration, rumConfig, { plugins: initConfiguration.plugins })
-          forceWorkerConfiguration(initConfiguration)
+          forceShopifyAppPixelConfiguration(initConfiguration)
 
           mockable(setShopifyBrowserApi)(api.browser)
           initShopifyBindings(publicApi, api.analytics)
@@ -53,7 +53,7 @@ function parseRumConfig(value: unknown): Partial<RumInitConfiguration> | undefin
   return rumConfig
 }
 
-function forceWorkerConfiguration(initConfiguration: RumInitConfiguration) {
+function forceShopifyAppPixelConfiguration(initConfiguration: RumInitConfiguration) {
   initConfiguration.trackViewsManually = true // Views are started from Shopify `page_viewed` events
   initConfiguration.trackUserInteractions = false // The worker has no DOM to interact with
   initConfiguration.trackResources = false // The worker only sees its own requests

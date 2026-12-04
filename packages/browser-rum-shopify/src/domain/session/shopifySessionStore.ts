@@ -20,7 +20,7 @@ export function setShopifyBrowserApi(api: ShopifyBrowserApi | undefined) {
  * cookies from the app pixel worker. Falls back to an isolated in-memory session when the browser
  * API is not provided or can't persist cookies.
  */
-export const createShopifySessionStore: SessionStoreFactory = async (configuration) => {
+export const createShopifyAppPixelSessionStore: SessionStoreFactory = async (configuration) => {
   const browser = shopifyBrowserApi
   if (!browser) {
     return initMemorySessionStoreStrategy()
