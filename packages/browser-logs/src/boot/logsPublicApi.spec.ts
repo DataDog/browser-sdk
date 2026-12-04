@@ -248,12 +248,29 @@ describe('logs entry', () => {
         expect(logger.getContext().logger).toEqual({ name: 'foo' })
       })
 
-      it('could be initialized with a dedicated context', () => {
+      it('could be initialized with initial attributes', () => {
+        const logger = logsPublicApi.createLogger('attributes', {
+          initialAttributes: { foo: 'bar' },
+        })
+
+        expect(logger.getAttributes().foo).toEqual('bar')
+      })
+
+      it('could be initialized with the deprecated context', () => {
         const logger = logsPublicApi.createLogger('context', {
           context: { foo: 'bar' },
         })
 
-        expect(logger.getContext().foo).toEqual('bar')
+        expect(logger.getAttributes().foo).toEqual('bar')
+      })
+
+      it('should prefer initial attributes over the deprecated context', () => {
+        const logger = logsPublicApi.createLogger('both', {
+          initialAttributes: { foo: 'new' },
+          context: { foo: 'old' },
+        })
+
+        expect(logger.getAttributes().foo).toEqual('new')
       })
 
       it('should be retrievable', () => {
@@ -269,28 +286,56 @@ describe('logs entry', () => {
       })
     })
 
+    describe('deprecated aliases of the common names', () => {
+      // TODO: remove in the next major version (RUM-19580).
+      const ALIASES: Array<[keyof LogsPublicApi, keyof LogsPublicApi]> = [
+        ['setGlobalContext', 'setAttributes'],
+        ['getGlobalContext', 'getAttributes'],
+        ['setGlobalContextProperty', 'addAttribute'],
+        ['removeGlobalContextProperty', 'removeAttribute'],
+        ['clearGlobalContext', 'clearAttributes'],
+        ['setUser', 'setUserInfo'],
+        ['getUser', 'getUserInfo'],
+        ['setUserProperty', 'addUserAttribute'],
+        ['removeUserProperty', 'removeUserAttribute'],
+        ['clearUser', 'clearUserInfo'],
+        ['setAccount', 'setAccountInfo'],
+        ['getAccount', 'getAccountInfo'],
+        ['setAccountProperty', 'addAccountAttribute'],
+        ['removeAccountProperty', 'removeAccountAttribute'],
+        ['clearAccount', 'clearAccountInfo'],
+      ]
+
+      ALIASES.forEach(([deprecatedName, name]) => {
+        it(`${deprecatedName} should be the same function as ${name}`, () => {
+          // eslint-disable-next-line @typescript-eslint/unbound-method
+          expect(logsPublicApi[deprecatedName]).toBe(logsPublicApi[name])
+        })
+      })
+    })
+
     describe('user', () => {
       it('should call setContext', () => {
         spyOn(userContext, 'setContext')
-        logsPublicApi.setUser(2 as any)
+        logsPublicApi.setUserInfo(2 as any)
         expect(userContext.setContext).toHaveBeenCalledTimes(1)
       })
 
       it('should call setContextProperty', () => {
         spyOn(userContext, 'setContextProperty')
-        logsPublicApi.setUserProperty('foo', 'bar')
+        logsPublicApi.addUserAttribute('foo', 'bar')
         expect(userContext.setContextProperty).toHaveBeenCalledTimes(1)
       })
 
       it('should call removeContextProperty', () => {
         spyOn(userContext, 'removeContextProperty')
-        logsPublicApi.removeUserProperty('foo')
+        logsPublicApi.removeUserAttribute('foo')
         expect(userContext.removeContextProperty).toHaveBeenCalledTimes(1)
       })
 
       it('should call clearContext', () => {
         spyOn(userContext, 'clearContext')
-        logsPublicApi.clearUser()
+        logsPublicApi.clearUserInfo()
         expect(userContext.clearContext).toHaveBeenCalledTimes(1)
       })
     })
@@ -298,25 +343,25 @@ describe('logs entry', () => {
     describe('account', () => {
       it('should call setContext', () => {
         spyOn(accountContext, 'setContext')
-        logsPublicApi.setAccount(2 as any)
+        logsPublicApi.setAccountInfo(2 as any)
         expect(accountContext.setContext).toHaveBeenCalledTimes(1)
       })
 
       it('should call setContextProperty', () => {
         spyOn(accountContext, 'setContextProperty')
-        logsPublicApi.setAccountProperty('foo', 'bar')
+        logsPublicApi.addAccountAttribute('foo', 'bar')
         expect(accountContext.setContextProperty).toHaveBeenCalledTimes(1)
       })
 
       it('should call removeContextProperty', () => {
         spyOn(accountContext, 'removeContextProperty')
-        logsPublicApi.removeAccountProperty('foo')
+        logsPublicApi.removeAccountAttribute('foo')
         expect(accountContext.removeContextProperty).toHaveBeenCalledTimes(1)
       })
 
       it('should call clearContext', () => {
         spyOn(accountContext, 'clearContext')
-        logsPublicApi.clearAccount()
+        logsPublicApi.clearAccountInfo()
         expect(accountContext.clearContext).toHaveBeenCalledTimes(1)
       })
     })

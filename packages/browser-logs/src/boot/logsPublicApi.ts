@@ -27,6 +27,15 @@ import { createPreStartStrategy } from './preStartLogs'
 export interface LoggerConfiguration {
   level?: StatusType
   handler?: HandlerType | HandlerType[]
+  /**
+   * Attributes added to every log of the logger
+   */
+  initialAttributes?: object
+  /**
+   * Attributes added to every log of the logger
+   *
+   * @deprecated Use {@link LoggerConfiguration.initialAttributes | initialAttributes} instead.
+   */
   context?: object
 }
 
@@ -74,13 +83,32 @@ export interface LogsPublicApi extends PublicApi {
   setTrackingConsent: (trackingConsent: TrackingConsent) => void
 
   /**
+   * Set the attributes added to all logs, stored in `@context`
+   * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
+   *
+   * @category Context - Global Context
+   * @param attributes - Attributes to add to all logs
+   */
+  setAttributes: (attributes: any) => void
+
+  /**
    * Set the global context information to all events, stored in `@context`
    * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
    *
    * @category Context - Global Context
+   * @deprecated Use {@link setAttributes} instead.
    * @param context - Global context
    */
   setGlobalContext: (context: any) => void
+
+  /**
+   * Get the attributes added to all logs
+   *
+   * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
+   *
+   * @category Context - Global Context
+   */
+  getAttributes: () => Context
 
   /**
    * Get the global Context
@@ -88,8 +116,20 @@ export interface LogsPublicApi extends PublicApi {
    * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
    *
    * @category Context - Global Context
+   * @deprecated Use {@link getAttributes} instead.
    */
   getGlobalContext: () => Context
+
+  /**
+   * Set or update an attribute added to all logs, stored in `@context.<key>`
+   *
+   * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
+   *
+   * @category Context - Global Context
+   * @param key - Key of the attribute
+   * @param value - Value of the attribute
+   */
+  addAttribute: (key: any, value: any) => void
 
   /**
    * Set or update a global context property, stored in `@context.<key>`
@@ -97,10 +137,20 @@ export interface LogsPublicApi extends PublicApi {
    * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
    *
    * @category Context - Global Context
+   * @deprecated Use {@link addAttribute} instead.
    * @param key - Key of the property
    * @param value - Value of the property
    */
   setGlobalContextProperty: (key: any, value: any) => void
+
+  /**
+   * Remove an attribute added to all logs
+   *
+   * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
+   *
+   * @category Context - Global Context
+   */
+  removeAttribute: (key: any) => void
 
   /**
    * Remove a global context property
@@ -108,8 +158,18 @@ export interface LogsPublicApi extends PublicApi {
    * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
    *
    * @category Context - Global Context
+   * @deprecated Use {@link removeAttribute} instead.
    */
   removeGlobalContextProperty: (key: any) => void
+
+  /**
+   * Clear the attributes added to all logs
+   *
+   * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
+   *
+   * @category Context - Global Context
+   */
+  clearAttributes: () => void
 
   /**
    * Clear the global context
@@ -117,6 +177,7 @@ export interface LogsPublicApi extends PublicApi {
    * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
    *
    * @category Context - Global Context
+   * @deprecated Use {@link clearAttributes} instead.
    */
   clearGlobalContext: () => void
 
@@ -128,13 +189,24 @@ export interface LogsPublicApi extends PublicApi {
    * @category Context - User
    * @param newUser - User information
    */
+  setUserInfo(newUser: User & { id: string }): void
+
+  /**
+   * Set user information to all events, stored in `@usr`
+   *
+   * See [User session](https://docs.datadoghq.com/logs/log_collection/javascript/#user-context) for further information.
+   *
+   * @category Context - User
+   * @deprecated Use {@link setUserInfo} instead.
+   * @param newUser - User information
+   */
   setUser(newUser: User & { id: string }): void
 
   /**
    * Set user information to all events, stored in `@usr`
    *
    * @category Context - User
-   * @deprecated You must specify a user id, favor using {@link setUser} instead
+   * @deprecated Use {@link setUserInfo} instead, and specify a user id.
    * @param newUser - User information with optional id
    */
   setUser(newUser: User): void
@@ -147,7 +219,29 @@ export interface LogsPublicApi extends PublicApi {
    * @category Context - User
    * @returns User information
    */
+  getUserInfo: () => Context
+
+  /**
+   * Get user information
+   *
+   * See [User session](https://docs.datadoghq.com/logs/log_collection/javascript/#user-context) for further information.
+   *
+   * @category Context - User
+   * @deprecated Use {@link getUserInfo} instead.
+   * @returns User information
+   */
   getUser: () => Context
+
+  /**
+   * Set or update a user attribute, stored in `@usr.<key>`
+   *
+   * See [User session](https://docs.datadoghq.com/logs/log_collection/javascript/#user-context) for further information.
+   *
+   * @category Context - User
+   * @param key - Key of the attribute
+   * @param value - Value of the attribute
+   */
+  addUserAttribute: (key: any, value: any) => void
 
   /**
    * Set or update the user property, stored in `@usr.<key>`
@@ -155,15 +249,26 @@ export interface LogsPublicApi extends PublicApi {
    * See [User session](https://docs.datadoghq.com/logs/log_collection/javascript/#user-context) for further information.
    *
    * @category Context - User
+   * @deprecated Use {@link addUserAttribute} instead.
    * @param key - Key of the property
    * @param property - Value of the property
    */
   setUserProperty: (key: any, property: any) => void
 
   /**
+   * Remove a user attribute
+   *
+   * @category Context - User
+   * @param key - Key of the attribute to remove
+   * @see [User session](https://docs.datadoghq.com/logs/log_collection/javascript/#user-context) for further information.
+   */
+  removeUserAttribute: (key: any) => void
+
+  /**
    * Remove a user property
    *
    * @category Context - User
+   * @deprecated Use {@link removeUserAttribute} instead.
    * @param key - Key of the property to remove
    * @see [User session](https://docs.datadoghq.com/logs/log_collection/javascript/#user-context) for further information.
    */
@@ -176,12 +281,31 @@ export interface LogsPublicApi extends PublicApi {
    *
    * @category Context - User
    */
+  clearUserInfo: () => void
+
+  /**
+   * Clear all user information
+   *
+   * See [User session](https://docs.datadoghq.com/logs/log_collection/javascript/#user-context) for further information.
+   *
+   * @category Context - User
+   * @deprecated Use {@link clearUserInfo} instead.
+   */
   clearUser: () => void
 
   /**
    * Set account information to all events, stored in `@account`
    *
    * @category Context - Account
+   * @param newAccount - Account information
+   */
+  setAccountInfo: (newAccount: Account) => void
+
+  /**
+   * Set account information to all events, stored in `@account`
+   *
+   * @category Context - Account
+   * @deprecated Use {@link setAccountInfo} instead.
    * @param newAccount - Account information
    */
   setAccount: (newAccount: Account) => void
@@ -192,21 +316,49 @@ export interface LogsPublicApi extends PublicApi {
    * @category Context - Account
    * @returns Account information
    */
+  getAccountInfo: () => Context
+
+  /**
+   * Get account information
+   *
+   * @category Context - Account
+   * @deprecated Use {@link getAccountInfo} instead.
+   * @returns Account information
+   */
   getAccount: () => Context
+
+  /**
+   * Set or update an account attribute, stored in `@account.<key>`
+   *
+   * @category Context - Account
+   * @param key - Key of the attribute
+   * @param value - Value of the attribute
+   */
+  addAccountAttribute: (key: string, value: any) => void
 
   /**
    * Set or update the account property, stored in `@account.<key>`
    *
    * @category Context - Account
+   * @deprecated Use {@link addAccountAttribute} instead.
    * @param key - Key of the property
    * @param property - Value of the property
    */
   setAccountProperty: (key: string, property: any) => void
 
   /**
+   * Remove an account attribute
+   *
+   * @category Context - Account
+   * @param key - Key of the attribute to remove
+   */
+  removeAccountAttribute: (key: string) => void
+
+  /**
    * Remove an account property
    *
    * @category Context - Account
+   * @deprecated Use {@link removeAccountAttribute} instead.
    * @param key - Key of the property to remove
    */
   removeAccountProperty: (key: string) => void
@@ -215,6 +367,14 @@ export interface LogsPublicApi extends PublicApi {
    * Clear all account information
    *
    * @category Context - Account
+   */
+  clearAccountInfo: () => void
+
+  /**
+   * Clear all account information
+   *
+   * @category Context - Account
+   * @deprecated Use {@link clearAccountInfo} instead.
    * @returns Clear all account information
    */
   clearAccount: () => void
@@ -226,7 +386,7 @@ export interface LogsPublicApi extends PublicApi {
    *
    * @category Logger
    * @param name - Name of the logger
-   * @param conf - Configuration of the logger (level, handler, context)
+   * @param conf - Configuration of the logger (level, handler, initialAttributes)
    */
   createLogger: (name: string, conf?: LoggerConfiguration) => Logger
 
@@ -311,6 +471,88 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
 
   const mainLogger = new Logger((...params) => strategy.handleLog(...params))
 
+  const getAttributes = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.getContext
+  )
+
+  const setAttributes = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.setContext
+  )
+
+  const addAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.setContextProperty
+  )
+
+  const removeAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.removeContextProperty
+  )
+
+  const clearAttributes = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.clearContext
+  )
+
+  const setUserInfo = defineContextMethod(getStrategy, CustomerContextKey.userContext, ContextManagerMethod.setContext)
+
+  const getUserInfo = defineContextMethod(getStrategy, CustomerContextKey.userContext, ContextManagerMethod.getContext)
+
+  const addUserAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.userContext,
+    ContextManagerMethod.setContextProperty
+  )
+
+  const removeUserAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.userContext,
+    ContextManagerMethod.removeContextProperty
+  )
+
+  const clearUserInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.userContext,
+    ContextManagerMethod.clearContext
+  )
+
+  const setAccountInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.setContext
+  )
+
+  const getAccountInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.getContext
+  )
+
+  const addAccountAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.setContextProperty
+  )
+
+  const removeAccountAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.removeContextProperty
+  )
+
+  const clearAccountInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.clearContext
+  )
+
   const logsPublicApi: LogsPublicApi = makePublicApi<LogsPublicApi>({
     logger: mainLogger,
 
@@ -324,34 +566,11 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
       addTelemetryUsage({ feature: 'set-tracking-consent', tracking_consent: trackingConsent })
     }),
 
-    getGlobalContext: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.getContext
-    ),
-    setGlobalContext: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.setContext
-    ),
-
-    setGlobalContextProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.setContextProperty
-    ),
-
-    removeGlobalContextProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.removeContextProperty
-    ),
-
-    clearGlobalContext: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.clearContext
-    ),
+    getAttributes,
+    setAttributes,
+    addAttribute,
+    removeAttribute,
+    clearAttributes,
 
     createLogger: monitor((name, conf = {}) => {
       customLoggers[name] = new Logger(
@@ -359,7 +578,8 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
         sanitize(name),
         conf.handler,
         conf.level,
-        sanitize(conf.context) as object
+        // TODO: remove conf.context in the next major version (RUM-19580).
+        sanitize(conf.initialAttributes ?? conf.context) as object
       )
 
       return customLoggers[name]
@@ -371,45 +591,35 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
 
     getInternalContext: monitor((startTime) => strategy.getInternalContext(startTime)),
 
-    setUser: defineContextMethod(getStrategy, CustomerContextKey.userContext, ContextManagerMethod.setContext),
+    setUserInfo,
+    getUserInfo,
+    addUserAttribute,
+    removeUserAttribute,
+    clearUserInfo,
 
-    getUser: defineContextMethod(getStrategy, CustomerContextKey.userContext, ContextManagerMethod.getContext),
+    setAccountInfo,
+    getAccountInfo,
+    addAccountAttribute,
+    removeAccountAttribute,
+    clearAccountInfo,
 
-    setUserProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.userContext,
-      ContextManagerMethod.setContextProperty
-    ),
-
-    removeUserProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.userContext,
-      ContextManagerMethod.removeContextProperty
-    ),
-
-    clearUser: defineContextMethod(getStrategy, CustomerContextKey.userContext, ContextManagerMethod.clearContext),
-
-    setAccount: defineContextMethod(getStrategy, CustomerContextKey.accountContext, ContextManagerMethod.setContext),
-
-    getAccount: defineContextMethod(getStrategy, CustomerContextKey.accountContext, ContextManagerMethod.getContext),
-
-    setAccountProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.accountContext,
-      ContextManagerMethod.setContextProperty
-    ),
-
-    removeAccountProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.accountContext,
-      ContextManagerMethod.removeContextProperty
-    ),
-
-    clearAccount: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.accountContext,
-      ContextManagerMethod.clearContext
-    ),
+    // Deprecated aliases, kept for backwards compatibility.
+    // TODO: remove in the next major version (RUM-19580).
+    getGlobalContext: getAttributes,
+    setGlobalContext: setAttributes,
+    setGlobalContextProperty: addAttribute,
+    removeGlobalContextProperty: removeAttribute,
+    clearGlobalContext: clearAttributes,
+    setUser: setUserInfo,
+    getUser: getUserInfo,
+    setUserProperty: addUserAttribute,
+    removeUserProperty: removeUserAttribute,
+    clearUser: clearUserInfo,
+    setAccount: setAccountInfo,
+    getAccount: getAccountInfo,
+    setAccountProperty: addAccountAttribute,
+    removeAccountProperty: removeAccountAttribute,
+    clearAccount: clearAccountInfo,
   })
 
   return logsPublicApi
