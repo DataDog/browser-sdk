@@ -4,7 +4,7 @@ variables:
   CURRENT_CI_IMAGE: 137
   BUILD_STABLE_REGISTRY: 'registry.ddbuild.io'
   CI_IMAGE: '$BUILD_STABLE_REGISTRY/ci/$APP:$CURRENT_CI_IMAGE'
-  GIT_REPOSITORY: 'git@github.com:DataDog/browser-sdk.git'
+  GIT_REPOSITORY: 'https://github.com/DataDog/browser-sdk.git'
   MAIN_BRANCH: 'main'
   NEXT_MAJOR_BRANCH: ''
   CHROME_PACKAGE_VERSION: 156.0.8078.47-1
@@ -518,8 +518,6 @@ staging-reset-scheduled:
   only:
     variables:
       - $TARGET_TASK_NAME == "staging-reset-scheduled"
-  before_script:
-    - eval $(ssh-agent -s)
   script:
     - yarn
     - node scripts/staging-ci/staging-reset.ts
@@ -556,8 +554,6 @@ merge-into-staging:
   extends:
     - .base-configuration
     - .main
-  before_script:
-    - eval $(ssh-agent -s)
   script:
     - yarn
     - node scripts/update-branch.ts $CURRENT_STAGING
@@ -575,8 +571,6 @@ merge-into-next-major:
   except:
     refs:
       - schedules
-  before_script:
-    - eval $(ssh-agent -s)
   script:
     - yarn
     - node scripts/update-branch.ts $NEXT_MAJOR_BRANCH
@@ -587,8 +581,6 @@ check-staging-merge:
     - .base-configuration
     - .feature-branches
   interruptible: true
-  before_script:
-    - eval $(ssh-agent -s)
   script:
     - yarn
     - node scripts/staging-ci/check-staging-merge.ts
@@ -612,8 +604,6 @@ check-squash-into-staging:
     - .base-configuration
     - .feature-branches
   interruptible: true
-  before_script:
-    - eval $(ssh-agent -s)
   script:
     - yarn
     - node scripts/staging-ci/check-squash-into-staging.ts
@@ -652,8 +642,6 @@ bump-chrome-version-scheduled:
   only:
     variables:
       - $TARGET_TASK_NAME == "bump-chrome-version-scheduled"
-  before_script:
-    - eval $(ssh-agent -s)
   script:
     - yarn
     - node scripts/test/bump-chrome-version.ts
