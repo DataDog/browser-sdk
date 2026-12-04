@@ -320,6 +320,36 @@ describe('validateAndBuildRumConfiguration', () => {
     })
   })
 
+  describe('storeAttributesAcrossPages', () => {
+    it('defaults to false', () => {
+      expect(validateAndBuildRumConfiguration(DEFAULT_INIT_CONFIGURATION)!.storeContextsAcrossPages).toBeFalse()
+    })
+
+    it('is set to the provided value', () => {
+      expect(
+        validateAndBuildRumConfiguration({ ...DEFAULT_INIT_CONFIGURATION, storeAttributesAcrossPages: true })!
+          .storeContextsAcrossPages
+      ).toBeTrue()
+    })
+
+    it('falls back to the deprecated storeContextsAcrossPages', () => {
+      expect(
+        validateAndBuildRumConfiguration({ ...DEFAULT_INIT_CONFIGURATION, storeContextsAcrossPages: true })!
+          .storeContextsAcrossPages
+      ).toBeTrue()
+    })
+
+    it('takes precedence over the deprecated storeContextsAcrossPages', () => {
+      expect(
+        validateAndBuildRumConfiguration({
+          ...DEFAULT_INIT_CONFIGURATION,
+          storeAttributesAcrossPages: false,
+          storeContextsAcrossPages: true,
+        })!.storeContextsAcrossPages
+      ).toBeFalse()
+    })
+  })
+
   describe('trackViewsManually', () => {
     it('defaults to false', () => {
       expect(validateAndBuildRumConfiguration(DEFAULT_INIT_CONFIGURATION)!.trackViewsManually).toBeFalse()

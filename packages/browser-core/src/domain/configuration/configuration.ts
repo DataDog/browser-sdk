@@ -96,10 +96,17 @@ export interface InitConfiguration {
   allowUntrustedEvents?: boolean | undefined
 
   /**
-   * Store global context and user context in localStorage to preserve them along the user navigation.
+   * Store the attributes, user and account information in localStorage to preserve them along the user navigation.
    * See [Contexts life cycle](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/?tab=npm#contexts-life-cycle) for further information.
    *
    * @defaultValue false
+   */
+  storeAttributesAcrossPages?: boolean | undefined
+
+  /**
+   * Store global context and user context in localStorage to preserve them along the user navigation.
+   *
+   * @deprecated Use {@link InitConfiguration.storeAttributesAcrossPages | storeAttributesAcrossPages} instead.
    */
   storeContextsAcrossPages?: boolean | undefined
 
@@ -295,6 +302,8 @@ export const BROWSER_CORE_SCHEMA = {
   // Booleans
   silentMultipleInit: { type: 'boolean', default: false, strict: false },
   storeContextsAcrossPages: { type: 'boolean', default: false, strict: false },
+  // TODO: remove storeContextsAcrossPages in the next major version (RUM-19580).
+  storeAttributesAcrossPages: { type: 'boolean', strict: false },
   trackAnonymousUser: { type: 'boolean', default: true, strict: false },
   useSecureSessionCookie: { type: 'boolean', default: false, strict: false },
   usePartitionedCrossSiteSessionCookie: { type: 'boolean', default: false, strict: false },
@@ -349,7 +358,9 @@ export function serializeConfiguration(initConfiguration: InitConfiguration) {
     session_persistence: Array.isArray(initConfiguration.sessionPersistence)
       ? initConfiguration.sessionPersistence[0]
       : initConfiguration.sessionPersistence,
-    store_contexts_across_pages: !!initConfiguration.storeContextsAcrossPages,
+    store_contexts_across_pages: !!(
+      initConfiguration.storeAttributesAcrossPages ?? initConfiguration.storeContextsAcrossPages
+    ),
     allow_untrusted_events: !!initConfiguration.allowUntrustedEvents,
     tracking_consent: initConfiguration.trackingConsent,
     use_allowed_tracking_origins: Array.isArray(initConfiguration.allowedTrackingOrigins),

@@ -1337,7 +1337,7 @@ describe('rum public api', () => {
         type: ResourceType.XHR,
         method: 'GET',
         context: { count: 123, nested: { foo: 'bar' } },
-        resourceKey: 'resource_key',
+        key: 'resource_key',
       })
       await collectAsyncCalls(startResourceSpy, 1)
 
@@ -1349,6 +1349,39 @@ describe('rum public api', () => {
           resourceKey: 'resource_key',
         })
       )
+    })
+  })
+
+  describe('resource key', () => {
+    let startResourceSpy: jasmine.Spy
+    let stopResourceSpy: jasmine.Spy
+    let rumPublicApi: RumPublicApi
+
+    beforeEach(() => {
+      startResourceSpy = jasmine.createSpy()
+      stopResourceSpy = jasmine.createSpy()
+      ;({ rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: { startResource: startResourceSpy, stopResource: stopResourceSpy },
+      }))
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+    })
+
+    it('should fall back to the deprecated resourceKey', async () => {
+      rumPublicApi.startResource('https://api.example.com/data', { resourceKey: 'old' })
+      rumPublicApi.stopResource('https://api.example.com/data', { resourceKey: 'old' })
+      await collectAsyncCalls(stopResourceSpy, 1)
+
+      expect(startResourceSpy.calls.argsFor(0)[1]).toEqual(jasmine.objectContaining({ resourceKey: 'old' }))
+      expect(stopResourceSpy.calls.argsFor(0)[1]).toEqual(jasmine.objectContaining({ resourceKey: 'old' }))
+    })
+
+    it('should prefer key over the deprecated resourceKey', async () => {
+      rumPublicApi.startResource('https://api.example.com/data', { key: 'new', resourceKey: 'old' })
+      rumPublicApi.stopResource('https://api.example.com/data', { key: 'new', resourceKey: 'old' })
+      await collectAsyncCalls(stopResourceSpy, 1)
+
+      expect(startResourceSpy.calls.argsFor(0)[1]).toEqual(jasmine.objectContaining({ resourceKey: 'new' }))
+      expect(stopResourceSpy.calls.argsFor(0)[1]).toEqual(jasmine.objectContaining({ resourceKey: 'new' }))
     })
   })
 

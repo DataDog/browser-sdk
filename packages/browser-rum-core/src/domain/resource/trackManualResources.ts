@@ -16,7 +16,14 @@ interface ResourceOptionsBase {
   context?: Context
 
   /**
+   * Key to tell apart resources started with the same URL
+   */
+  key?: string
+
+  /**
    * Resource key
+   *
+   * @deprecated Use {@link ResourceOptionsBase.key | key} instead.
    */
   resourceKey?: string
 

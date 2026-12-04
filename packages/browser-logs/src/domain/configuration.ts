@@ -142,6 +142,7 @@ export function validateAndBuildLogsConfiguration(
   }
   return {
     ...config,
+    storeContextsAcrossPages: config.storeAttributesAcrossPages ?? config.storeContextsAcrossPages,
     beforeSend: config.beforeSend ? catchUserErrors(config.beforeSend as any, 'beforeSend threw an error:') : undefined,
   }
 }

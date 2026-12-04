@@ -671,6 +671,7 @@ export function validateAndBuildRumConfiguration(
   return {
     ...config,
     service: config.service || config.applicationId,
+    storeContextsAcrossPages: config.storeAttributesAcrossPages ?? config.storeContextsAcrossPages,
     sessionReplayCanvasRecording,
     betaEnableViewUpdates: isViewUpdatesEnabled(config.betaEnableViewUpdates, config.proxy, sdkName),
     allowedTracingUrls,
