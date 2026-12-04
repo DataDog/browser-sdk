@@ -4,7 +4,7 @@ import type { ExtensionApi, ShopifyGlobal } from '@shopify/web-pixels-extension'
 import { globalObject, mockable } from '@datadog/js-core/util'
 import { display } from '@datadog/browser-core'
 import type { RumInitConfiguration, RumPlugin } from '@datadog/browser-rum-core'
-import { initShopifyBindings } from './shopifyBindings'
+import { CHECKOUT_PATH_PATTERN, initShopifyBindings } from './shopifyBindings'
 import { setShopifyBrowserApi } from './session/shopifySessionStore'
 
 export function shopifyAppPixelPlugin(): RumPlugin {
@@ -20,6 +20,13 @@ export function shopifyAppPixelPlugin(): RumPlugin {
       return new Promise((resolve) => {
         // What `register` from @shopify/web-pixels-extension does
         shopify.extend('WebPixel::Render', (api: ExtensionApi) => {
+          // The pixel also runs on storefront pages, where the storefront SDK collects the data and
+          // owns the session cookie
+          if (!CHECKOUT_PATH_PATTERN.test(api.init.context.document.location.href)) {
+            resolve(false)
+            return
+          }
+
           const rumConfig = parseRumConfig(api.settings.rumConfig)
           if (!rumConfig) {
             resolve(false)
