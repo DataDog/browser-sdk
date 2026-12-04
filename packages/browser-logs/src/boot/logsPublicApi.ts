@@ -1,4 +1,12 @@
-import type { TrackingConsent, PublicApi, InitContext, ContextManager, Account, User } from '@datadog/browser-core'
+import type {
+  TrackingConsent,
+  PublicApi,
+  InitContext,
+  ContextManager,
+  Account,
+  User,
+  SessionManager,
+} from '@datadog/browser-core'
 import type { Context } from '@datadog/js-core/util'
 import {
   ContextManagerMethod,
@@ -27,6 +35,10 @@ import { createPreStartStrategy } from './preStartLogs'
 export interface LoggerConfiguration {
   level?: StatusType
   handler?: HandlerType | HandlerType[]
+  /**
+   * Service name of the logs of the logger. Overrides the `service` init option.
+   */
+  service?: string
   /**
    * Attributes added to every log of the logger
    */
@@ -386,7 +398,7 @@ export interface LogsPublicApi extends PublicApi {
    *
    * @category Logger
    * @param name - Name of the logger
-   * @param conf - Configuration of the logger (level, handler, initialAttributes)
+   * @param conf - Configuration of the logger (level, handler, service, initialAttributes)
    */
   createLogger: (name: string, conf?: LoggerConfiguration) => Logger
 
@@ -407,6 +419,15 @@ export interface LogsPublicApi extends PublicApi {
    * @returns The init configuration
    */
   getInitConfiguration: () => LogsInitConfiguration | undefined
+
+  /**
+   * Get the id of the current session, even when the session is not sampled.
+   *
+   * Returns `undefined` before init(), and when there is no active session.
+   *
+   * @category Session
+   */
+  getCurrentSessionId: () => string | undefined
 
   /**
    * [Internal API] Get the internal SDK context
@@ -439,6 +460,7 @@ export interface LogsPublicApiOptions {
 
 export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPublicApi {
   const trackingConsentState = createTrackingConsentState()
+  let startedSessionManager: SessionManager | undefined
   // The configuration is not known yet, so instrument all console APIs until init()
   const bufferedData = startBufferingData()
   const bufferedDataObservable = bufferedData.observable
@@ -448,6 +470,7 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
     trackingConsentState,
     bufferedData.restrictConsoleApis,
     (configuration, logsSessionManager, hooks) => {
+      startedSessionManager = logsSessionManager
       const startLogsResult = mockable(startLogs)(
         configuration,
         logsSessionManager,
@@ -579,7 +602,7 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
         conf.handler,
         conf.level,
         // TODO: remove conf.context in the next major version (RUM-19580).
-        sanitize(conf.initialAttributes ?? conf.context) as object
+        sanitize({ ...(conf.initialAttributes ?? conf.context), ...(conf.service ? { service: conf.service } : {}) })
       )
 
       return customLoggers[name]
@@ -590,6 +613,8 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
     getInitConfiguration: monitor(() => deepClone(strategy.initConfiguration)),
 
     getInternalContext: monitor((startTime) => strategy.getInternalContext(startTime)),
+
+    getCurrentSessionId: monitor(() => startedSessionManager?.findSession()?.id),
 
     setUserInfo,
     getUserInfo,

@@ -659,6 +659,15 @@ export interface RumPublicApi extends PublicApi {
   startView(nameOrOptions?: string | ViewOptions): void
 
   /**
+   * Get the id of the current session, even when the session is not sampled.
+   *
+   * Returns `undefined` before init(), and when there is no active session.
+   *
+   * @category Session
+   */
+  getCurrentSessionId: () => string | undefined
+
+  /**
    * Stop the session. A new session will start at the next user interaction with the page.
    *
    * @category Session
@@ -912,6 +921,7 @@ export function makeRumPublicApi(
   options: RumPublicApiOptions = {}
 ): RumPublicApi {
   const trackingConsentState = createTrackingConsentState()
+  let startedSessionManager: SessionManager | undefined
   // RUM only collects console errors
   const bufferedData = startBufferingData([ConsoleApiName.error])
 
@@ -919,6 +929,7 @@ export function makeRumPublicApi(
     options,
     trackingConsentState,
     (configuration, sessionManager, deflateWorker, initialViewOptions, telemetry, hooks) => {
+      startedSessionManager = sessionManager
       const createEncoder =
         deflateWorker && options.createDeflateEncoder
           ? (streamId: DeflateEncoderStreamId) => options.createDeflateEncoder!(deflateWorker, streamId)
@@ -1290,6 +1301,8 @@ export function makeRumPublicApi(
     clearAccount: clearAccountInfo,
 
     startView,
+
+    getCurrentSessionId: monitor(() => startedSessionManager?.findSession()?.id),
 
     stopSession: monitor(() => {
       strategy.stopSession()

@@ -14,6 +14,7 @@ import {
   replaceMockable,
   replaceMockableWithSpy,
   createStartSessionManagerMock,
+  MOCK_SESSION_ID,
 } from '@datadog/browser-core/test'
 import { HandlerType } from '../domain/logger'
 import { StatusType } from '../domain/logger/isAuthorized'
@@ -170,6 +171,11 @@ describe('logs entry', () => {
     expect(getLoggedMessage(1).message.message).toBe('after_init')
   })
 
+  it('getCurrentSessionId should return undefined before init', () => {
+    const { logsPublicApi } = makeLogsPublicApiWithDefaults()
+    expect(logsPublicApi.getCurrentSessionId()).toBeUndefined()
+  })
+
   describe('post start API usages', () => {
     let logsPublicApi: LogsPublicApi
     let getLoggedMessage: ReturnType<typeof makeLogsPublicApiWithDefaults>['getLoggedMessage']
@@ -264,6 +270,17 @@ describe('logs entry', () => {
         expect(logger.getAttributes().foo).toEqual('bar')
       })
 
+      it('could be initialized with a service', () => {
+        const logger = logsPublicApi.createLogger('service', {
+          service: 'my-service',
+          initialAttributes: { foo: 'bar' },
+        })
+
+        expect(logger.getAttributes()).toEqual(
+          jasmine.objectContaining({ service: 'my-service', foo: 'bar', logger: { name: 'service' } })
+        )
+      })
+
       it('should prefer initial attributes over the deprecated context', () => {
         const logger = logsPublicApi.createLogger('both', {
           initialAttributes: { foo: 'new' },
@@ -283,6 +300,12 @@ describe('logs entry', () => {
     describe('internal context', () => {
       it('should get the internal context', () => {
         expect(logsPublicApi.getInternalContext()?.session_id).toEqual(mockSessionId)
+      })
+    })
+
+    describe('getCurrentSessionId', () => {
+      it('should return the id of the current session', () => {
+        expect(logsPublicApi.getCurrentSessionId()).toBe(MOCK_SESSION_ID)
       })
     })
 
