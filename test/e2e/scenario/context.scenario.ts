@@ -7,7 +7,7 @@ test.describe('user, account and global context', () => {
     .withRumInit((configuration) => {
       window.DD_RUM!.setUserInfo({ id: '123', name: 'user' })
       window.DD_RUM!.setAccountInfo({ id: '123', name: 'account' })
-      window.DD_RUM!.setGlobalContext({ foo: 'bar' })
+      window.DD_RUM!.setAttributes({ foo: 'bar' })
 
       window.DD_RUM!.init(configuration)
       window.DD_RUM!.addAction('foo')
