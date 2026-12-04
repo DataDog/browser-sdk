@@ -8,7 +8,6 @@ import type { BrowserProfileEvent, BrowserProfilerTrace } from '../../types'
  */
 export interface RumProfilerStoppedInstance {
   readonly state: 'stopped'
-  readonly stateReason: 'session-expired' | 'stopped-by-user' | 'initializing' | 'quota_ko'
 }
 
 /**
