@@ -31,5 +31,5 @@ Create the plugin before the application loads its WebAssembly modules. Tracking
 ## CDN
 
 The [RUM Slim cross-platform bundle](../browser-rum-slim/README.md#cross-platform-cdn-bundle)
-registers this plugin automatically and exposes `DD_RUM.wasmPlugin()` for Logs. Load the bundle
-before the application bootstrap so it can observe module creation.
+registers this plugin automatically. Load the bundle before the application bootstrap so it can
+observe module creation.

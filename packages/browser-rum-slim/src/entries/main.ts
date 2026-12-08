@@ -6,8 +6,6 @@ import { makeRumPublicApi } from '@datadog/browser-rum-core'
 import { makeRecorderApiStub } from '../boot/stubRecorderApi'
 import { makeProfilerApiStub } from '../boot/stubProfilerApi'
 
-export type { CrossPlatformRumPublicApi } from './crossPlatform'
-
 export type {
   User,
   Account,

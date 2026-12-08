@@ -6,26 +6,19 @@ import { wasmPlugin } from '@datadog/browser-plugin-wasm'
 import { makeRecorderApiStub } from '../boot/stubRecorderApi'
 import { makeProfilerApiStub } from '../boot/stubProfilerApi'
 
-/** RUM Slim with WebAssembly tracking for cross-platform applications. */
-export interface CrossPlatformRumPublicApi extends RumPublicApi {
-  /**
-   * Create a WebAssembly plugin for use with the Logs SDK.
-   *
-   * @experimental
-   * @example
-   * ```ts
-   * DD_LOGS.init({ ...configuration, plugins: [DD_RUM.wasmPlugin()] })
-   * ```
-   */
-  wasmPlugin: typeof wasmPlugin
-}
+/**
+ * RUM instance for Flutter and Unity integrations, with automatic WebAssembly error enrichment.
+ *
+ * The bundle includes wasmPlugin, currently the only way to use the plugin in a CDN setup.
+ */
+export const datadogRum = makeRumPublicApi(makeRecorderApiStub(), makeProfilerApiStub(), {
+  sdkName: 'rum-cross-platform',
+})
 
-/** The cross-platform RUM instance, with automatic WebAssembly error enrichment. */
-export const datadogRum: CrossPlatformRumPublicApi = Object.assign(
-  makeRumPublicApi(makeRecorderApiStub(), makeProfilerApiStub(), { sdkName: 'rum-slim' }),
-  { wasmPlugin }
-)
-
+// Start tracking Wasm modules before Flutter or Unity loads them and initializes RUM.
 datadogRum.addPlugin(wasmPlugin())
 
-defineGlobal(globalObject as { DD_RUM?: CrossPlatformRumPublicApi }, 'DD_RUM', datadogRum)
+interface BrowserWindow {
+  DD_RUM?: RumPublicApi
+}
+defineGlobal(globalObject as BrowserWindow, 'DD_RUM', datadogRum)

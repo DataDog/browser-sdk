@@ -43,21 +43,14 @@ export function doStartErrorCollection(lifeCycle: LifeCycle) {
   })
 
   return {
-    addError: ({
-      error,
-      handlingStack,
-      componentStack,
-      startClocks,
-      context,
-      source = ErrorSource.CUSTOM,
-    }: ProvidedError) => {
+    addError: ({ error, handlingStack, componentStack, startClocks, context, source }: ProvidedError) => {
       const rawError = computeRawError({
         originalError: error,
         handlingStack,
         componentStack,
         startClocks,
         nonErrorPrefix: NonErrorPrefix.PROVIDED,
-        source,
+        source: source ?? ErrorSource.CUSTOM,
         handling: ErrorHandling.HANDLED,
       })
       rawError.context = combine(rawError.context, context)

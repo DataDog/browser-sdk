@@ -32,6 +32,7 @@ import {
   defineContextMethod,
   startBufferingData,
   display,
+  ErrorSource,
 } from '@datadog/browser-core'
 import { monitor, callMonitored } from '@datadog/js-core/monitor'
 
@@ -945,9 +946,7 @@ export function makeRumPublicApi(
       callMonitored(() => {
         strategy.addError({
           error, // Do not sanitize error here, it is needed unserialized by computeRawError()
-          ...(options && {
-            source: sanitize(options.source) as ErrorOptions['source'],
-          }),
+          source: options?.source ?? ErrorSource.CUSTOM,
           handlingStack,
           context: sanitize(context) as Context,
           startClocks: clocksNow(),

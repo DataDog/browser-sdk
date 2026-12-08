@@ -500,6 +500,7 @@ describe('rum public api', () => {
         {
           context: undefined,
           error: new Error('foo'),
+          source: 'custom',
           handlingStack: jasmine.any(String),
           startClocks: jasmine.any(Object),
         },

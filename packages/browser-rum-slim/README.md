@@ -27,13 +27,4 @@ This bundle includes RUM Slim and automatically tracks WebAssembly modules as so
 loads. Initialize `DD_RUM` from your application as usual. Errors with Wasm frames receive module
 metadata for symbolication, including modules loaded before SDK initialization.
 
-The bundle also exposes `DD_RUM.wasmPlugin()` for use with the Logs SDK:
-
-```javascript
-DD_LOGS.init({
-  // ...
-  plugins: [DD_RUM.wasmPlugin()],
-})
-```
-
 See [cross-platform error reporting](../../docs/CROSS_PLATFORM_ERRORS.md) for forwarding errors.

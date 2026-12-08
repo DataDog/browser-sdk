@@ -1,4 +1,3 @@
-import type { CrossPlatformRumPublicApi } from '@datadog/browser-rum-slim'
 import type { RumErrorEvent } from '@datadog/browser-rum-core'
 import { test, expect } from '@playwright/test'
 import { bundleSetup, createTest, html, npmSetup } from '../../lib/framework'
@@ -294,11 +293,11 @@ test.describe('rum errors', () => {
     })
     .run(async ({ page, baseUrl, intakeRegistry, flushEvents }) => {
       await page.waitForFunction(() => window.DD_RUM!.getInternalContext() !== undefined)
-      expect(await page.evaluate(() => (window.DD_RUM as CrossPlatformRumPublicApi).wasmPlugin().name)).toBe('wasm')
       await flushEvents()
 
       expect(intakeRegistry.rumErrorEvents).toHaveLength(1)
       expect(intakeRegistry.rumErrorEvents[0]).toMatchObject({
+        _dd: { sdk_name: 'rum-cross-platform' },
         context: { screen: 'checkout' },
         error: {
           source: 'source',
