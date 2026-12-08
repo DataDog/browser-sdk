@@ -1,11 +1,14 @@
 import { RumEventType, createHooks } from '@datadog/browser-rum-core'
+import { isSafari } from '@datadog/browser-core'
 import type { RelativeTime } from '@datadog/js-core/time'
 import type { AssembleHookParams } from '@datadog/browser-rum-core/src/domain/hooks'
 import { startProfilingContext } from './profilingContext'
 
 const relativeTime: RelativeTime = 1000 as RelativeTime
 
-describe('Profiling Context', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('Profiling Context', () => {
   it('should add the profiling context to the event attributes only for the right event types', () => {
     const hooks = createHooks()
     const profilingContextManager = startProfilingContext(hooks)

@@ -59,7 +59,12 @@ test.describe('profiling', () => {
         runtime: 'chrome',
         format: 'json',
         version: 4,
-        tags_profiler: `sdk_version:dev,service:${APPLICATION_ID},language:javascript,runtime:chrome,family:chrome,host:browser`,
+        tags_profiler: expect.stringMatching(
+          new RegExp(
+            `^sdk_version:dev,service:${APPLICATION_ID},language:javascript,runtime:chrome,family:chrome,host:browser,` +
+              'thread_type:main,thread_id:[0-9a-f-]{36},main_thread_id:[0-9a-f-]{36}$'
+          )
+        ),
         _dd: {
           clock_drift: expect.any(Number),
         },

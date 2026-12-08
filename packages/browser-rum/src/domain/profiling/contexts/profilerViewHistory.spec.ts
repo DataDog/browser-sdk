@@ -1,4 +1,5 @@
 import type { Duration, RelativeTime } from '@datadog/js-core/time'
+import { isSafari } from '@datadog/browser-core'
 import { relativeToClocks } from '@datadog/js-core/time'
 import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import type { ViewHistoryEntry } from '@datadog/browser-rum-core'
@@ -6,7 +7,9 @@ import { LifeCycle, LifeCycleEventType } from '@datadog/browser-rum-core'
 import { mockViewHistory, setupLocationObserver } from '../../../../../browser-rum-core/test'
 import { createProfilerViewHistory, getCustomOrDefaultViewName, getDefaultViewName } from './profilerViewHistory'
 
-describe('profilerViewHistory', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('profilerViewHistory', () => {
   let lifeCycle: LifeCycle
 
   beforeEach(() => {
@@ -77,7 +80,7 @@ describe('profilerViewHistory', () => {
   })
 })
 
-describe('getCustomOrDefaultViewName', () => {
+describeUnlessSafari('getCustomOrDefaultViewName', () => {
   describe('when customViewName is provided', () => {
     it('should return the custom view name when it is a non-empty string', () => {
       expect(getCustomOrDefaultViewName('Custom View Name', '/user/123')).toBe('Custom View Name')
@@ -143,7 +146,7 @@ describe('getCustomOrDefaultViewName', () => {
 })
 
 // Replicating the tests from SimpleUrlGroupingProcessorTest.java
-describe('getDefaultViewName', () => {
+describeUnlessSafari('getDefaultViewName', () => {
   describe('url grouping', () => {
     it('should handle empty path', () => {
       expect(getDefaultViewName('')).toBe('/')

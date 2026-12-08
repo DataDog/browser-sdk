@@ -118,6 +118,7 @@ export function startRum(
     ...startRumEventCollectionResult,
     lifeCycle,
     sessionManager,
+    registerProfilerExtension: profilerApi.registerExtension,
     stopSession: () => sessionManager.expire(),
     telemetry,
     stop: () => {

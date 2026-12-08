@@ -1,4 +1,4 @@
-import { BridgeCapability, createIdentityEncoder } from '@datadog/browser-core'
+import { BridgeCapability, createIdentityEncoder, isSafari } from '@datadog/browser-core'
 import { deepClone, globalObject } from '@datadog/js-core/util'
 import {
   MID_HASH_UUID,
@@ -11,6 +11,7 @@ import {
 } from '@datadog/browser-core/test'
 import { mockRumConfiguration, mockViewHistory } from '@datadog/browser-rum-core/test'
 import { createHooks, LifeCycle } from '@datadog/browser-rum-core'
+import type { ProfilerExtension } from '@datadog/browser-rum-core'
 import { mockProfiler } from '../../test'
 import { mockedTrace } from '../domain/profiling/test-utils/mockedTrace'
 import { EARLY_COLLECTION_GLOBAL_NAME, takeEarlyCollectionProfiler } from '../domain/profiling/earlyCollectionProfiler'
@@ -18,7 +19,9 @@ import { isProfilingSupported } from '../domain/profiling/profilingSupported'
 import { makeProfilerApi } from './profilerApi'
 import { lazyLoadProfiler } from './lazyLoadProfiler'
 
-describe('profilerApi', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('profilerApi', () => {
   describe('deterministic sampling', () => {
     it('should apply the correction factor for chained sampling on the profiling sample rate', () => {
       // MID_HASH_UUID has a hash of ~50.7%. With sessionSampleRate=60 and profilingSampleRate=60:
@@ -247,6 +250,92 @@ describe('profilerApi', () => {
 
       expect(earlyProfiler.stopped).toBeTrue()
       expect(takeEarlyCollectionProfiler()).toBeUndefined()
+    })
+  })
+
+  describe('profiler extensions', () => {
+    function createMockExtension(): ProfilerExtension {
+      return {
+        onNotSampled: jasmine.createSpy('onNotSampled'),
+        onStart: jasmine.createSpy('onStart'),
+        onStop: jasmine.createSpy('onStop'),
+        onFlush: jasmine.createSpy('onFlush'),
+      }
+    }
+
+    it('buffers registerExtension() calls made before onRumStart and attaches them once the profiler chunk loads', async () => {
+      const attachExtensionSpy = jasmine.createSpy('attachExtension')
+      const createRumProfilerSpy = jasmine.createSpy('createRumProfiler').and.returnValue({
+        start: jasmine.createSpy(),
+        stop: jasmine.createSpy(),
+        attachExtension: attachExtensionSpy,
+      })
+      replaceMockable(isProfilingSupported, () => true)
+      replaceMockable(lazyLoadProfiler, () => Promise.resolve(createRumProfilerSpy))
+
+      const api = makeProfilerApi()
+      const extension = createMockExtension()
+      api.registerExtension?.(extension)
+      expect(attachExtensionSpy).not.toHaveBeenCalled()
+
+      api.onRumStart(
+        new LifeCycle(),
+        createHooks(),
+        mockRumConfiguration({ profilingSampleRate: 100 }),
+        createSessionManagerMock().setId('session-id-1'),
+        mockViewHistory(),
+        createIdentityEncoder
+      )
+      await waitNextMicrotask()
+
+      expect(attachExtensionSpy).toHaveBeenCalledOnceWith(extension)
+    })
+
+    it('attaches extensions immediately when registered after the profiler chunk has loaded', async () => {
+      const attachExtensionSpy = jasmine.createSpy('attachExtension')
+      const createRumProfilerSpy = jasmine.createSpy('createRumProfiler').and.returnValue({
+        start: jasmine.createSpy(),
+        stop: jasmine.createSpy(),
+        attachExtension: attachExtensionSpy,
+      })
+      replaceMockable(isProfilingSupported, () => true)
+      replaceMockable(lazyLoadProfiler, () => Promise.resolve(createRumProfilerSpy))
+
+      const api = makeProfilerApi()
+      api.onRumStart(
+        new LifeCycle(),
+        createHooks(),
+        mockRumConfiguration({ profilingSampleRate: 100 }),
+        createSessionManagerMock().setId('session-id-1'),
+        mockViewHistory(),
+        createIdentityEncoder
+      )
+      await waitNextMicrotask()
+
+      const extension = createMockExtension()
+      api.registerExtension?.(extension)
+      expect(attachExtensionSpy).toHaveBeenCalledOnceWith(extension)
+    })
+
+    it('calls onNotSampled() for extensions when the session is not sampled', () => {
+      const api = makeProfilerApi()
+      const preStartExtension = createMockExtension()
+      api.registerExtension?.(preStartExtension)
+
+      api.onRumStart(
+        new LifeCycle(),
+        createHooks(),
+        mockRumConfiguration({ sessionSampleRate: 60, profilingSampleRate: 60 }),
+        createSessionManagerMock().setId(MID_HASH_UUID),
+        mockViewHistory(),
+        createIdentityEncoder
+      )
+
+      expect(preStartExtension.onNotSampled).toHaveBeenCalledTimes(1)
+
+      const postStartExtension = createMockExtension()
+      api.registerExtension?.(postStartExtension)
+      expect(postStartExtension.onNotSampled).toHaveBeenCalledTimes(1)
     })
   })
 })

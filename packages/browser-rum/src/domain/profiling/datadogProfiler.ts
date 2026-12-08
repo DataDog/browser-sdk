@@ -1,4 +1,4 @@
-import { globalObject, mockable, clearTimeout, setTimeout } from '@datadog/js-core/util'
+import { globalObject, mockable, clearTimeout, setTimeout, generateUUID } from '@datadog/js-core/util'
 import { addEventListener, DOM_EVENT } from '@datadog/js-core/dom'
 import type { Profiler } from '@datadog/js-core/util'
 import { clocksNow } from '@datadog/js-core/time'
@@ -7,7 +7,13 @@ import type { SessionManager, DeflateEncoderStreamId, Encoder } from '@datadog/b
 import { canUseEventBridge, display, isSampled, correctedChildSampleRate } from '@datadog/browser-core'
 import { monitorError } from '@datadog/js-core/monitor'
 
-import type { LifeCycle, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
+import type {
+  LifeCycle,
+  ProfilerExtension,
+  ProfilerHost,
+  RumConfiguration,
+  ViewHistory,
+} from '@datadog/browser-rum-core'
 import { LifeCycleEventType } from '@datadog/browser-rum-core'
 import type { RumProfilerInstance, RumProfilerRunningInstance, RUMProfiler, RUMProfilerConfiguration } from './types'
 import type { ProfilingContextManager } from './profilingContext'
@@ -34,6 +40,7 @@ export function createRumProfiler(
   viewHistory: ViewHistory,
   profilerConfiguration: RUMProfilerConfiguration = DEFAULT_RUM_PROFILER_CONFIGURATION
 ): RUMProfiler {
+  const mainThreadId = generateUUID()
   const emitPayload = canUseEventBridge()
     ? mockable(createBridgeEmitter)()
     : mockable(createFormDataEmitter)(configuration, lifeCycle, createEncoder)
@@ -42,8 +49,21 @@ export function createRumProfiler(
     lifeCycle,
     viewHistory,
     profilerConfiguration,
-    emitPayload
+    emitPayload,
+    mainThreadId
   )
+
+  // Extensions (e.g. the Web Worker Profiling subpath plugin) attach to the profiler through the
+  // `registerProfilerExtension` seam and emit their traces via `host`.
+  const extensions = new Set<ProfilerExtension>()
+  let hasStarted = false
+  const host: ProfilerHost = {
+    mainThreadId,
+    sampleIntervalMs: profilerConfiguration.sampleIntervalMs,
+    collectIntervalMs: profilerConfiguration.collectIntervalMs,
+    getSessionId: () => session.findTrackedSession()?.id,
+    emitTrace: profileAssembly.emitExtensionTrace,
+  }
 
   const cleanupTasks: Array<() => void> = []
 
@@ -66,6 +86,7 @@ export function createRumProfiler(
           if (instance.state === 'running') {
             startNextProfilerInstance()
           }
+          extensions.forEach((extension) => extension.onFlush())
         }).stop,
         lifeCycle.subscribe(LifeCycleEventType.SESSION_EXPIRED, () => {
           stopProfiling()
@@ -82,7 +103,7 @@ export function createRumProfiler(
   function stop() {
     cleanupTasks.forEach((task) => task())
     cleanupTasks.length = 0
-    stopProfiling()
+    stopProfiling(undefined, true)
   }
 
   function isCurrentSessionSampled(): boolean {
@@ -107,6 +128,8 @@ export function createRumProfiler(
     // bundle), adopt its running Profiler instance as the first instance, so
     // the first collected profile covers the early collection period.
     startNextProfilerInstance(takeEarlyCollectionProfiler())
+    hasStarted = true
+    extensions.forEach((extension) => extension.onStart(host))
     triggerQuotaCheck()
   }
 
@@ -135,7 +158,7 @@ export function createRumProfiler(
     }
   }
 
-  function stopProfiling(quotaResult?: QuotaResult) {
+  function stopProfiling(quotaResult?: QuotaResult, stoppedByUser = false) {
     const previousInstance = instance
 
     // Update state synchronously so SESSION_RENEWED check works immediately
@@ -144,6 +167,14 @@ export function createRumProfiler(
     if (previousInstance.state === 'running') {
       stopRunningProfiler(previousInstance, { assemble: quotaResult?.decision !== 'quota_ko' })
     }
+
+    hasStarted = false
+    extensions.forEach((extension) =>
+      extension.onStop({
+        discard: quotaResult?.decision === 'quota_ko',
+        closePorts: stoppedByUser,
+      })
+    )
 
     // Update Profiling status once the Profiler has been stopped.
     profilingContextManager.set({ status: 'stopped', error_reason: undefined, quota_reason: quotaResult?.reason })
@@ -281,5 +312,12 @@ export function createRumProfiler(
     return instance.state === 'paused'
   }
 
-  return { start, stop, isStopped, isRunning, isPaused }
+  function attachExtension(extension: ProfilerExtension) {
+    extensions.add(extension)
+    if (hasStarted) {
+      extension.onStart(host)
+    }
+  }
+
+  return { start, stop, isStopped, isRunning, isPaused, attachExtension }
 }

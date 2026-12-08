@@ -1,10 +1,14 @@
 import { clocksOrigin } from '@datadog/js-core/time'
+import { isSafari } from '@datadog/browser-core'
 import { RumPerformanceEntryType } from '@datadog/browser-rum-core'
+import { mockRumConfiguration } from '../../../../browser-rum-core/test'
 import type { BrowserProfilerTrace, RumViewEntry } from '../../types'
 import type { LongTaskContext } from './contexts/longTaskHistory'
-import { buildProfileEventAttributes, type ProfileEventAttributes } from './buildProfileEvent'
+import { buildProfileEvent, buildProfileEventAttributes, type ProfileEventAttributes } from './buildProfileEvent'
 
-describe('buildProfileEventAttributes', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('buildProfileEventAttributes', () => {
   const applicationId = 'test-app-id'
   const sessionId = 'test-session-id'
 
@@ -325,5 +329,44 @@ describe('buildProfileEventAttributes', () => {
       expect(result.view?.id).toEqual(['view-last', 'view-first', 'view-middle'])
       expect(result.view?.name).toEqual(['Page Z', 'Page A']) // Order based on first occurrence
     })
+  })
+})
+
+describeUnlessSafari('buildProfileEvent extraTags', () => {
+  function createMockProfilerTrace(): BrowserProfilerTrace {
+    return {
+      startClocks: clocksOrigin(),
+      endClocks: clocksOrigin(),
+      clocksOrigin: clocksOrigin(),
+      sampleInterval: 10,
+      views: [],
+      longTasks: [],
+      actions: [],
+      vitals: [],
+      resources: [],
+      frames: [],
+      stacks: [],
+      samples: [],
+    }
+  }
+
+  it('appends extraTags when provided', () => {
+    const event = buildProfileEvent(createMockProfilerTrace(), mockRumConfiguration(), 'session-1', [
+      'thread_type:main',
+      'thread_id:main-id-1',
+      'main_thread_id:main-id-1',
+    ])
+
+    const tags = event.tags_profiler.split(',')
+    expect(tags).toContain('thread_type:main')
+    expect(tags).toContain('thread_id:main-id-1')
+    expect(tags).toContain('main_thread_id:main-id-1')
+  })
+
+  it('keeps default tags when extraTags is omitted or empty', () => {
+    const withoutExtra = buildProfileEvent(createMockProfilerTrace(), mockRumConfiguration(), 'session-1')
+    const withEmpty = buildProfileEvent(createMockProfilerTrace(), mockRumConfiguration(), 'session-1', [])
+
+    expect(withEmpty.tags_profiler).toEqual(withoutExtra.tags_profiler)
   })
 })

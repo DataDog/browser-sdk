@@ -1,4 +1,11 @@
-import type { Hooks, LifeCycle, ProfilerApi, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
+import type {
+  Hooks,
+  LifeCycle,
+  ProfilerApi,
+  ProfilerExtension,
+  RumConfiguration,
+  ViewHistory,
+} from '@datadog/browser-rum-core'
 import type { DeflateEncoderStreamId, Encoder, SessionContext, SessionManager } from '@datadog/browser-core'
 import {
   BridgeCapability,
@@ -17,6 +24,25 @@ import { lazyLoadProfiler } from './lazyLoadProfiler'
 
 export function makeProfilerApi(): ProfilerApi {
   let profiler: RUMProfiler | undefined
+  let state: 'pre-start' | 'loading' | 'running' | 'not-sampled' | 'stopped' = 'pre-start'
+  const pendingExtensions = new Set<ProfilerExtension>()
+
+  function notifyExtensionsNotSampled(): void {
+    pendingExtensions.forEach((extension) => extension.onNotSampled())
+    pendingExtensions.clear()
+  }
+
+  function registerExtension(extension: ProfilerExtension): void {
+    if (state === 'not-sampled' || state === 'stopped') {
+      extension.onNotSampled()
+      return
+    }
+    if (profiler && state === 'running') {
+      profiler.attachExtension(extension)
+      return
+    }
+    pendingExtensions.add(extension)
+  }
 
   function onRumStart(
     lifeCycle: LifeCycle,
@@ -31,11 +57,15 @@ export function makeProfilerApi(): ProfilerApi {
     if (!session) {
       // No session tracked, no profiling.
       // Note: No Profiling context is set at this stage.
+      state = 'not-sampled'
+      notifyExtensionsNotSampled()
       stopEarlyCollectionProfiler()
       return
     }
 
     if (!isProfilingSampled(configuration, session)) {
+      state = 'not-sampled'
+      notifyExtensionsNotSampled()
       stopEarlyCollectionProfiler()
       return
     }
@@ -52,14 +82,25 @@ export function makeProfilerApi(): ProfilerApi {
         status: 'error',
         error_reason: 'not-supported-by-browser',
       })
+      state = 'not-sampled'
+      notifyExtensionsNotSampled()
       stopEarlyCollectionProfiler()
       return
     }
 
+    state = 'loading'
     mockable(lazyLoadProfiler)()
       .then((createRumProfiler) => {
+        if (state === 'stopped') {
+          notifyExtensionsNotSampled()
+          stopEarlyCollectionProfiler()
+          return
+        }
+
         if (!createRumProfiler) {
           profilingContextManager.set({ status: 'error', error_reason: 'failed-to-lazy-load' })
+          state = 'not-sampled'
+          notifyExtensionsNotSampled()
           stopEarlyCollectionProfiler()
           return
         }
@@ -72,9 +113,18 @@ export function makeProfilerApi(): ProfilerApi {
           createEncoder,
           viewHistory
         )
+        state = 'running'
+
+        pendingExtensions.forEach((extension) => {
+          profiler?.attachExtension(extension)
+        })
+        pendingExtensions.clear()
+
         profiler.start()
       })
       .catch((e: unknown) => {
+        state = 'not-sampled'
+        notifyExtensionsNotSampled()
         stopEarlyCollectionProfiler()
         monitorError(e)
       })
@@ -83,6 +133,8 @@ export function makeProfilerApi(): ProfilerApi {
   return {
     onRumStart,
     stop: () => {
+      state = 'stopped'
+      notifyExtensionsNotSampled()
       profiler?.stop()
       // In case the profiler chunk has not been loaded yet, also stop the
       // Profiler instance started by the early collection package. When the
@@ -90,6 +142,7 @@ export function makeProfilerApi(): ProfilerApi {
       // takeover state).
       stopEarlyCollectionProfiler()
     },
+    registerExtension,
   }
 }
 

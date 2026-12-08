@@ -49,7 +49,7 @@ import type {
   FeatureOperationOptions,
   FailureReason,
 } from '../domain/vital/vitalCollection'
-import type { RumPlugin } from '../domain/plugins'
+import type { ProfilerExtension, RumPlugin } from '../domain/plugins'
 import { callPluginsOnRumStart } from '../domain/plugins'
 import type { Hooks } from '../domain/hooks'
 import type { SdkName } from '../domain/contexts/defaultContext'
@@ -675,6 +675,7 @@ export interface ProfilerApi {
     viewHistory: ViewHistory,
     createEncoder: (streamId: DeflateEncoderStreamId) => Encoder
   ) => void
+  registerExtension?: (extension: ProfilerExtension) => void
 }
 
 export interface RumPublicApiOptions {
@@ -782,6 +783,7 @@ export function makeRumPublicApi(
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
         sessionManager,
+        registerProfilerExtension: startRumResult.registerProfilerExtension,
       })
 
       return startRumResult

@@ -1,4 +1,5 @@
 import { mockClock, interceptRequests, NETWORK_ERROR_FETCH_MOCK } from '@datadog/browser-core/test'
+import { isSafari } from '@datadog/browser-core'
 import { mockRumConfiguration } from '../../../../browser-rum-core/test'
 import { checkProfilingQuota } from './quotaCheck'
 
@@ -15,7 +16,9 @@ const unparseableResponse =
   () =>
     Promise.resolve({ status, json: () => Promise.reject(new Error('invalid json')) })
 
-describe('checkProfilingQuota', () => {
+// Safari does not support the JS Self-Profiling API: skip these suites there.
+const describeUnlessSafari = isSafari() ? xdescribe : describe
+describeUnlessSafari('checkProfilingQuota', () => {
   let interceptor: ReturnType<typeof interceptRequests>
 
   beforeEach(() => {

@@ -54,7 +54,15 @@ export { sanitizeIfLongDataUrl } from './domain/resource/resourceUtils'
 export * from './domain/privacy'
 export * from './domain/privacyConstants'
 export { SessionReplayState, computeSessionReplayState } from './domain/sessionReplayState'
-export type { RumPlugin, OnRumStartOptions, RumPluginOnInitOptions } from './domain/plugins'
+export type {
+  RumPlugin,
+  OnRumStartOptions,
+  RumPluginOnInitOptions,
+  ProfilerExtension,
+  ProfilerHost,
+  ProfilerExtensionTraceParams,
+  ProfilerExtensionDebugId,
+} from './domain/plugins'
 export type { MouseEventOnElement } from './domain/action/listenActionEvents'
 export { supportPerformanceTimingEvent } from './browser/performanceObservable'
 export { RumPerformanceEntryType } from './browser/performanceObservable'

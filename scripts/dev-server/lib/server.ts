@@ -101,6 +101,26 @@ function createStaticSandboxApp(): express.Application {
     )
   }
 
+  // Serve the Web Worker Profiling subpath bundles so E2E tests (and the sandbox) can load
+  // `@datadog/browser-rum/worker-profiling` and its worker entry as standalone bundles.
+  for (const [filename, entry] of [
+    ['datadog-rum-worker-profiling.js', 'src/entries/workerProfilingMain.ts'],
+    ['datadog-rum-worker-profiling-worker.js', 'src/entries/workerProfiling.ts'],
+  ] as const) {
+    app.use(
+      middleware(
+        webpack(
+          webpackBase({
+            mode: 'development',
+            entry: `./packages/browser-rum/${entry}`,
+            filename,
+          })
+        ),
+        { stats: 'minimal' }
+      )
+    )
+  }
+
   // Redirect suffixed files
   app.use((req, res, next) => {
     const matches = /(.*)-(canary|staging|v\d*)\.js/.exec(req.url)

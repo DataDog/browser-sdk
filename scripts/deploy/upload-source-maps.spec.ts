@@ -80,6 +80,22 @@ describe('upload-source-maps', () => {
           'mv packages/browser-rum/bundle/datadog-rum-salesforce.js.map packages/browser-rum/bundle/datadog-rum-salesforce-v6.js.map',
       },
       {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling-worker.js packages/browser-rum/bundle/datadog-rum-worker-profiling-worker-v6.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling-worker.js.map packages/browser-rum/bundle/datadog-rum-worker-profiling-worker-v6.js.map',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling.js packages/browser-rum/bundle/datadog-rum-worker-profiling-v6.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling.js.map packages/browser-rum/bundle/datadog-rum-worker-profiling-v6.js.map',
+      },
+      {
         command: 'mv packages/browser-rum/bundle/datadog-rum.js packages/browser-rum/bundle/datadog-rum-v6.js',
       },
       {
@@ -275,6 +291,22 @@ describe('upload-source-maps', () => {
           'mv packages/browser-rum/bundle/datadog-rum-salesforce.js.map packages/browser-rum/bundle/datadog-rum-salesforce-staging.js.map',
       },
       {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling-worker.js packages/browser-rum/bundle/datadog-rum-worker-profiling-worker-staging.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling-worker.js.map packages/browser-rum/bundle/datadog-rum-worker-profiling-worker-staging.js.map',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling.js packages/browser-rum/bundle/datadog-rum-worker-profiling-staging.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling.js.map packages/browser-rum/bundle/datadog-rum-worker-profiling-staging.js.map',
+      },
+      {
         command: 'mv packages/browser-rum/bundle/datadog-rum.js packages/browser-rum/bundle/datadog-rum-staging.js',
       },
       {
@@ -400,6 +432,22 @@ describe('upload-source-maps', () => {
       {
         command:
           'mv packages/browser-rum/bundle/datadog-rum-salesforce.js.map packages/browser-rum/bundle/datadog-rum-salesforce-canary.js.map',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling-worker.js packages/browser-rum/bundle/datadog-rum-worker-profiling-worker-canary.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling-worker.js.map packages/browser-rum/bundle/datadog-rum-worker-profiling-worker-canary.js.map',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling.js packages/browser-rum/bundle/datadog-rum-worker-profiling-canary.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling.js.map packages/browser-rum/bundle/datadog-rum-worker-profiling-canary.js.map',
       },
       {
         command: 'mv packages/browser-rum/bundle/datadog-rum.js packages/browser-rum/bundle/datadog-rum-canary.js',
@@ -528,6 +576,22 @@ describe('upload-source-maps', () => {
       {
         command:
           'mv packages/browser-rum/bundle/datadog-rum-salesforce.js.map packages/browser-rum/bundle/datadog-rum-salesforce-v7-canary.js.map',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling-worker.js packages/browser-rum/bundle/datadog-rum-worker-profiling-worker-v7-canary.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling-worker.js.map packages/browser-rum/bundle/datadog-rum-worker-profiling-worker-v7-canary.js.map',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling.js packages/browser-rum/bundle/datadog-rum-worker-profiling-v7-canary.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum/bundle/datadog-rum-worker-profiling.js.map packages/browser-rum/bundle/datadog-rum-worker-profiling-v7-canary.js.map',
       },
       {
         command: 'mv packages/browser-rum/bundle/datadog-rum.js packages/browser-rum/bundle/datadog-rum-v7-canary.js',
