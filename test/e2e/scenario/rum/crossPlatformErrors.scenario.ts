@@ -1,17 +1,24 @@
 import { expect } from '@playwright/test'
 import { createTest } from '../../lib/framework'
 
-createTest('send cross-platform error details without JavaScript stack parsing')
+createTest('buffer errors with source and Wasm metadata before initialization')
   .withRum()
   .withRumSlim()
   .withRumInit((configuration) => {
-    window.DD_RUM!.addErrorWithStacktrace('Load failed', {
-      type: 'System.InvalidOperationException',
-      stack: 'Game.Client.Load () (at Assets/Client.cs:42)',
-      source: 'source',
-      fingerprint: 'load-failure',
-      context: { level: 'forest' },
+    const error = Object.assign(new Error('Load failed'), {
+      name: 'StateError',
+      stack: 'StateError: Load failed\n  at load (https://example.com/main.dart.wasm:wasm-function[42]:0x10)',
+      dd_fingerprint: 'load-failure',
     })
+    window.DD_RUM!.addError(
+      error,
+      { screen: 'checkout' },
+      {
+        source: 'source',
+        sourceType: 'browser+wasm',
+        wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' }],
+      }
+    )
     window.DD_RUM!.init(configuration)
   })
   .run(async ({ intakeRegistry, flushEvents }) => {
@@ -20,18 +27,19 @@ createTest('send cross-platform error details without JavaScript stack parsing')
     expect(intakeRegistry.rumErrorEvents[0]).toMatchObject({
       error: {
         message: 'Load failed',
-        type: 'System.InvalidOperationException',
-        stack: 'Game.Client.Load () (at Assets/Client.cs:42)',
+        type: 'StateError',
+        stack: 'StateError: Load failed\n  at load @ https://example.com/main.dart.wasm:wasm-function[42]:0x10',
         source: 'source',
-        source_type: 'browser',
+        source_type: 'browser+wasm',
+        wasm_modules: [{ url: 'https://example.com/main.dart.wasm', build_id: '', debug_info_type: 'sourcemap' }],
         fingerprint: 'load-failure',
         handling: 'handled',
       },
-      context: { level: 'forest' },
+      context: { screen: 'checkout' },
     })
   })
 
-createTest('apply beforeSend to cross-platform errors and preserve Wasm metadata')
+createTest('apply beforeSend to errors with source options')
   .withRum()
   .withRumSlim()
   .withRumInit((configuration) => {
@@ -40,20 +48,14 @@ createTest('apply beforeSend to cross-platform errors and preserve Wasm metadata
   })
   .run(async ({ page, intakeRegistry, flushEvents }) => {
     await page.evaluate(() => {
-      window.DD_RUM!.addErrorWithStacktrace('discard me')
-      window.DD_RUM!.addErrorWithStacktrace('Dart failure', {
-        type: 'StateError',
-        stack: '#0 load (package:game/main.dart:42)',
-        sourceType: 'browser+wasm',
-        wasmModules: [{ url: 'https://example.com/main.wasm', buildId: '123', debugInfoType: 'dwarf' }],
-      })
+      window.DD_RUM!.addError(new Error('discard me'), undefined, { source: 'source' })
+      window.DD_RUM!.addError(new Error('Dart failure'), undefined, { source: 'source' })
     })
     await flushEvents()
     expect(intakeRegistry.rumErrorEvents).toHaveLength(1)
     expect(intakeRegistry.rumErrorEvents[0].error).toMatchObject({
       message: 'Dart failure',
-      stack: '#0 load (package:game/main.dart:42)',
-      source_type: 'browser+wasm',
-      wasm_modules: [{ url: 'https://example.com/main.wasm', build_id: '123', debug_info_type: 'dwarf' }],
+      source: 'source',
+      source_type: 'browser',
     })
   })

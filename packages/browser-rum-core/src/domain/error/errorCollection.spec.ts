@@ -13,11 +13,10 @@ describe('error collection', () => {
   let lifeCycle: LifeCycle
   let rawRumEvents: Array<RawRumEventCollectedData<RawRumEvent>> = []
   let addError: ReturnType<typeof doStartErrorCollection>['addError']
-  let addErrorWithStacktrace: ReturnType<typeof doStartErrorCollection>['addErrorWithStacktrace']
 
   function setupErrorCollection() {
     lifeCycle = new LifeCycle()
-    ;({ addError, addErrorWithStacktrace } = doStartErrorCollection(lifeCycle))
+    ;({ addError } = doStartErrorCollection(lifeCycle))
 
     rawRumEvents = collectAndValidateRawRumEvents(lifeCycle)
   }
@@ -242,96 +241,62 @@ describe('error collection', () => {
     })
   })
 
-  describe('addErrorWithStacktrace', () => {
-    ;[
-      'InvalidOperationException: boom\n  at Game.Update () [0x00012] in Assets/Game.cs:42',
-      '#0      Widget.build (package:app/widget.dart:42:3)\n#1      main (package:app/main.dart:12:5)',
-    ].forEach((stack) => {
-      it('preserves the supplied stack trace and error details without JavaScript parsing', () => {
-        setupErrorCollection()
-        const startClocks = { relative: 1234 as RelativeTime, timeStamp: 123456789 as TimeStamp }
-
-        addErrorWithStacktrace({
-          message: 'boom',
-          type: 'ForeignError',
-          stack,
-          source: ErrorSource.SOURCE,
-          fingerprint: 'foreign-error',
-          startClocks,
-          context: { engine: 'foreign' },
-          handlingStack: 'Error: bridge',
-        })
-
-        expect(rawRumEvents.length).toBe(1)
-        expect(rawRumEvents[0].startClocks).toEqual(startClocks)
-        expect(rawRumEvents[0].rawRumEvent).toEqual(
-          jasmine.objectContaining({
-            date: startClocks.timeStamp,
-            type: RumEventType.ERROR,
-            context: { engine: 'foreign' },
-            error: jasmine.objectContaining({
-              message: 'boom',
-              type: 'ForeignError',
-              stack,
-              source: ErrorSource.SOURCE,
-              fingerprint: 'foreign-error',
-              handling: ErrorHandling.HANDLED,
-              handling_stack: 'Error: bridge',
-              source_type: 'browser',
-            }),
-          })
-        )
-      })
-    })
-
-    it('does not prefix the message or fabricate a type or stack trace', () => {
+  describe('addError options', () => {
+    it('preserves Flutter Wasm frame locations and serializes symbolication metadata', () => {
       setupErrorCollection()
-      addErrorWithStacktrace({
-        message: 'plain message',
-        startClocks: { relative: 1234 as RelativeTime, timeStamp: 123456789 as TimeStamp },
+      const error = Object.assign(new Error('Dart failure'), {
+        name: 'StateError',
+        stack: 'StateError: Dart failure\n  at foo (https://example.com/main.dart.wasm:wasm-function[42]:0x10)',
+        dd_fingerprint: 'flutter-failure',
       })
-
-      const { error } = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
-      expect(error.message).toBe('plain message')
-      expect(error.type).toBeUndefined()
-      expect(error.stack).toBeUndefined()
-      expect(error.source).toBe(ErrorSource.CUSTOM)
-      expect(error.source_type).toBe('browser')
-      expect(error.handling).toBe(ErrorHandling.HANDLED)
-      expect(error.wasm_modules).toBeUndefined()
-    })
-
-    it('serializes explicit source type and WebAssembly module metadata', () => {
-      setupErrorCollection()
-      const wasmModules = [{ url: 'https://example.com/main.wasm', buildId: '012345', debugInfoType: 'dwarf' as const }]
-      addErrorWithStacktrace({
-        message: 'wasm error',
-        stack: 'RuntimeError: unreachable\n    at main.wasm:wasm-function[3]:0x42',
+      const wasmModules = [
+        { url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' as const },
+      ]
+      addError({
+        error,
+        source: ErrorSource.SOURCE,
         sourceType: 'browser+wasm',
         wasmModules,
+        context: { screen: 'checkout' },
+        handlingStack: 'Error: bridge',
         startClocks: { relative: 1234 as RelativeTime, timeStamp: 123456789 as TimeStamp },
       })
 
-      const { error } = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
-      expect(error.source_type).toBe('browser+wasm')
-      expect(error.wasm_modules).toEqual([
-        { url: 'https://example.com/main.wasm', build_id: '012345', debug_info_type: 'dwarf' },
+      const event = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
+      expect(event.error).toEqual(
+        jasmine.objectContaining({
+          message: 'Dart failure',
+          type: 'StateError',
+          stack: 'StateError: Dart failure\n  at foo @ https://example.com/main.dart.wasm:wasm-function[42]:0x10',
+          source: ErrorSource.SOURCE,
+          source_type: 'browser+wasm',
+          wasm_modules: [{ url: 'https://example.com/main.dart.wasm', build_id: '', debug_info_type: 'sourcemap' }],
+          fingerprint: 'flutter-failure',
+          handling: ErrorHandling.HANDLED,
+        })
+      )
+      expect(event.context).toEqual({ screen: 'checkout' })
+      expect(rawRumEvents[0].domainContext).toEqual({ error, handlingStack: 'Error: bridge' })
+      expect(wasmModules).toEqual([
+        { url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' },
       ])
-      expect(wasmModules).toEqual([{ url: 'https://example.com/main.wasm', buildId: '012345', debugInfoType: 'dwarf' }])
     })
 
-    it('notifies the error lifecycle used by view and action error counts', () => {
+    it('uses the supplied source for error causes', () => {
       setupErrorCollection()
-      const errors = jasmine.createSpy()
-      lifeCycle.subscribe(LifeCycleEventType.RAW_ERROR_COLLECTED, errors)
-      const startClocks = { relative: 1234 as RelativeTime, timeStamp: 123456789 as TimeStamp }
-
-      addErrorWithStacktrace({ message: 'boom', sourceType: 'flutter', startClocks })
-
-      expect(errors).toHaveBeenCalledOnceWith({
-        error: jasmine.objectContaining({ message: 'boom', sourceType: 'flutter', startClocks }),
+      const error: ErrorWithCause = new Error('request failed')
+      error.cause = new Error('connection lost')
+      addError({
+        error,
+        source: ErrorSource.NETWORK,
+        handlingStack: '',
+        startClocks: { relative: 1234 as RelativeTime, timeStamp: 123456789 as TimeStamp },
       })
-      expect(rawRumEvents.length).toBe(1)
+      const event = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
+      expect(event.error.source).toBe(ErrorSource.NETWORK)
+      expect(event.error.source_type).toBe('browser')
+      expect(event.error.wasm_modules).toBeUndefined()
+      expect(event.error.causes![0].source).toBe(ErrorSource.NETWORK)
     })
   })
 

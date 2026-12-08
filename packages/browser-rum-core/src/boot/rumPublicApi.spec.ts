@@ -42,7 +42,6 @@ const noopStartRum = (): ReturnType<StartRum> => ({
   attachElementStack: () => undefined,
   addAction: () => undefined,
   addError: () => undefined,
-  addErrorWithStacktrace: () => undefined,
   addEvent: () => undefined,
   addTiming: () => undefined,
   setLoadingTime: () => undefined,
@@ -535,78 +534,34 @@ describe('rum public api', () => {
     })
   })
 
-  describe('addErrorWithStacktrace', () => {
-    let addErrorSpy: jasmine.Spy<ReturnType<StartRum>['addErrorWithStacktrace']>
-    let rumPublicApi: RumPublicApi
-    let clock: Clock
-
-    beforeEach(() => {
+  describe('addError options', () => {
+    it('buffers and copies source and Wasm metadata before init', async () => {
       mockEventBridge()
-      clock = mockClock()
-      addErrorSpy = jasmine.createSpy()
-      ;({ rumPublicApi } = makeRumPublicApiWithDefaults({
-        startRumResult: { addErrorWithStacktrace: addErrorSpy },
-      }))
-    })
-
-    it('buffers the original stack, context and occurrence time before init', async () => {
-      clock.tick(ONE_SECOND)
-      const startTime = Date.now()
-      const context = { level: 'forest' }
-      const wasmModules = [{ url: 'https://example.com/main.wasm', buildId: '123', debugInfoType: 'dwarf' as const }]
-      rumPublicApi.addErrorWithStacktrace('failed', {
-        type: 'DartError',
-        stack: '#0 load (package:game/main.dart:42)',
-        source: 'source',
-        fingerprint: 'load-failure',
-        sourceType: 'browser+wasm',
-        wasmModules,
-        context,
-        startTime,
-      })
-      context.level = 'desert'
-      wasmModules[0].buildId = 'changed'
-      clock.tick(ONE_SECOND)
+      const addErrorSpy = jasmine.createSpy<ReturnType<StartRum>['addError']>()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({ startRumResult: { addError: addErrorSpy } })
+      const error = new Error('Dart failure')
+      const context = { screen: 'checkout' }
+      const options = {
+        source: 'source' as const,
+        sourceType: 'browser+wasm' as const,
+        wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' as const }],
+      }
+      rumPublicApi.addError(error, context, options)
+      context.screen = 'cart'
+      options.wasmModules[0].buildId = 'changed'
       expect(addErrorSpy).not.toHaveBeenCalled()
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       await collectAsyncCalls(addErrorSpy, 1)
 
       expect(addErrorSpy).toHaveBeenCalledOnceWith({
-        message: 'failed',
-        type: 'DartError',
-        stack: '#0 load (package:game/main.dart:42)',
+        error,
+        context: { screen: 'checkout' },
         source: 'source',
-        fingerprint: 'load-failure',
         sourceType: 'browser+wasm',
-        wasmModules: [{ url: 'https://example.com/main.wasm', buildId: '123', debugInfoType: 'dwarf' }],
-        context: { level: 'forest' },
-        startClocks: timeStampToClocks(startTime as TimeStamp),
+        wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' }],
         handlingStack: jasmine.any(String),
+        startClocks: jasmine.any(Object),
       })
-    })
-
-    it('uses the call time when no explicit timestamp is supplied', async () => {
-      clock.tick(ONE_SECOND)
-      rumPublicApi.addErrorWithStacktrace('failed')
-      clock.tick(ONE_SECOND)
-      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
-      await collectAsyncCalls(addErrorSpy, 1)
-
-      expect(addErrorSpy.calls.mostRecent().args[0].startClocks.relative as number).toEqual(clock.relative(ONE_SECOND))
-    })
-
-    it('rejects invalid timestamps and messages', async () => {
-      const warnSpy = spyOn(display, 'warn')
-      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
-      await waitNextMicrotask()
-      for (const startTime of [NaN, Infinity, -Infinity, '123' as unknown as number]) {
-        rumPublicApi.addErrorWithStacktrace('failed', { startTime })
-      }
-      rumPublicApi.addErrorWithStacktrace({ message: 'failed' } as unknown as string)
-      await waitNextMicrotask()
-
-      expect(addErrorSpy).not.toHaveBeenCalled()
-      expect(warnSpy).toHaveBeenCalledTimes(5)
     })
   })
 

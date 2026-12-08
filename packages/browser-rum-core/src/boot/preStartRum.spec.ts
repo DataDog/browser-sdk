@@ -1160,16 +1160,6 @@ describe('preStartRum', () => {
       expect(addErrorSpy).toHaveBeenCalledOnceWith(error)
     })
 
-    it('addErrorWithStacktrace', async () => {
-      const addErrorSpy = jasmine.createSpy()
-      doStartRumSpy.and.returnValue({ addErrorWithStacktrace: addErrorSpy } as unknown as StartRumResult)
-      const error = { message: 'failed', stack: 'at Game.Load ()', startClocks: clocksNow() }
-      strategy.addErrorWithStacktrace(error)
-      strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
-      await collectAsyncCalls(addErrorSpy, 1)
-      expect(addErrorSpy).toHaveBeenCalledOnceWith(error)
-    })
-
     it('startView', async () => {
       const startViewSpy = jasmine.createSpy()
       doStartRumSpy.and.returnValue({ startView: startViewSpy } as unknown as StartRumResult)

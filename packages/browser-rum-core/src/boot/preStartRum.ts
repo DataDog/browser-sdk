@@ -557,10 +557,6 @@ export function createPreStartStrategy(
       bufferApiCalls.notify((startRumResult) => startRumResult.addError(providedError))
     },
 
-    addErrorWithStacktrace(providedError) {
-      bufferApiCalls.notify((startRumResult) => startRumResult.addErrorWithStacktrace(providedError))
-    },
-
     addFeatureFlagEvaluation(key, value) {
       bufferApiCalls.notify((startRumResult) => startRumResult.addFeatureFlagEvaluation(key, value))
     },

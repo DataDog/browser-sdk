@@ -1,30 +1,35 @@
 # Errors captured by cross-platform SDKs
 
-Use `addErrorWithStacktrace` to report an error captured by Dart, C#, or another runtime.
-The SDK preserves the supplied message and stack without parsing them as a JavaScript `Error`.
-Use `addError(error, context)` for JavaScript errors as before.
+Use `addError(error, context, options)` to report errors captured by Flutter Web or another runtime
+that supplies JavaScript-compatible error stacks. Construct a JavaScript `Error` with the original
+message, set its `name` to the error type, and assign the stack before calling `addError`.
+The SDK parses and formats the stack using its normal JavaScript error pipeline.
 
 ```typescript
-datadogRum.addErrorWithStacktrace('Load failed', {
-  type: 'System.InvalidOperationException',
-  stack: 'Game.Client.Load () (at Assets/Client.cs:42)',
-  source: 'source',
-  fingerprint: 'load-failure',
-  context: { level: 'forest' },
-  startTime: Date.now(),
-})
+const error = new Error('Load failed')
+error.name = 'StateError'
+error.stack = 'StateError: Load failed\n  at load (https://example.com/main.dart.wasm:wasm-function[42]:0x10)'
+
+datadogRum.addError(
+  error,
+  { screen: 'checkout' },
+  {
+    source: 'source',
+    sourceType: 'browser+wasm',
+    wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' }],
+  }
+)
 ```
 
-`startTime` is an optional Unix timestamp in milliseconds. By default the SDK captures the time
-of the API call, including calls made before initialization. Nonfinite timestamps are ignored
-with a warning. The event goes through normal session/view association, error rate limits,
-and `beforeSend`.
+The optional third argument accepts `source`, `sourceType`, and `wasmModules`. The default error
+source is `custom`, and the default stack source type is `browser`. WebAssembly module entries
+accept `url`, `buildId`, and optional `debugInfoType` (`dwarf`, `sourcemap`, or `unknown`). These
+options use camelCase; the SDK converts them to intake fields.
 
-The default error source is `custom`, and the default stack source type is `browser`.
-For Flutter WebAssembly errors, pass `sourceType: 'browser+wasm'` and `wasmModules`, whose
-entries accept `url`, `buildId`, and optional `debugInfoType` (`dwarf`, `sourcemap`, or `unknown`).
-These public options use camelCase; the SDK converts them to intake fields.
+Context remains the second argument. Set `dd_fingerprint` on the JavaScript `Error` to supply a
+custom fingerprint. The SDK captures the API call time, including calls made before initialization,
+and applies normal session/view association, error rate limits, and `beforeSend`.
 
-Cross-platform wrappers can replace raw plugin `addEvent` error injection with this method.
-The raw plugin API remains available while existing integrations migrate.
-Both `@datadog/browser-rum` and `@datadog/browser-rum-slim` expose the method and its option types.
+Both `@datadog/browser-rum` and `@datadog/browser-rum-slim` expose the option types. Cross-platform
+wrappers can use this method for errors with JavaScript-compatible stacks. Raw plugin `addEvent`
+remains available for payloads such as network errors with resource details.

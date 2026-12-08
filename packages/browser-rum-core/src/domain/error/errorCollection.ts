@@ -8,22 +8,15 @@ import { RumEventType } from '../../rawRumEvent.types'
 import type { LifeCycle, RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
 import type { RumErrorEventDomainContext } from '../../domainContext.types'
+import type { ErrorOptions, RumError } from './error.types'
 import { trackReportError } from './trackReportError'
-import type { ErrorDetails, RumError } from './error.types'
 
-export interface ProvidedError {
+export interface ProvidedError extends ErrorOptions {
   startClocks: ClocksState
   error: unknown
   context?: Context
   handlingStack: string
   componentStack?: string
-}
-
-export interface ProvidedErrorWithStacktrace extends ErrorDetails {
-  message: string
-  startClocks: ClocksState
-  context?: Context
-  handlingStack?: string
 }
 
 export function startErrorCollection(lifeCycle: LifeCycle, bufferedDataObservable: Observable<BufferedData>) {
@@ -50,47 +43,30 @@ export function doStartErrorCollection(lifeCycle: LifeCycle) {
   })
 
   return {
-    addError: ({ error, handlingStack, componentStack, startClocks, context }: ProvidedError) => {
-      const rawError = computeRawError({
+    addError: ({
+      error,
+      handlingStack,
+      componentStack,
+      startClocks,
+      context,
+      source = ErrorSource.CUSTOM,
+      sourceType,
+      wasmModules,
+    }: ProvidedError) => {
+      const rawError: RumError = computeRawError({
         originalError: error,
         handlingStack,
         componentStack,
         startClocks,
         nonErrorPrefix: NonErrorPrefix.PROVIDED,
-        source: ErrorSource.CUSTOM,
+        source,
         handling: ErrorHandling.HANDLED,
       })
       rawError.context = combine(rawError.context, context)
+      rawError.sourceType = sourceType
+      rawError.wasmModules = wasmModules
 
       lifeCycle.notify(LifeCycleEventType.RAW_ERROR_COLLECTED, { error: rawError })
-    },
-    addErrorWithStacktrace: ({
-      message,
-      type,
-      stack,
-      source = ErrorSource.CUSTOM,
-      fingerprint,
-      sourceType,
-      wasmModules,
-      startClocks,
-      context,
-      handlingStack,
-    }: ProvidedErrorWithStacktrace) => {
-      lifeCycle.notify(LifeCycleEventType.RAW_ERROR_COLLECTED, {
-        error: {
-          message,
-          type,
-          stack,
-          source,
-          fingerprint,
-          sourceType,
-          wasmModules,
-          startClocks,
-          context,
-          handlingStack,
-          handling: ErrorHandling.HANDLED,
-        },
-      })
     },
   }
 }

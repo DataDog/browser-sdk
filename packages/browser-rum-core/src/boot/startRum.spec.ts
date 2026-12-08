@@ -269,7 +269,7 @@ describe('view events', () => {
   })
 })
 
-describe('structured error collection', () => {
+describe('error collection with source options', () => {
   let clock: Clock
 
   beforeEach(() => {
@@ -294,44 +294,46 @@ describe('structured error collection', () => {
     return { result, events }
   }
 
-  it('associates a delayed error with its capture-time view and updates that view error count', () => {
+  it('associates an error with the current view and updates its error count', () => {
     const { result, events } = setup()
     clock.tick(100)
-    const startClocks = clocksNow()
-    const firstViewId = result.viewHistory.findView(startClocks.relative)!.id
-    clock.tick(100)
     result.startView({ name: 'second view' })
-    const secondViewId = result.viewHistory.findView()!.id
-
-    result.addErrorWithStacktrace({
-      message: 'Dart failure',
-      stack: '#0 Widget.build (package:app/widget.dart:42:3)',
-      type: 'StateError',
-      sourceType: 'flutter',
-      startClocks,
+    clock.tick(100)
+    const viewId = result.viewHistory.findView()!.id
+    const error = Object.assign(new Error('Dart failure'), {
+      name: 'StateError',
+      stack: 'StateError: Dart failure\n  at foo (https://example.com/main.dart.wasm:wasm-function[42]:0x10)',
+    })
+    result.addError({
+      error,
+      handlingStack: '',
+      source: 'source',
+      sourceType: 'browser+wasm',
+      wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' }],
+      startClocks: clocksNow(),
     })
     clock.tick(THROTTLE_VIEW_UPDATE_PERIOD)
 
-    const error = events.find((event): event is RumErrorEvent => event.type === RumEventType.ERROR)!
-    expect(error.date).toBe(startClocks.timeStamp)
-    expect(error.view.id).toBe(firstViewId)
-    expect(error.session.id).toBe('structured-error-session')
-    expect(error.error.stack).toBe('#0 Widget.build (package:app/widget.dart:42:3)')
-    const firstView = findLast(
-      events,
-      (event): event is RumViewEvent => event.type === RumEventType.VIEW && event.view.id === firstViewId
-    )!
-    const secondView = findLast(
-      events,
-      (event): event is RumViewEvent => event.type === RumEventType.VIEW && event.view.id === secondViewId
-    )!
-    expect(firstView.view.error.count).toBe(1)
-    expect(secondView.view.error.count).toBe(0)
+    const event = events.find((event): event is RumErrorEvent => event.type === RumEventType.ERROR)!
+    expect(event.view.id).toBe(viewId)
+    expect(event.session.id).toBe('structured-error-session')
+    expect(event.error.source).toBe('source')
+    expect(event.error.source_type).toBe('browser+wasm')
+    expect(event.error.wasm_modules).toEqual([
+      { url: 'https://example.com/main.dart.wasm', build_id: '', debug_info_type: 'sourcemap' },
+    ])
+    const view = findLast(events, (event): event is RumViewEvent => event.type === RumEventType.VIEW)!
+    expect(view.view.error.count).toBe(1)
   })
 
   it('respects beforeSend rejection without incrementing the view error count', () => {
     const { result, events } = setup({ beforeSend: (event) => event.type !== RumEventType.ERROR })
-    result.addErrorWithStacktrace({ message: 'discarded error', startClocks: clocksNow() })
+    result.addError({
+      error: new Error('discarded error'),
+      source: 'source',
+      handlingStack: '',
+      startClocks: clocksNow(),
+    })
     clock.tick(THROTTLE_VIEW_UPDATE_PERIOD)
 
     expect(events.some((event) => event.type === RumEventType.ERROR)).toBeFalse()
@@ -339,20 +341,25 @@ describe('structured error collection', () => {
     expect(view.view.error.count).toBe(0)
   })
 
-  it('shares the error rate limit with the existing addError API', () => {
+  it('shares the error rate limit with calls without source options', () => {
     const { result, events } = setup()
     const startClocks = clocksNow()
     for (let index = 0; index < 3000; index++) {
       result.addError({ error: 'existing error', handlingStack: '', startClocks })
     }
 
-    result.addErrorWithStacktrace({ message: 'rate-limited error', startClocks })
+    result.addError({ error: new Error('rate-limited error'), source: 'source', handlingStack: '', startClocks })
     expect(
       events.some((event) => event.type === RumEventType.ERROR && event.error.message === 'rate-limited error')
     ).toBeFalse()
 
     clock.tick(ONE_MINUTE)
-    result.addErrorWithStacktrace({ message: 'allowed after reset', startClocks: clocksNow() })
+    result.addError({
+      error: new Error('allowed after reset'),
+      source: 'source',
+      handlingStack: '',
+      startClocks: clocksNow(),
+    })
     expect(
       events.some((event) => event.type === RumEventType.ERROR && event.error.message === 'allowed after reset')
     ).toBeTrue()

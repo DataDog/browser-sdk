@@ -53,8 +53,8 @@ import type { RumPlugin } from '../domain/plugins'
 import { callPluginsOnRumStart } from '../domain/plugins'
 import type { Hooks } from '../domain/hooks'
 import type { SdkName } from '../domain/contexts/defaultContext'
-import type { ActionOptions } from '../domain/action/trackManualActions'
 import type { ErrorOptions } from '../domain/error/error.types'
+import type { ActionOptions } from '../domain/action/trackManualActions'
 import type { ResourceOptions, ResourceStopOptions } from '../domain/resource/trackManualResources'
 import { createPreStartStrategy } from './preStartRum'
 import type { StartRumResult } from './startRum'
@@ -296,29 +296,17 @@ export interface RumPublicApi extends PublicApi {
    * @category Data Collection
    * @param error - Error. Favor sending a [Javascript Error](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error) to have a stack trace attached to the error event.
    * @param context - Context of the error
-   */
-  addError: (error: unknown, context?: object) => void
-
-  /**
-   * Add an error captured by a cross-platform runtime, such as Dart or C#.
-   *
-   * The message and stack are used as supplied, without JavaScript error parsing.
-   * Use {@link addError} for JavaScript Error objects.
-   *
-   * @category Data Collection
-   * @param message - Original error message
-   * @param options - Error details, context, and optional occurrence time
+   * @param options - Error source and stack symbolication details
    * @example
    * ```ts
-   * datadogRum.addErrorWithStacktrace('Request failed', {
-   *   type: 'System.InvalidOperationException',
-   *   stack: 'Game.Client.Load () (at Assets/Client.cs:42)',
+   * datadogRum.addError(error, { screen: 'checkout' }, {
    *   source: 'source',
-   *   context: { level: 'forest' },
+   *   sourceType: 'browser+wasm',
+   *   wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' }],
    * })
    * ```
    */
-  addErrorWithStacktrace: (message: string, options?: ErrorOptions) => void
+  addError: (error: unknown, context?: object, options?: ErrorOptions) => void
 
   /**
    * Add a custom timing relative to the start of the current view,
@@ -742,7 +730,6 @@ export interface Strategy {
   startResource: StartRumResult['startResource']
   stopResource: StartRumResult['stopResource']
   addError: StartRumResult['addError']
-  addErrorWithStacktrace: StartRumResult['addErrorWithStacktrace']
   addFeatureFlagEvaluation: StartRumResult['addFeatureFlagEvaluation']
   startDurationVital: StartRumResult['startDurationVital']
   stopDurationVital: StartRumResult['stopDurationVital']
@@ -955,43 +942,21 @@ export function makeRumPublicApi(
       })
     }),
 
-    addError: (error, context) => {
+    addError: (error, context, options) => {
       const handlingStack = createHandlingStack('error')
       callMonitored(() => {
         strategy.addError({
           error, // Do not sanitize error here, it is needed unserialized by computeRawError()
+          ...(options && {
+            source: sanitize(options.source) as ErrorOptions['source'],
+            sourceType: sanitize(options.sourceType) as ErrorOptions['sourceType'],
+            wasmModules: sanitize(options.wasmModules) as ErrorOptions['wasmModules'],
+          }),
           handlingStack,
           context: sanitize(context) as Context,
           startClocks: clocksNow(),
         })
         addTelemetryUsage({ feature: 'add-error' })
-      })
-    },
-
-    addErrorWithStacktrace: (message, options) => {
-      const handlingStack = createHandlingStack('error')
-      callMonitored(() => {
-        const sanitizedMessage = sanitizeStringOption(message, 'error message')
-        if (sanitizedMessage === undefined) {
-          return
-        }
-        if (options?.startTime !== undefined && !Number.isFinite(options.startTime)) {
-          display.warn('Invalid error startTime provided (expected a finite timestamp in milliseconds). Ignoring.')
-          return
-        }
-        strategy.addErrorWithStacktrace({
-          message: sanitizedMessage,
-          type: sanitizeStringOption(options?.type, 'error type'),
-          stack: sanitizeStringOption(options?.stack, 'error stack'),
-          source: sanitize(options?.source) as ErrorOptions['source'],
-          fingerprint: sanitizeStringOption(options?.fingerprint, 'error fingerprint'),
-          sourceType: sanitize(options?.sourceType) as ErrorOptions['sourceType'],
-          wasmModules: sanitize(options?.wasmModules) as ErrorOptions['wasmModules'],
-          context: sanitize(options?.context) as Context,
-          startClocks:
-            options?.startTime === undefined ? clocksNow() : timeStampToClocks(options.startTime as TimeStamp),
-          handlingStack,
-        })
       })
     },
 
