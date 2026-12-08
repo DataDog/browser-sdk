@@ -1,4 +1,11 @@
-import { ONE_SECOND, toServerDuration, relativeNow, relativeToClocks } from '@datadog/js-core/time'
+import {
+  ONE_MINUTE,
+  ONE_SECOND,
+  clocksNow,
+  toServerDuration,
+  relativeNow,
+  relativeToClocks,
+} from '@datadog/js-core/time'
 import type { Duration } from '@datadog/js-core/time'
 import type { BufferedData, SessionManager } from '@datadog/browser-core'
 import { findLast, createIdentityEncoder } from '@datadog/browser-core'
@@ -15,8 +22,8 @@ import {
 } from '@datadog/browser-core/test'
 import { mockRumConfiguration, noopProfilerApi, noopRecorderApi } from '../../test'
 import { LifeCycle, LifeCycleEventType } from '../domain/lifeCycle'
-import { SESSION_KEEP_ALIVE_INTERVAL } from '../domain/view/trackViews'
-import type { RumEvent, RumViewEvent } from '../rumEvent.types'
+import { SESSION_KEEP_ALIVE_INTERVAL, THROTTLE_VIEW_UPDATE_PERIOD } from '../domain/view/trackViews'
+import type { RumErrorEvent, RumEvent, RumViewEvent } from '../rumEvent.types'
 import type { RumConfiguration } from '../domain/configuration'
 import { RumEventType } from '../rawRumEvent.types'
 import { createHooks } from '../domain/hooks'
@@ -259,5 +266,95 @@ describe('view events', () => {
       (serverRumEvent): serverRumEvent is RumViewEvent => serverRumEvent.type === RumEventType.VIEW
     )!
     expect(lastRumViewEvent._dd.sdk_name).toBe('rum')
+  })
+})
+
+describe('structured error collection', () => {
+  let clock: Clock
+
+  beforeEach(() => {
+    clock = mockClock()
+  })
+
+  function setup(partialConfiguration: Partial<RumConfiguration> = {}) {
+    mockEventBridge()
+    const result = startRum(
+      mockRumConfiguration(partialConfiguration),
+      createSessionManagerMock().setId('structured-error-session'),
+      noopRecorderApi,
+      noopProfilerApi,
+      { name: 'first view' },
+      createIdentityEncoder,
+      new BufferedObservable<BufferedData>(100),
+      createFakeTelemetryObject(),
+      createHooks()
+    )
+    registerCleanupTask(result.stop)
+    const events = collectServerEvents(result.lifeCycle)
+    return { result, events }
+  }
+
+  it('associates a delayed error with its capture-time view and updates that view error count', () => {
+    const { result, events } = setup()
+    clock.tick(100)
+    const startClocks = clocksNow()
+    const firstViewId = result.viewHistory.findView(startClocks.relative)!.id
+    clock.tick(100)
+    result.startView({ name: 'second view' })
+    const secondViewId = result.viewHistory.findView()!.id
+
+    result.addErrorWithStacktrace({
+      message: 'Dart failure',
+      stack: '#0 Widget.build (package:app/widget.dart:42:3)',
+      type: 'StateError',
+      sourceType: 'flutter',
+      startClocks,
+    })
+    clock.tick(THROTTLE_VIEW_UPDATE_PERIOD)
+
+    const error = events.find((event): event is RumErrorEvent => event.type === RumEventType.ERROR)!
+    expect(error.date).toBe(startClocks.timeStamp)
+    expect(error.view.id).toBe(firstViewId)
+    expect(error.session.id).toBe('structured-error-session')
+    expect(error.error.stack).toBe('#0 Widget.build (package:app/widget.dart:42:3)')
+    const firstView = findLast(
+      events,
+      (event): event is RumViewEvent => event.type === RumEventType.VIEW && event.view.id === firstViewId
+    )!
+    const secondView = findLast(
+      events,
+      (event): event is RumViewEvent => event.type === RumEventType.VIEW && event.view.id === secondViewId
+    )!
+    expect(firstView.view.error.count).toBe(1)
+    expect(secondView.view.error.count).toBe(0)
+  })
+
+  it('respects beforeSend rejection without incrementing the view error count', () => {
+    const { result, events } = setup({ beforeSend: (event) => event.type !== RumEventType.ERROR })
+    result.addErrorWithStacktrace({ message: 'discarded error', startClocks: clocksNow() })
+    clock.tick(THROTTLE_VIEW_UPDATE_PERIOD)
+
+    expect(events.some((event) => event.type === RumEventType.ERROR)).toBeFalse()
+    const view = findLast(events, (event): event is RumViewEvent => event.type === RumEventType.VIEW)!
+    expect(view.view.error.count).toBe(0)
+  })
+
+  it('shares the error rate limit with the existing addError API', () => {
+    const { result, events } = setup()
+    const startClocks = clocksNow()
+    for (let index = 0; index < 3000; index++) {
+      result.addError({ error: 'existing error', handlingStack: '', startClocks })
+    }
+
+    result.addErrorWithStacktrace({ message: 'rate-limited error', startClocks })
+    expect(
+      events.some((event) => event.type === RumEventType.ERROR && event.error.message === 'rate-limited error')
+    ).toBeFalse()
+
+    clock.tick(ONE_MINUTE)
+    result.addErrorWithStacktrace({ message: 'allowed after reset', startClocks: clocksNow() })
+    expect(
+      events.some((event) => event.type === RumEventType.ERROR && event.error.message === 'allowed after reset')
+    ).toBeTrue()
   })
 })

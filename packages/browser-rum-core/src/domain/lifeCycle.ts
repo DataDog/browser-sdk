@@ -1,5 +1,5 @@
 import type { ClocksState, Duration } from '@datadog/js-core/time'
-import type { RawError, UrgentFlushReason } from '@datadog/browser-core'
+import type { UrgentFlushReason } from '@datadog/browser-core'
 import type { Context } from '@datadog/js-core/util'
 import { AbstractLifeCycle } from '@datadog/browser-core'
 import type { RumEventDomainContext } from '../domainContext.types'
@@ -11,6 +11,7 @@ import type { DurationVitalStart } from './vital/vitalCollection'
 import type { TrackedEventData } from './eventTracker'
 import type { ActionEventData } from './action/trackManualActions'
 import type { SessionExpiredEvent } from './session/session.types'
+import type { RumError } from './error/error.types'
 
 export const enum LifeCycleEventType {
   // Contexts (like viewHistory) should be opened using prefixed BEFORE_XXX events and closed using prefixed AFTER_XXX events
@@ -97,7 +98,7 @@ export interface LifeCycleEventMap {
   [LifeCycleEventTypeAsConst.RAW_RUM_EVENT_COLLECTED]: RawRumEventCollectedData
   [LifeCycleEventTypeAsConst.RUM_EVENT_COLLECTED]: AssembledRumEvent
   [LifeCycleEventTypeAsConst.RAW_ERROR_COLLECTED]: {
-    error: RawError
+    error: RumError
     customerContext?: Context
   }
   [LifeCycleEventTypeAsConst.DURATION_VITAL_STARTED]: DurationVitalStart
