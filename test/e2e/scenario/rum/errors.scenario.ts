@@ -244,6 +244,42 @@ test.describe('rum errors', () => {
       })
     })
 
+  createTest('send custom errors with options')
+    .withRum()
+    .withRumSlim()
+    .withBody(
+      createBody(`
+        DD_RUM.addError(foo(), { screen: 'checkout' }, {
+          source: 'source',
+          sourceType: 'browser+wasm',
+          wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' }],
+        })
+      `)
+    )
+    .run(async ({ flushEvents, page, intakeRegistry, baseUrl, withBrowserLogs }) => {
+      const button = page.locator('button')
+      await button.click()
+
+      await flushEvents()
+      expect(intakeRegistry.rumErrorEvents).toHaveLength(1)
+      const event = intakeRegistry.rumErrorEvents[0]
+      expectError(event.error, {
+        message: 'oh snap',
+        source: 'source',
+        stack: ['Error: oh snap', `at foo @ ${baseUrl}:`, `handler @ ${baseUrl}:`],
+        handlingStack: ['HandlingStack: error', `handler @ ${baseUrl}:`],
+        handling: 'handled',
+      })
+      expect(event.context).toMatchObject({ screen: 'checkout' })
+      expect(event.error.source_type).toBe('browser+wasm')
+      expect(event.error.wasm_modules).toEqual([
+        { url: 'https://example.com/main.dart.wasm', build_id: '', debug_info_type: 'sourcemap' },
+      ])
+      withBrowserLogs((browserLogs) => {
+        expect(browserLogs).toHaveLength(0)
+      })
+    })
+
   // non-native errors should have the same stack trace as regular errors on ALL BROWSERS
   createTest('send non-native errors')
     .withRum()

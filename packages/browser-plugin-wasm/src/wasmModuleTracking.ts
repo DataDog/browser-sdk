@@ -5,7 +5,7 @@
 // — the hooks stay active for the lifetime of the page.
 
 import { instrumentMethod } from '@datadog/browser-core'
-import type { RumErrorEvent } from '@datadog/browser-rum-core'
+import type { ErrorWasmModule, RumErrorEvent } from '@datadog/browser-rum-core'
 import { extractWasmBuildId } from './wasmBinaryParser'
 
 type SchemaWasmModule = NonNullable<RumErrorEvent['error']['wasm_modules']>[number]
@@ -16,11 +16,7 @@ export interface RawWasmModule {
   debug_info_type: NonNullable<SchemaWasmModule['debug_info_type']>
 }
 
-interface WasmModuleEntry {
-  url: string
-  buildId: string
-  debugInfoType: RawWasmModule['debug_info_type']
-}
+type WasmModuleEntry = Required<ErrorWasmModule>
 
 const registry = new Map<string, WasmModuleEntry>()
 let stopTracking: (() => void) | undefined

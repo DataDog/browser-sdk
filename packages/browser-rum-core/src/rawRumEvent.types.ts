@@ -111,7 +111,7 @@ export interface RawRumErrorEvent {
     message: string
     handling?: ErrorHandling
     causes?: RawErrorCause[]
-    source_type: NonNullable<RumErrorEvent['error']['source_type']>
+    source_type: 'browser' | 'browser+wasm'
     wasm_modules?: RumErrorEvent['error']['wasm_modules']
     csp?: Csp
   }

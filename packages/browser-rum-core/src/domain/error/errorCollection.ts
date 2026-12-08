@@ -85,13 +85,11 @@ function processError(error: RumError): RawRumEventCollectedData<RawRumErrorEven
       handling: error.handling,
       causes: error.causes,
       source_type: error.sourceType ?? 'browser',
-      ...(error.wasmModules && {
-        wasm_modules: error.wasmModules.map(({ url, buildId, debugInfoType }) => ({
-          url,
-          build_id: buildId,
-          debug_info_type: debugInfoType,
-        })),
-      }),
+      wasm_modules: error.wasmModules?.map(({ url, buildId, debugInfoType }) => ({
+        url,
+        build_id: buildId,
+        debug_info_type: debugInfoType,
+      })),
       fingerprint: error.fingerprint,
       csp: error.csp,
     },
