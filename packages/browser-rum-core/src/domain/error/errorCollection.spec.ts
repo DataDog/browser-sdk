@@ -87,7 +87,6 @@ describe('error collection', () => {
               type,
               handling: ErrorHandling.HANDLED,
               source_type: 'browser',
-              wasm_modules: undefined,
               causes: undefined,
               fingerprint: undefined,
               csp: undefined,
@@ -243,21 +242,16 @@ describe('error collection', () => {
   })
 
   describe('addError options', () => {
-    it('preserves Flutter Wasm frame locations and serializes symbolication metadata', () => {
+    it('uses the supplied source while preserving the error details', () => {
       setupErrorCollection()
       const error = Object.assign(new Error('Dart failure'), {
         name: 'StateError',
         stack: 'StateError: Dart failure\n  at foo (https://example.com/main.dart.wasm:wasm-function[42]:0x10)',
         dd_fingerprint: 'flutter-failure',
       })
-      const wasmModules = [
-        { url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' as const },
-      ]
       addError({
         error,
         source: ErrorSource.SOURCE,
-        sourceType: 'browser+wasm',
-        wasmModules,
         context: { screen: 'checkout' },
         handlingStack: 'Error: bridge',
         startClocks: { relative: 1234 as RelativeTime, timeStamp: 123456789 as TimeStamp },
@@ -270,17 +264,13 @@ describe('error collection', () => {
           type: 'StateError',
           stack: 'StateError: Dart failure\n  at foo @ https://example.com/main.dart.wasm:wasm-function[42]:0x10',
           source: ErrorSource.SOURCE,
-          source_type: 'browser+wasm',
-          wasm_modules: [{ url: 'https://example.com/main.dart.wasm', build_id: '', debug_info_type: 'sourcemap' }],
+          source_type: 'browser',
           fingerprint: 'flutter-failure',
           handling: ErrorHandling.HANDLED,
         })
       )
       expect(event.context).toEqual({ screen: 'checkout' })
       expect(rawRumEvents[0].domainContext).toEqual({ error, handlingStack: 'Error: bridge' })
-      expect(wasmModules).toEqual([
-        { url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' },
-      ])
     })
 
     it('uses the supplied source for error causes', () => {
@@ -296,7 +286,6 @@ describe('error collection', () => {
       const event = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
       expect(event.error.source).toBe(ErrorSource.NETWORK)
       expect(event.error.source_type).toBe('browser')
-      expect(event.error.wasm_modules).toBeUndefined()
       expect(event.error.causes![0].source).toBe(ErrorSource.NETWORK)
     })
   })
@@ -332,7 +321,6 @@ describe('error collection', () => {
           type: 'foo',
           handling: undefined,
           source_type: 'browser',
-          wasm_modules: undefined,
           causes: undefined,
           fingerprint: undefined,
           csp: undefined,

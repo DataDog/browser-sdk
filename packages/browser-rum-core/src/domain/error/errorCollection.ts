@@ -8,7 +8,7 @@ import { RumEventType } from '../../rawRumEvent.types'
 import type { LifeCycle, RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
 import type { RumErrorEventDomainContext } from '../../domainContext.types'
-import type { ErrorOptions, RumError } from './error.types'
+import type { ErrorOptions } from './error.types'
 import { trackReportError } from './trackReportError'
 
 export interface ProvidedError extends ErrorOptions {
@@ -50,10 +50,8 @@ export function doStartErrorCollection(lifeCycle: LifeCycle) {
       startClocks,
       context,
       source = ErrorSource.CUSTOM,
-      sourceType,
-      wasmModules,
     }: ProvidedError) => {
-      const rawError: RumError = computeRawError({
+      const rawError = computeRawError({
         originalError: error,
         handlingStack,
         componentStack,
@@ -63,15 +61,13 @@ export function doStartErrorCollection(lifeCycle: LifeCycle) {
         handling: ErrorHandling.HANDLED,
       })
       rawError.context = combine(rawError.context, context)
-      rawError.sourceType = sourceType
-      rawError.wasmModules = wasmModules
 
       lifeCycle.notify(LifeCycleEventType.RAW_ERROR_COLLECTED, { error: rawError })
     },
   }
 }
 
-function processError(error: RumError): RawRumEventCollectedData<RawRumErrorEvent> {
+function processError(error: RawError): RawRumEventCollectedData<RawRumErrorEvent> {
   const rawRumEvent: RawRumErrorEvent = {
     date: error.startClocks.timeStamp,
     error: {
@@ -84,12 +80,7 @@ function processError(error: RumError): RawRumEventCollectedData<RawRumErrorEven
       type: error.type,
       handling: error.handling,
       causes: error.causes,
-      source_type: error.sourceType ?? 'browser',
-      wasm_modules: error.wasmModules?.map(({ url, buildId, debugInfoType }) => ({
-        url,
-        build_id: buildId,
-        debug_info_type: debugInfoType,
-      })),
+      source_type: 'browser',
       fingerprint: error.fingerprint,
       csp: error.csp,
     },

@@ -1,6 +1,7 @@
+import type { CrossPlatformRumPublicApi } from '@datadog/browser-rum-slim'
 import type { RumErrorEvent } from '@datadog/browser-rum-core'
 import { test, expect } from '@playwright/test'
-import { createTest, html, npmSetup } from '../../lib/framework'
+import { bundleSetup, createTest, html, npmSetup } from '../../lib/framework'
 
 declare global {
   interface Window {
@@ -251,8 +252,6 @@ test.describe('rum errors', () => {
       createBody(`
         DD_RUM.addError(foo(), { screen: 'checkout' }, {
           source: 'source',
-          sourceType: 'browser+wasm',
-          wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' }],
         })
       `)
     )
@@ -271,12 +270,47 @@ test.describe('rum errors', () => {
         handling: 'handled',
       })
       expect(event.context).toMatchObject({ screen: 'checkout' })
-      expect(event.error.source_type).toBe('browser+wasm')
-      expect(event.error.wasm_modules).toEqual([
-        { url: 'https://example.com/main.dart.wasm', build_id: '', debug_info_type: 'sourcemap' },
-      ])
+      expect(event.error.source_type).toBe('browser')
       withBrowserLogs((browserLogs) => {
         expect(browserLogs).toHaveLength(0)
+      })
+    })
+
+  createTest('send cross-platform errors with automatic Wasm module metadata')
+    .withSetup((options, servers) =>
+      bundleSetup(options, servers).replace('/datadog-rum.js', '/datadog-rum-cross-platform.js')
+    )
+    .withRum()
+    .withWasmUnsafeEval()
+    .withRumInit((configuration) => {
+      void WebAssembly.instantiateStreaming(fetch('/test-module-sourcemap.wasm')).then(({ instance }) => {
+        window.DD_RUM!.init(configuration)
+        try {
+          ;(instance.exports.run as () => void)()
+        } catch (error) {
+          window.DD_RUM!.addError(error, { screen: 'checkout' }, { source: 'source' })
+        }
+      })
+    })
+    .run(async ({ page, baseUrl, intakeRegistry, flushEvents }) => {
+      await page.waitForFunction(() => window.DD_RUM!.getInternalContext() !== undefined)
+      expect(await page.evaluate(() => (window.DD_RUM as CrossPlatformRumPublicApi).wasmPlugin().name)).toBe('wasm')
+      await flushEvents()
+
+      expect(intakeRegistry.rumErrorEvents).toHaveLength(1)
+      expect(intakeRegistry.rumErrorEvents[0]).toMatchObject({
+        context: { screen: 'checkout' },
+        error: {
+          source: 'source',
+          source_type: 'browser+wasm',
+          wasm_modules: [
+            {
+              url: new URL('/test-module-sourcemap.wasm', baseUrl).href,
+              build_id: '',
+              debug_info_type: 'sourcemap',
+            },
+          ],
+        },
       })
     })
 

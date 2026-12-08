@@ -535,7 +535,7 @@ describe('rum public api', () => {
   })
 
   describe('addError options', () => {
-    it('buffers and copies source and Wasm metadata before init', async () => {
+    it('buffers the source and copies context before init', async () => {
       mockEventBridge()
       const addErrorSpy = jasmine.createSpy<ReturnType<StartRum>['addError']>()
       const { rumPublicApi } = makeRumPublicApiWithDefaults({ startRumResult: { addError: addErrorSpy } })
@@ -543,12 +543,9 @@ describe('rum public api', () => {
       const context = { screen: 'checkout' }
       const options = {
         source: 'source' as const,
-        sourceType: 'browser+wasm' as const,
-        wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' as const }],
       }
       rumPublicApi.addError(error, context, options)
       context.screen = 'cart'
-      options.wasmModules[0].buildId = 'changed'
       expect(addErrorSpy).not.toHaveBeenCalled()
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       await collectAsyncCalls(addErrorSpy, 1)
@@ -557,8 +554,6 @@ describe('rum public api', () => {
         error,
         context: { screen: 'checkout' },
         source: 'source',
-        sourceType: 'browser+wasm',
-        wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' }],
         handlingStack: jasmine.any(String),
         startClocks: jasmine.any(Object),
       })

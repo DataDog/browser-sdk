@@ -83,16 +83,26 @@ function createStaticSandboxApp(): express.Application {
   const app = express()
   app.use(cors())
   app.use(express.static(sandboxPath))
-  for (const packageName of PACKAGES_WITH_BUNDLE) {
+  const bundles = PACKAGES_WITH_BUNDLE.map((packageName) => ({
+    packageName,
+    entry: 'main',
+    filename: packageName === 'browser-worker' ? 'worker.js' : `${packageName.replace(/^browser-/, 'datadog-')}.js`,
+  }))
+  bundles.push({
+    packageName: 'browser-rum-slim',
+    entry: 'crossPlatform',
+    filename: 'datadog-rum-cross-platform.js',
+  })
+
+  for (const { packageName, entry, filename } of bundles) {
     const packagePath = `./packages/${packageName}`
     app.use(
       middleware(
         webpack(
           webpackBase({
             mode: 'development',
-            entry: `${packagePath}/src/entries/main.ts`,
-            filename:
-              packageName === 'browser-worker' ? 'worker.js' : `${packageName.replace(/^browser-/, 'datadog-')}.js`,
+            entry: `${packagePath}/src/entries/${entry}.ts`,
+            filename,
             includeWorkerString: packageName === 'browser-rum' || packageName === 'browser-rum-shopify',
           })
         ),

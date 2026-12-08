@@ -706,7 +706,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@datadog/browser-plugin-wasm@workspace:packages/browser-plugin-wasm":
+"@datadog/browser-plugin-wasm@workspace:*, @datadog/browser-plugin-wasm@workspace:packages/browser-plugin-wasm":
   version: 0.0.0-use.local
   resolution: "@datadog/browser-plugin-wasm@workspace:packages/browser-plugin-wasm"
   dependencies:
@@ -870,6 +870,7 @@ __metadata:
   resolution: "@datadog/browser-rum-slim@workspace:packages/browser-rum-slim"
   dependencies:
     "@datadog/browser-core": "workspace:*"
+    "@datadog/browser-plugin-wasm": "workspace:*"
     "@datadog/browser-rum-core": "workspace:*"
     "@datadog/js-core": "workspace:*"
     vitest: "npm:5.1.1"

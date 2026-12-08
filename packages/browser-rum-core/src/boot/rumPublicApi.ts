@@ -296,13 +296,11 @@ export interface RumPublicApi extends PublicApi {
    * @category Data Collection
    * @param error - Error. Favor sending a [Javascript Error](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error) to have a stack trace attached to the error event.
    * @param context - Context of the error
-   * @param options - Error source and stack symbolication details
+   * @param options - Error source details
    * @example
    * ```ts
    * datadogRum.addError(error, { screen: 'checkout' }, {
    *   source: 'source',
-   *   sourceType: 'browser+wasm',
-   *   wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' }],
    * })
    * ```
    */
@@ -949,8 +947,6 @@ export function makeRumPublicApi(
           error, // Do not sanitize error here, it is needed unserialized by computeRawError()
           ...(options && {
             source: sanitize(options.source) as ErrorOptions['source'],
-            sourceType: sanitize(options.sourceType) as ErrorOptions['sourceType'],
-            wasmModules: sanitize(options.wasmModules) as ErrorOptions['wasmModules'],
           }),
           handlingStack,
           context: sanitize(context) as Context,

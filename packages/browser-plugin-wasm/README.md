@@ -24,3 +24,12 @@ datadogLogs.init({
 ```
 
 Use package versions that match the RUM and Logs SDK versions.
+
+Create the plugin before the application loads its WebAssembly modules. Tracking starts when
+`wasmPlugin()` is called; error enrichment starts when the SDK initializes with the plugin.
+
+## CDN
+
+The [RUM Slim cross-platform bundle](../browser-rum-slim/README.md#cross-platform-cdn-bundle)
+registers this plugin automatically and exposes `DD_RUM.wasmPlugin()` for Logs. Load the bundle
+before the application bootstrap so it can observe module creation.

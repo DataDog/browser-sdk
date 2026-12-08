@@ -34,6 +34,28 @@ describe('wasmPlugin', () => {
       return assemble
     }
 
+    it('enriches errors with modules loaded before SDK initialization', async () => {
+      await WebAssembly.instantiate(
+        new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 0, 11, 8, 98, 117, 105, 108, 100, 95, 105, 100, 0xab, 0xcd])
+      )
+      const assemble = registerPluginAssemble()
+
+      expect(
+        assemble.trigger({
+          eventType: 'error',
+          rawRumEvent: {
+            type: 'error',
+            error: { stack: 'RuntimeError: unreachable\n  at wasm-function[42] @ wasm://wasm/abc123' },
+          },
+        })
+      ).toEqual({
+        error: {
+          source_type: 'browser+wasm',
+          wasm_modules: [{ url: '<wasm-instantiate-bytes>', build_id: 'abcd', debug_info_type: 'dwarf' }],
+        },
+      })
+    })
+
     it('enriches RUM error events whose stack contains a WebAssembly frame', () => {
       const assemble = registerPluginAssemble()
 

@@ -47,7 +47,6 @@ export type {
   FailureReason,
   ActionOptions,
   ErrorOptions,
-  ErrorWasmModule,
   ResourceOptions,
   ResourceStopOptions,
   TracingOption,

@@ -68,7 +68,7 @@ export type {
   FailureReason,
 } from './domain/vital/vitalCollection'
 export type { ActionOptions } from './domain/action/trackManualActions'
-export type { ErrorOptions, ErrorWasmModule } from './domain/error/error.types'
+export type { ErrorOptions } from './domain/error/error.types'
 export type { ResourceOptions, ResourceStopOptions } from './domain/resource/trackManualResources'
 export type { Hooks, DefaultRumEventAttributes, DefaultTelemetryEventAttributes } from './domain/hooks'
 export { createHooks } from './domain/hooks'

@@ -87,6 +87,14 @@ describe('upload-source-maps', () => {
       },
       {
         command:
+          'mv packages/browser-rum-slim/bundle/datadog-rum-cross-platform.js packages/browser-rum-slim/bundle/datadog-rum-cross-platform-v6.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum-slim/bundle/datadog-rum-cross-platform.js.map packages/browser-rum-slim/bundle/datadog-rum-cross-platform-v6.js.map',
+      },
+      {
+        command:
           'mv packages/browser-rum-slim/bundle/datadog-rum-slim.js packages/browser-rum-slim/bundle/datadog-rum-slim-v6.js',
       },
       {
@@ -283,6 +291,14 @@ describe('upload-source-maps', () => {
       },
       {
         command:
+          'mv packages/browser-rum-slim/bundle/datadog-rum-cross-platform.js packages/browser-rum-slim/bundle/datadog-rum-cross-platform-staging.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum-slim/bundle/datadog-rum-cross-platform.js.map packages/browser-rum-slim/bundle/datadog-rum-cross-platform-staging.js.map',
+      },
+      {
+        command:
           'mv packages/browser-rum-slim/bundle/datadog-rum-slim.js packages/browser-rum-slim/bundle/datadog-rum-slim-staging.js',
       },
       {
@@ -407,6 +423,14 @@ describe('upload-source-maps', () => {
       {
         command:
           'mv packages/browser-rum/bundle/datadog-rum.js.map packages/browser-rum/bundle/datadog-rum-canary.js.map',
+      },
+      {
+        command:
+          'mv packages/browser-rum-slim/bundle/datadog-rum-cross-platform.js packages/browser-rum-slim/bundle/datadog-rum-cross-platform-canary.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum-slim/bundle/datadog-rum-cross-platform.js.map packages/browser-rum-slim/bundle/datadog-rum-cross-platform-canary.js.map',
       },
       {
         command:
@@ -535,6 +559,14 @@ describe('upload-source-maps', () => {
       {
         command:
           'mv packages/browser-rum/bundle/datadog-rum.js.map packages/browser-rum/bundle/datadog-rum-v7-canary.js.map',
+      },
+      {
+        command:
+          'mv packages/browser-rum-slim/bundle/datadog-rum-cross-platform.js packages/browser-rum-slim/bundle/datadog-rum-cross-platform-v7-canary.js',
+      },
+      {
+        command:
+          'mv packages/browser-rum-slim/bundle/datadog-rum-cross-platform.js.map packages/browser-rum-slim/bundle/datadog-rum-cross-platform-v7-canary.js.map',
       },
       {
         command:

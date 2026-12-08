@@ -37,18 +37,16 @@ function assembleWasmEvent(params: RumAssembleParams | LogsAssembleParams): RumA
 function onInit(options: RumPluginOnInitOptions): void
 function onInit(options: LogsPluginOnInitOptions): void
 function onInit(options: RumPluginOnInitOptions | LogsPluginOnInitOptions): void {
-  // Start intercepting WebAssembly module creation as early as possible, so modules loaded
-  // during the SDK pre-start phase are captured.
-  startWasmModuleTracking()
   options.registerAssembleEventHook(assembleWasmEvent)
 }
 
 /**
  * Creates the WebAssembly plugin.
  *
+ * Creating the plugin starts tracking WebAssembly module creation to record each module's
+ * URL and build ID. Create it before loading application modules, including before SDK init.
  * When registered on `DD_RUM.init({ plugins: [wasmPlugin()] })` and/or
- * `DD_LOGS.init({ plugins: [wasmPlugin()] })`, it intercepts WebAssembly module creation
- * to record each module's URL and build ID, and enriches error events whose stack trace
+ * `DD_LOGS.init({ plugins: [wasmPlugin()] })`, it enriches error events whose stack trace
  * contains a WebAssembly frame with `source_type: 'browser+wasm'` and the list of loaded
  * `wasm_modules`, so they can be symbolicated against the matching debug symbols.
  *
@@ -57,6 +55,7 @@ function onInit(options: RumPluginOnInitOptions | LogsPluginOnInitOptions): void
  * @experimental
  */
 export function wasmPlugin(): WasmPlugin {
+  startWasmModuleTracking()
   const plugin: WasmPlugin = {
     name: 'wasm',
     onInit,

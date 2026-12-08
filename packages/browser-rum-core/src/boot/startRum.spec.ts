@@ -308,8 +308,6 @@ describe('error collection with source options', () => {
       error,
       handlingStack: '',
       source: 'source',
-      sourceType: 'browser+wasm',
-      wasmModules: [{ url: 'https://example.com/main.dart.wasm', buildId: '', debugInfoType: 'sourcemap' }],
       startClocks: clocksNow(),
     })
     clock.tick(THROTTLE_VIEW_UPDATE_PERIOD)
@@ -318,10 +316,6 @@ describe('error collection with source options', () => {
     expect(event.view.id).toBe(viewId)
     expect(event.session.id).toBe('structured-error-session')
     expect(event.error.source).toBe('source')
-    expect(event.error.source_type).toBe('browser+wasm')
-    expect(event.error.wasm_modules).toEqual([
-      { url: 'https://example.com/main.dart.wasm', build_id: '', debug_info_type: 'sourcemap' },
-    ])
     const view = findLast(events, (event): event is RumViewEvent => event.type === RumEventType.VIEW)!
     expect(view.view.error.count).toBe(1)
   })
