@@ -209,17 +209,29 @@ describe('preStartRum', () => {
 
   describe('init', () => {
     describe('skipInitIfSyntheticsWillInjectRum option', () => {
-      it('when true, ignores init() call if Synthetics will inject its own instance of RUM', () => {
-        mockSyntheticsWorkerValues({ injectsRum: true })
+      describe('when true', () => {
+        it('should ignore init() call if Synthetics will inject its own instance of RUM', () => {
+          mockSyntheticsWorkerValues({ injectsRum: true })
 
-        const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults({
-          rumPublicApiOptions: {
-            ignoreInitIfSyntheticsWillInjectRum: true,
-          },
+          const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults({
+            rumPublicApiOptions: {
+              ignoreInitIfSyntheticsWillInjectRum: true,
+            },
+          })
+          strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
+
+          expect(doStartRumSpy).not.toHaveBeenCalled()
         })
-        strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
 
-        expect(doStartRumSpy).not.toHaveBeenCalled()
+        it('it should stop WebSocket early collection if Synthetics will inject its own instance of RUM', () => {
+          mockSyntheticsWorkerValues({ injectsRum: true })
+          const earlyWebSocketCollection = { ...noopEarlyWebSocketCollection, stop: jasmine.createSpy('stop') }
+
+          const { strategy } = createPreStartStrategyWithDefaults({ earlyWebSocketCollection })
+          strategy.init({ ...DEFAULT_INIT_CONFIGURATION, betaTrackWebSockets: true }, PUBLIC_API)
+
+          expect(earlyWebSocketCollection.stop).toHaveBeenCalledTimes(1)
+        })
       })
 
       it('when undefined, ignores init() call if Synthetics will inject its own instance of RUM', () => {
