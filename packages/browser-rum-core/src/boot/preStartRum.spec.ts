@@ -1160,6 +1160,16 @@ describe('preStartRum', () => {
       expect(addErrorSpy).toHaveBeenCalledOnceWith(error)
     })
 
+    it('stopResourceWithError preserves an explicit failure clock', async () => {
+      const stopResourceSpy = jasmine.createSpy()
+      doStartRumSpy.and.returnValue({ stopResourceWithError: stopResourceSpy } as unknown as StartRumResult)
+      const stopClocks = clocksNow()
+      strategy.stopResourceWithError('/api/save', 'failed', { resourceKey: 'save-42' }, stopClocks)
+      strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
+      await collectAsyncCalls(stopResourceSpy, 1)
+      expect(stopResourceSpy).toHaveBeenCalledOnceWith('/api/save', 'failed', { resourceKey: 'save-42' }, stopClocks)
+    })
+
     it('startView', async () => {
       const startViewSpy = jasmine.createSpy()
       doStartRumSpy.and.returnValue({ startView: startViewSpy } as unknown as StartRumResult)

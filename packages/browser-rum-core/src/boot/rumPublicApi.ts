@@ -54,7 +54,11 @@ import { callPluginsOnRumStart } from '../domain/plugins'
 import type { Hooks } from '../domain/hooks'
 import type { SdkName } from '../domain/contexts/defaultContext'
 import type { ActionOptions } from '../domain/action/trackManualActions'
-import type { ResourceOptions, ResourceStopOptions } from '../domain/resource/trackManualResources'
+import type {
+  ResourceOptions,
+  ResourceStopOptions,
+  ResourceErrorOptions,
+} from '../domain/resource/trackManualResources'
 import { createPreStartStrategy } from './preStartRum'
 import type { StartRumResult } from './startRum'
 import { startRum } from './startRum'
@@ -286,6 +290,29 @@ export interface RumPublicApi extends PublicApi {
    * @param options - Options of the resource
    */
   stopResource: (url: string, options?: ResourceStopOptions) => void
+
+  /**
+   * Stop a manually tracked resource and report its failure as a network error.
+   *
+   * Emits the completed resource and an error with the request URL, HTTP method and status code.
+   * Calls without a matching start, including repeated stops, are ignored.
+   * The supplied message and stack are preserved without JavaScript error parsing.
+   *
+   * @category Data Collection
+   * @param url - URL used to start the resource
+   * @param message - Original error message
+   * @param options - Error details and resource key, context, status code, and occurrence time
+   * @example
+   * ```ts
+   * datadogRum.startResource('/api/save', { method: 'POST', resourceKey: 'save-42' })
+   * datadogRum.stopResourceWithError('/api/save', 'Connection refused', {
+   *   resourceKey: 'save-42',
+   *   type: 'IOException',
+   *   stack: 'Game.Client.Save () (at Assets/Client.cs:42)',
+   * })
+   * ```
+   */
+  stopResourceWithError: (url: string, message: string, options?: ResourceErrorOptions) => void
 
   /**
    * Add a custom error, stored in `@error`.
@@ -719,6 +746,7 @@ export interface Strategy {
   stopAction: StartRumResult['stopAction']
   startResource: StartRumResult['startResource']
   stopResource: StartRumResult['stopResource']
+  stopResourceWithError: StartRumResult['stopResourceWithError']
   addError: StartRumResult['addError']
   addFeatureFlagEvaluation: StartRumResult['addFeatureFlagEvaluation']
   startDurationVital: StartRumResult['startDurationVital']
@@ -931,6 +959,38 @@ export function makeRumPublicApi(
         tracing: options?.tracing,
       })
     }),
+
+    stopResourceWithError: (url, message, options) => {
+      callMonitored(() => {
+        const sanitizedUrl = sanitizeStringOption(url, 'resource URL')
+        const sanitizedMessage = sanitizeStringOption(message, 'error message')
+        if (sanitizedUrl === undefined || sanitizedMessage === undefined) {
+          return
+        }
+        if (options?.startTime !== undefined && !Number.isFinite(options.startTime)) {
+          display.warn('Invalid error startTime provided (expected a finite timestamp in milliseconds). Ignoring.')
+          return
+        }
+        const stopClocks =
+          options?.startTime === undefined ? clocksNow() : timeStampToClocks(options.startTime as TimeStamp)
+        strategy.stopResourceWithError(
+          sanitizedUrl,
+          sanitizedMessage,
+          {
+            resourceKey: options?.resourceKey,
+            statusCode: options?.statusCode,
+            tracing: options?.tracing,
+            type: sanitizeStringOption(options?.type, 'error type'),
+            stack: sanitizeStringOption(options?.stack, 'error stack'),
+            fingerprint: sanitizeStringOption(options?.fingerprint, 'error fingerprint'),
+            sourceType: sanitize(options?.sourceType) as ResourceErrorOptions['sourceType'],
+            wasmModules: sanitize(options?.wasmModules) as ResourceErrorOptions['wasmModules'],
+            context: sanitize(options?.context) as Context,
+          },
+          stopClocks
+        )
+      })
+    },
 
     addError: (error, context) => {
       const handlingStack = createHandlingStack('error')

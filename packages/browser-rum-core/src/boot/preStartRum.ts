@@ -553,6 +553,10 @@ export function createPreStartStrategy(
       bufferApiCalls.notify((startRumResult) => startRumResult.stopResource(url, options, stopClocks))
     },
 
+    stopResourceWithError(url, message, options, stopClocks = clocksNow()) {
+      bufferApiCalls.notify((startRumResult) => startRumResult.stopResourceWithError(url, message, options, stopClocks))
+    },
+
     addError(providedError) {
       bufferApiCalls.notify((startRumResult) => startRumResult.addError(providedError))
     },
