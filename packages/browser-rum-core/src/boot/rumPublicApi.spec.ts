@@ -72,6 +72,7 @@ const noopStartRum = (): ReturnType<StartRum> => ({
   stopAction: () => undefined,
   startResource: () => undefined,
   stopResource: () => undefined,
+  stopResourceWithError: () => undefined,
 })
 const DEFAULT_INIT_CONFIGURATION = { applicationId: 'xxx', clientToken: 'xxx' }
 const FAKE_WORKER = {} as DeflateWorker
@@ -540,6 +541,80 @@ describe('rum public api', () => {
 
         expect(addErrorSpy.mock.calls[0][0].startClocks.relative as number).toEqual(clock.relative(ONE_SECOND))
       })
+    })
+  })
+
+  describe('stopResourceWithError', () => {
+    let stopResourceSpy: jasmine.Spy<ReturnType<StartRum>['stopResourceWithError']>
+    let rumPublicApi: RumPublicApi
+    let clock: Clock
+
+    beforeEach(() => {
+      mockEventBridge()
+      clock = mockClock()
+      stopResourceSpy = jasmine.createSpy()
+      ;({ rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: { stopResourceWithError: stopResourceSpy },
+      }))
+    })
+
+    it('buffers the failure details and occurrence time before init', async () => {
+      clock.tick(ONE_SECOND)
+      const startTime = Date.now()
+      const context = { level: 'forest' }
+      rumPublicApi.stopResourceWithError('/api/save', 'Connection refused', {
+        resourceKey: 'save-42',
+        statusCode: 503,
+        type: 'IOException',
+        stack: 'at Game.Save ()',
+        fingerprint: 'save-failure',
+        sourceType: 'browser',
+        context,
+        startTime,
+      })
+      context.level = 'desert'
+      clock.tick(ONE_SECOND)
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(stopResourceSpy, 1)
+
+      expect(stopResourceSpy).toHaveBeenCalledOnceWith(
+        '/api/save',
+        'Connection refused',
+        {
+          resourceKey: 'save-42',
+          statusCode: 503,
+          tracing: undefined,
+          type: 'IOException',
+          stack: 'at Game.Save ()',
+          fingerprint: 'save-failure',
+          sourceType: 'browser',
+          wasmModules: undefined,
+          context: { level: 'forest' },
+        },
+        timeStampToClocks(startTime as TimeStamp)
+      )
+    })
+
+    it('uses the call time by default, including before init', async () => {
+      clock.tick(ONE_SECOND)
+      rumPublicApi.stopResourceWithError('/api/save', 'failed')
+      clock.tick(ONE_SECOND)
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(stopResourceSpy, 1)
+
+      expect(stopResourceSpy.calls.mostRecent().args[3]!.relative as number).toEqual(clock.relative(ONE_SECOND))
+    })
+
+    it('rejects invalid failure timestamps without closing the request', async () => {
+      const warnSpy = spyOn(display, 'warn')
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await waitNextMicrotask()
+      for (const startTime of [NaN, Infinity, -Infinity, '123' as unknown as number]) {
+        rumPublicApi.stopResourceWithError('/api/save', 'failed', { startTime })
+      }
+      await waitNextMicrotask()
+      expect(stopResourceSpy).not.toHaveBeenCalled()
+      expect(warnSpy).toHaveBeenCalledTimes(4)
     })
   })
 

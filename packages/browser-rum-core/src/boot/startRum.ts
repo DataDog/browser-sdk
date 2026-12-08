@@ -235,6 +235,7 @@ export function startRumEventCollection(
     stopAction: actionCollection.stopAction,
     startResource: resourceCollection.startResource,
     stopResource: resourceCollection.stopResource,
+    stopResourceWithError: resourceCollection.stopResourceWithError,
     addEvent: eventCollection.addEvent,
     addError,
     addTiming,

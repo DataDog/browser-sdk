@@ -9,6 +9,7 @@ import type { LifeCycle, RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
 import type { RumErrorEventDomainContext } from '../../domainContext.types'
 import { trackReportError } from './trackReportError'
+import type { RumError } from './error.types'
 
 export interface ProvidedError {
   startClocks: ClocksState
@@ -59,7 +60,7 @@ export function doStartErrorCollection(lifeCycle: LifeCycle) {
   }
 }
 
-function processError(error: RawError): RawRumEventCollectedData<RawRumErrorEvent> {
+function processError(error: RumError): RawRumEventCollectedData<RawRumErrorEvent> {
   const rawRumEvent: RawRumErrorEvent = {
     date: error.startClocks.timeStamp,
     error: {
@@ -72,7 +73,21 @@ function processError(error: RawError): RawRumEventCollectedData<RawRumErrorEven
       type: error.type,
       handling: error.handling,
       causes: error.causes,
-      source_type: 'browser',
+      source_type: error.sourceType ?? 'browser',
+      ...(error.wasmModules && {
+        wasm_modules: error.wasmModules.map(({ url, buildId, debugInfoType }) => ({
+          url,
+          build_id: buildId,
+          debug_info_type: debugInfoType,
+        })),
+      }),
+      ...(error.resource && {
+        resource: {
+          method: error.resource.method,
+          url: error.resource.url,
+          status_code: error.resource.statusCode,
+        },
+      }),
       fingerprint: error.fingerprint,
       csp: error.csp,
     },

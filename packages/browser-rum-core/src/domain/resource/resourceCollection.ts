@@ -100,6 +100,7 @@ export function startResourceCollection(lifeCycle: LifeCycle, configuration: Rum
   return {
     startResource: manualResources.startResource,
     stopResource: manualResources.stopResource,
+    stopResourceWithError: manualResources.stopResourceWithError,
     stop: () => {
       stopRunOnReadyState()
       taskQueue.stop()
