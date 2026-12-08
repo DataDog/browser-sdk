@@ -223,9 +223,7 @@ export function createMockServerApp(servers: Servers, setup: string, setupOption
     const { originalUrl, params } = req
 
     if (process.env.CI) {
-      const packageName =
-        params.packageName === 'rum-cross-platform' ? 'browser-rum-slim' : `browser-${params.packageName}`
-      res.sendFile(getSdkBundlePath(packageName, originalUrl))
+      res.sendFile(getSdkBundlePath(`browser-${params.packageName}`, originalUrl))
     } else {
       forwardToDevServer(req.originalUrl, res)
     }

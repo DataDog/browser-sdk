@@ -1,6 +1,6 @@
 import type { RumErrorEvent } from '@datadog/browser-rum-core'
 import { test, expect } from '@playwright/test'
-import { bundleSetup, createTest, html, npmSetup } from '../../lib/framework'
+import { bundleSetup, createTest, getSdkBundlePath, html, npmSetup } from '../../lib/framework'
 
 declare global {
   interface Window {
@@ -276,9 +276,16 @@ test.describe('rum errors', () => {
     })
 
   createTest('send cross-platform errors with automatic Wasm module metadata')
-    .withSetup((options, servers) =>
-      bundleSetup(options, servers).replace('/datadog-rum.js', '/datadog-rum-cross-platform.js')
-    )
+    .withSetup(async (options, servers, page) => {
+      await page.route('**/datadog-rum.js', (route) =>
+        route.fulfill({
+          path: getSdkBundlePath('browser-rum-slim', '/datadog-rum-cross-platform.js'),
+          contentType: 'application/javascript',
+          headers: { 'access-control-allow-origin': '*' },
+        })
+      )
+      return bundleSetup(options, servers)
+    })
     .withRum()
     .withWasmUnsafeEval()
     .withRumInit((configuration) => {
