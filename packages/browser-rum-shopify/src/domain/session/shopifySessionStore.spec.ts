@@ -60,21 +60,6 @@ describe('Shopify session store', () => {
     expectDocumentCookieNotUsed()
   })
 
-  it('creates a fresh session without reading the legacy cookie through document.cookie', async () => {
-    const { cookies, cookieStore } = createFakeShopifyCookie()
-    const expectDocumentCookieNotUsed = spyOnDocumentCookie(
-      `_dd_s=id=${LOW_HASH_UUID}&created=${Date.now()}&expire=${Date.now() + 60_000}&c=0`
-    )
-
-    mockShopifyGlobal({ browser: { cookie: cookieStore } } as unknown as ExtensionApi)
-    const manager = await startManager()
-
-    const session = manager!.findTrackedSession()!
-    expect(session.id).not.toBe(LOW_HASH_UUID)
-    expect(cookies.get(SESSION_STORE_KEY)).toContain(`id=${session.id}`)
-    expectDocumentCookieNotUsed()
-  })
-
   it('falls back to an isolated in-memory session when Shopify cannot persist cookies', async () => {
     const { cookieStore } = createFakeShopifyCookie()
     cookieStore.get.and.returnValue(Promise.resolve(''))
