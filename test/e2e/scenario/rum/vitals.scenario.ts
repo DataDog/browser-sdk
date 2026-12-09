@@ -93,4 +93,26 @@ test.describe('vital collection', () => {
         expect(operationStep.view.url).toBe(initialView.view.url)
       }
     })
+
+  createTest('should use the startTime option of an operation started before init')
+    .withRum()
+    .withRumInit((configuration) => {
+      // The operation starts 100 ms after navigation, before the SDK is loaded
+      window.DD_RUM!.startOperation('foo', { startTime: Math.round(performance.timeOrigin + 100) })
+      setTimeout(() => window.DD_RUM!.init(configuration), 400)
+    })
+    .run(async ({ flushEvents, intakeRegistry, page }) => {
+      const startTime = await page.evaluate(() => Math.round(performance.timeOrigin + 100))
+      await flushEvents()
+
+      const initialView = intakeRegistry.rumViewEvents[0]
+      expect(intakeRegistry.rumVitalEvents).toHaveLength(1)
+      const operation = intakeRegistry.rumVitalEvents[0]
+
+      expect(operation.vital.step_type).toBe('start')
+      expect(operation.date).toBe(startTime)
+      expect(operation.session.id).toBe(initialView.session.id)
+      expect(operation.view.id).toBe(initialView.view.id)
+      expect(operation.view.url).toBe(initialView.view.url)
+    })
 })
