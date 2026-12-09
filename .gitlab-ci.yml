@@ -1,13 +1,13 @@
 variables:
   CURRENT_STAGING: staging-50
   APP: 'browser-sdk'
-  CURRENT_CI_IMAGE: 137
+  CURRENT_CI_IMAGE: 138
   BUILD_STABLE_REGISTRY: 'registry.ddbuild.io'
   CI_IMAGE: '$BUILD_STABLE_REGISTRY/ci/$APP:$CURRENT_CI_IMAGE'
   GIT_REPOSITORY: 'git@github.com:DataDog/browser-sdk.git'
   MAIN_BRANCH: 'main'
   NEXT_MAJOR_BRANCH: ''
-  CHROME_PACKAGE_VERSION: 156.0.8078.47-1
+  CHROME_PACKAGE_VERSION: 159.0.8154.58-1
   FF_TIMESTAMPS: 'true' # Enable timestamps for gitlab-ci logs
   # yarn install OOMs at the 6Gi default (see RUM-20310); jobs using .resource-allocation-4-cpus override this
   KUBERNETES_MEMORY_REQUEST: 8Gi
