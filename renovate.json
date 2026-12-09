@@ -97,10 +97,10 @@
       "allowedVersions": "<5.112.0 || >5.112.2"
     },
     {
-      "description": "The root rolldown resolution must stay in the range vite requires (vite 8.3 depends on rolldown ~1.2): a mismatch corrupts the developer extension build. Widen it when vite moves to a newer rolldown",
+      "description": "The root rolldown resolution must stay in the range vite requires (vite 8.4 depends on rolldown ~1.3): a mismatch corrupts the developer extension build. Widen it when vite moves to a newer rolldown",
       "matchFileNames": ["package.json"],
       "matchDepNames": ["rolldown"],
-      "allowedVersions": "~1.2.0"
+      "allowedVersions": "~1.3.0"
     }
   ],
   "toolSettings": {
