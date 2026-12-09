@@ -4,10 +4,9 @@ import type { ExtensionApi } from '@shopify/web-pixels-extension'
 let shopifyApi: Promise<ExtensionApi> | undefined
 
 /**
- * Registers the pixel with Shopify once and resolves with the Web Pixel API. Returns undefined
- * outside a Shopify Web Pixel extension.
+ * Registers the pixel with Shopify once and resolves with the Web Pixel API.
  */
-export function getShopifyApi(): Promise<ExtensionApi> | undefined {
+export function getShopifyApi(): Promise<ExtensionApi> {
   if (!shopifyApi) {
     shopifyApi = new Promise((resolve) => register(resolve))
   }

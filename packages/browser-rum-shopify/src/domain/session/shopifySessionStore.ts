@@ -16,7 +16,7 @@ import { createShopifyCookieAccess } from './shopifyCookieAccess'
 export const createShopifyAppPixelSessionStore: SessionStoreFactory = async (configuration) => {
   // Resolved: the plugin onInit, which awaits the same API, runs before the session manager starts
   const api = await getShopifyApi()
-  const createAccess: CookieAccessFactory = (cookieName) => createShopifyCookieAccess(api!.browser.cookie, cookieName)
+  const createAccess: CookieAccessFactory = (cookieName) => createShopifyCookieAccess(api.browser.cookie, cookieName)
   if (!(await areCookiesAuthorized(createAccess, {}))) {
     return initMemorySessionStoreStrategy()
   }

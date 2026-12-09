@@ -7,13 +7,7 @@ export function shopifyAppPixelPlugin(): RumPlugin {
   return {
     name: 'shopify-app-pixel',
     onInit({ initConfiguration, publicApi }) {
-      const shopifyApi = getShopifyApi()
-      if (!shopifyApi) {
-        display.error('shopifyAppPixelPlugin must run in a Shopify Web Pixel extension')
-        return false
-      }
-
-      return shopifyApi.then((api) => {
+      return getShopifyApi().then((api) => {
         const rumConfig = parseRumConfig(api.settings.rumConfig)
         if (!rumConfig) {
           return false

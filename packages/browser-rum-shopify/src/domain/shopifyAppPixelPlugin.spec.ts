@@ -28,15 +28,6 @@ function setup(settings: Record<string, unknown> = {}) {
 }
 
 describe('shopifyAppPixelPlugin', () => {
-  it('aborts initialization outside of a Shopify Web Pixel extension', () => {
-    const displaySpy = spyOn(display, 'error')
-
-    const result = shopifyAppPixelPlugin().onInit!({ initConfiguration: {} } as RumPluginOnInitOptions)
-
-    expect(result).toBeFalse()
-    expect(displaySpy).toHaveBeenCalledOnceWith('shopifyAppPixelPlugin must run in a Shopify Web Pixel extension')
-  })
-
   for (const rumConfig of [undefined, 'not json', 'null', '[]', '"token"']) {
     it(`aborts initialization when rumConfig is ${String(rumConfig)}`, async () => {
       const displaySpy = spyOn(display, 'error')
