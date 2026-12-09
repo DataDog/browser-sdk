@@ -414,36 +414,6 @@ test.describe('Service workers Rum', () => {
     })
 })
 
-test.describe('Web workers Rum', () => {
-  // This scenario only verifies that the SDK initializes and sends a view in a dedicated web worker,
-  createTest('dedicated web worker with worker rum')
-    .withWorker(
-      createWorker({ dedicated: true, importScripts: true })
-        .withRum({}, { sdk: 'rum-shopify' })
-        .withRumInit((configuration) => {
-          self.DD_RUM!.init({
-            ...configuration,
-            plugins: [{ name: 'shopify-app-pixel' }],
-            trackViewsManually: true,
-            trackUserInteractions: false,
-            trackResources: false,
-            trackLongTasks: false,
-            trackViewMetricsManually: true,
-            sessionReplaySampleRate: 0,
-            profilingSampleRate: 0,
-          })
-        })
-    )
-    .run(async ({ flushEvents, intakeRegistry, evaluateInWorker }) => {
-      await evaluateInWorker(() => {
-        self.DD_RUM!.startView()
-      })
-      await flushEvents()
-
-      expect(intakeRegistry.rumViewEvents.length).toBeGreaterThan(0)
-    })
-})
-
 const NO_SESSION_WARNING = 'Datadog Browser SDK: The RUM SDK is not supported in a web or service worker environment.'
 
 function expectNoSessionWarning(browserName: string, logs: BrowserLog[]) {

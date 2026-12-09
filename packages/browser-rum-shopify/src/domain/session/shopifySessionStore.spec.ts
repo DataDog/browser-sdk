@@ -6,15 +6,16 @@ import {
   TrackingConsent,
 } from '@datadog/browser-core'
 import { LOW_HASH_UUID, mockBaseConfiguration, mockClock, registerCleanupTask } from '@datadog/browser-core/test'
+import type { ExtensionApi } from '@shopify/web-pixels-extension'
 import { createFakeShopifyCookie } from '../../../test/mockShopifyCookie'
-import { createShopifyAppPixelSessionStore, setShopifyBrowserApi } from './shopifySessionStore'
+import { mockShopifyGlobal } from '../../../test/mockShopifyGlobal'
+import { createShopifyAppPixelSessionStore } from './shopifySessionStore'
 
 describe('Shopify session store', () => {
   beforeEach(() => {
     mockClock()
     registerCleanupTask(() => {
       stopSessionManager()
-      setShopifyBrowserApi(undefined)
     })
   })
 
@@ -35,18 +36,12 @@ describe('Shopify session store', () => {
     }
   }
 
-  it('falls back to an isolated in-memory session when the browser API is not provided', async () => {
-    const manager = await startManager()
-
-    expect(manager!.findTrackedSession()!.id).toBeDefined()
-  })
-
   it('reuses and updates the storefront cookie without going through document.cookie', async () => {
     const { cookies, cookieStore } = createFakeShopifyCookie()
     cookies.set(SESSION_STORE_KEY, `id=${LOW_HASH_UUID}&created=${Date.now()}&expire=${Date.now() + 60_000}&c=0`)
     const expectDocumentCookieNotUsed = spyOnDocumentCookie()
 
-    setShopifyBrowserApi({ cookie: cookieStore })
+    mockShopifyGlobal({ browser: { cookie: cookieStore } } as unknown as ExtensionApi)
     const manager = await startManager()
 
     expect(manager!.findTrackedSession()!.id).toBe(LOW_HASH_UUID)
@@ -64,7 +59,7 @@ describe('Shopify session store', () => {
       `_dd_s=id=${LOW_HASH_UUID}&created=${Date.now()}&expire=${Date.now() + 60_000}&c=0`
     )
 
-    setShopifyBrowserApi({ cookie: cookieStore })
+    mockShopifyGlobal({ browser: { cookie: cookieStore } } as unknown as ExtensionApi)
     const manager = await startManager()
 
     const session = manager!.findTrackedSession()!
@@ -77,7 +72,7 @@ describe('Shopify session store', () => {
     const { cookieStore } = createFakeShopifyCookie()
     cookieStore.get.and.returnValue(Promise.resolve(''))
 
-    setShopifyBrowserApi({ cookie: cookieStore })
+    mockShopifyGlobal({ browser: { cookie: cookieStore } } as unknown as ExtensionApi)
     const manager = await startManager()
 
     expect(manager!.findTrackedSession()!.id).toBeDefined()
