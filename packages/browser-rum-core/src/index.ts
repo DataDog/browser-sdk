@@ -1,4 +1,11 @@
-export type { RumPublicApi, RecorderApi, ProfilerApi, StartRecordingOptions, Strategy } from './boot/rumPublicApi'
+export type {
+  RumPublicApi,
+  RecorderApi,
+  ProfilerApi,
+  StartRecordingOptions,
+  ResourceErrorOptions,
+  Strategy,
+} from './boot/rumPublicApi'
 export { makeRumPublicApi } from './boot/rumPublicApi'
 export type { StartRum, StartRumResult } from './boot/startRum'
 export type {
@@ -67,9 +74,9 @@ export type {
   FeatureOperationOptions,
   FailureReason,
 } from './domain/vital/vitalCollection'
+export type { AddErrorOptions } from './domain/error/error.types'
 export type { ActionOptions } from './domain/action/trackManualActions'
-export type { ErrorDetails, ErrorOptions, ErrorWasmModule } from './domain/error/error.types'
-export type { ResourceOptions, ResourceStopOptions, ResourceErrorOptions } from './domain/resource/trackManualResources'
+export type { ResourceOptions, ResourceStopOptions, ResourceStopResult } from './domain/resource/trackManualResources'
 export type { Hooks, DefaultRumEventAttributes, DefaultTelemetryEventAttributes } from './domain/hooks'
 export { createHooks } from './domain/hooks'
 export type { TracingOption, PropagatorType } from './domain/tracing/tracer.types'

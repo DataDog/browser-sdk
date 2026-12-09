@@ -1,39 +1,55 @@
-# Failed resources from cross-platform SDKs
+# Passing stopped resource details to addError
 
-Use `stopResourceWithError` for a failed manually tracked request. It closes the matching resource
-and emits a network error through the regular error pipeline. The supplied message and stack
-are preserved without JavaScript error parsing.
+Flutter stops the resource, then passes the returned details to `addError`:
 
 ```typescript
-datadogRum.startResource('/api/save', { method: 'POST', resourceKey: 'save-42', context: { level: 'forest' } })
-datadogRum.stopResourceWithError('/api/save', 'Connection refused', {
+datadogRum.startResource('/api/save', {
+  method: 'POST',
   resourceKey: 'save-42',
-  type: 'IOException',
-  stack: 'Game.Client.Save () (at Assets/Client.cs:42)',
-  statusCode: 0,
-  fingerprint: 'save-failure',
-  context: { attempt: 2 },
+  context: { level: 'forest' },
+})
+const resource = datadogRum.stopResource('/api/save', {
+  resourceKey: 'save-42',
+  statusCode: 503,
+  context: { region: 'eu' },
+})
+datadogRum.addError(new Error('Connection refused'), { attempt: 2 }, { resource })
+```
+
+The public API also offers the equivalent convenience call:
+
+```typescript
+datadogRum.stopResourceWithError('/api/save', {
+  resourceKey: 'save-42',
+  statusCode: 503,
+  error: new Error('Connection refused'),
+  errorContext: { attempt: 2 },
 })
 ```
 
-`type` here is the **error type**; the resource type comes from `startResource`.
-Context from the start and failure calls is merged onto both events. The source is always `network`.
-`statusCode` defaults to 0 when no response was received. The error includes the original request
-URL and HTTP method; request details on the error are omitted when the start call supplied no
-supported HTTP method. Missing keys and duplicate stops produce no events.
+This wrapper makes two strategy calls: `stopResource`, then `addError` with the returned resource.
+Its `context` option configures resource context; `errorContext` configures error context. It has
+the same missing-resource and startup behavior as the separate calls described below.
 
-`startTime` is an optional failure timestamp in milliseconds since the Unix epoch. By default the
-SDK captures the time of the failure API call, including calls made before initialization.
-Nonfinite timestamps are ignored with a warning. The resource retains its request start time
-and duration through the failure. If the reported failure predates the observed JS start,
-the resource duration is zero while the error retains its supplied occurrence time.
+`stopResource` synchronously returns a `ResourceStopResult` containing the original request URL,
+method and final status code. An absent status defaults to 0 in the result. The SDK keeps no
+completed-resource cache; the caller owns the returned value.
 
-The default stack source type is `browser`. For Flutter WebAssembly errors, pass
-`sourceType: 'browser+wasm'` and `wasmModules`, whose entries accept `url`, `buildId`, and optional
-`debugInfoType` (`dwarf`, `sourcemap`, or `unknown`). These public options use camelCase;
-the SDK converts them to intake fields.
+The third argument of `addError` is `AddErrorOptions`. The second argument remains the error's
+customer context; a `resource` property there is ordinary context data. Supplying `options.resource`
+reports a network error. The error module validates its method and serializes its request metadata.
+Missing or unsupported HTTP methods cause the error's request metadata to be omitted.
 
-Both events go through normal session/view association, rate limits, and `beforeSend`.
-A wrapper can replace its `stopResource` plus raw network-error `addEvent` pair with this one call.
-The raw plugin API remains available while existing integrations migrate.
-Both `@datadog/browser-rum` and `@datadog/browser-rum-slim` expose the method and its option types.
+Unknown and repeated stops return `undefined`. Before RUM has started, `stopResource` is buffered
+and also returns `undefined`; the resource event is still emitted when the buffer is replayed.
+Passing `undefined` as `options.resource` reports a custom error without request metadata. For
+synchronous resource association, call this flow after RUM startup.
+
+`addError` does not stop or emit a resource. Repeated `addError` calls each report an error.
+Repeated `stopResource` calls still emit the resource once.
+
+Resource context and error context remain separate. Error processing includes the usual stack,
+causes, `dd_fingerprint`, and `dd_context` merging. Both events go through normal session/view
+association and `beforeSend`; the error is subject to the normal error rate limit.
+
+Both `@datadog/browser-rum` and `@datadog/browser-rum-slim` expose `ResourceStopResult`, `AddErrorOptions`, and `ResourceErrorOptions`.

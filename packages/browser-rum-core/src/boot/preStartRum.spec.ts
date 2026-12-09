@@ -17,6 +17,7 @@ import {
 import type { Clock } from '@datadog/browser-core/test'
 import {
   collectAsyncCalls,
+  waitNextMicrotask,
   interceptRequests,
   mockClock,
   mockEventBridge,
@@ -1159,6 +1160,7 @@ describe('preStartRum', () => {
         error: new Error('foo'),
         handlingStack: '',
         context: {},
+        resource: { url: '/api/save', method: 'POST', statusCode: 503 },
         startClocks: clocksNow(),
       }
       strategy.addError(error)
@@ -1167,14 +1169,19 @@ describe('preStartRum', () => {
       expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(error)
     })
 
-    it('stopResourceWithError preserves an explicit failure clock', async () => {
-      const stopResourceSpy = jasmine.createSpy()
-      doStartRumSpy.and.returnValue({ stopResourceWithError: stopResourceSpy } as unknown as StartRumResult)
-      const stopClocks = clocksNow()
-      strategy.stopResourceWithError('/api/save', 'failed', { resourceKey: 'save-42' }, stopClocks)
+    it('should buffer stopResource before startup and return its result once calls run synchronously', async () => {
+      const resource = { url: '/api/save', method: 'POST', statusCode: 503 }
+      const stopResourceSpy = jasmine.createSpy().and.returnValue(resource)
+      doStartRumSpy.and.returnValue({ stopResource: stopResourceSpy } as unknown as StartRumResult)
+
+      expect(strategy.stopResource('/api/save', { statusCode: 503 })).toBeUndefined()
       strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
-      await collectAsyncCalls(stopResourceSpy, 1)
-      expect(stopResourceSpy).toHaveBeenCalledOnceWith('/api/save', 'failed', { resourceKey: 'save-42' }, stopClocks)
+      await collectAsyncCalls(doStartRumSpy, 1)
+      await waitNextMicrotask()
+      expect(stopResourceSpy).toHaveBeenCalledTimes(1)
+
+      expect(strategy.stopResource('/api/save', { statusCode: 503 })).toBe(resource)
+      expect(stopResourceSpy).toHaveBeenCalledTimes(2)
     })
 
     it('startView', async () => {
