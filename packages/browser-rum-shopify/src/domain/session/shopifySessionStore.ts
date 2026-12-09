@@ -21,8 +21,5 @@ export const createShopifyAppPixelSessionStore: SessionStoreFactory = async (con
     return initMemorySessionStoreStrategy()
   }
 
-  // Legacy-cookie migration reads document.cookie, unavailable in the pixel worker
-  return createCookieSessionStore(createAccess(SESSION_STORE_KEY, {}), {}, configuration, {
-    readLegacyCookie: false,
-  })
+  return createCookieSessionStore(createAccess(SESSION_STORE_KEY, {}), {}, configuration)
 }
