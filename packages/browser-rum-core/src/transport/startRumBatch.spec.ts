@@ -510,6 +510,31 @@ describe('createBatchDispatcher', () => {
   })
 
   describe('checkpoint', () => {
+    it('sends the first automation observation on a full VIEW', () => {
+      const { batch, upsertSpy, flush } = createMockBatch()
+      const { dispatch } = createBatchDispatcher(batch, true)
+      const initialView = makeView('view-1', 1)
+      dispatch(initialView)
+      flush()
+
+      const automatedView = makeView('view-1', 2, {
+        _dd: { ...initialView._dd, document_version: 2, browser_automation: true },
+      })
+      dispatch(automatedView)
+      expect(upsertSpy.calls.mostRecent().args).toEqual([automatedView, 'view-1'])
+      flush()
+
+      dispatch(
+        makeView('view-1', 3, {
+          _dd: { ...automatedView._dd, document_version: 3 },
+          view: { ...automatedView.view, name: 'Updated' },
+        })
+      )
+      const update = upsertSpy.calls.mostRecent().args[0] as AssembledViewDiff
+      expect(update.type).toBe(RumEventType.VIEW_UPDATE)
+      expect(update._dd?.browser_automation).toBeUndefined()
+    })
+
     it('should send a full VIEW after PARTIAL_VIEW_UPDATE_CHECKPOINT_INTERVAL intermediate updates', () => {
       const { batch, upsertSpy, flush } = createMockBatch()
       const { dispatch } = createBatchDispatcher(batch, true)

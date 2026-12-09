@@ -56,6 +56,7 @@ export interface ViewEvent {
   isActive: boolean
   sessionIsActive: boolean
   loadingType: ViewLoadingType
+  browserAutomation?: boolean
 }
 
 export interface ViewCreatedEvent {
@@ -222,6 +223,7 @@ function newView(
   let documentVersion = 0
   let endClocks: ClocksState | undefined
   let manualLoadingTime: Duration | undefined
+  let browserAutomation = false
   const location = shallowClone(mockable(globalObject.location))
   const contextManager = createContextManager()
 
@@ -336,6 +338,9 @@ function newView(
     cancelScheduleViewUpdate()
     triggerBeforeViewUpdate()
 
+    if (endClocks === undefined) {
+      observeBrowserAutomation()
+    }
     documentVersion += 1
     const currentEnd = endClocks === undefined ? timeStampNow() : endClocks.timeStamp
     const commonViewMetrics = commonViewMetricsTracking?.getCommonViewMetrics() ?? {}
@@ -360,7 +365,13 @@ function newView(
       isActive: endClocks === undefined,
       sessionIsActive,
       eventCounts,
+      browserAutomation,
     })
+  }
+
+  function observeBrowserAutomation() {
+    browserAutomation ||=
+      navigator.webdriver === true || Object.getOwnPropertyNames(document).some((name) => name.startsWith('$cdc_'))
   }
 
   return {
@@ -376,6 +387,7 @@ function newView(
         // view already ended
         return
       }
+      observeBrowserAutomation()
       endClocks = options.endClocks ?? clocksNow()
       sessionIsActive = options.sessionIsActive ?? true
 

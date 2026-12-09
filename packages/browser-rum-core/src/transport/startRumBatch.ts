@@ -33,6 +33,7 @@ export function computeAssembledViewDiff(current: RumViewEvent, last: RumViewEve
       'view.url',
       '_dd.document_version',
       '_dd.format_version',
+      '_dd.browser_automation',
     ]),
   })
 
@@ -130,7 +131,9 @@ export function createBatchDispatcher(
         return
       }
 
-      // Intermediate update
+      // The session reducer needs a full View to see the first automation observation.
+      const automationDetected =
+        serverRumEvent._dd.browser_automation === true && lastSentView._dd.browser_automation !== true
       lastSentView = serverRumEvent
 
       if (batchHasFullView) {
@@ -152,7 +155,7 @@ export function createBatchDispatcher(
       // Checkpoint: periodically send a full VIEW for backend reliability.
       // When the checkpoint fires, upsert(VIEW) replaces any pending view_update (same key).
       viewUpdatesSinceCheckpoint += 1
-      if (viewUpdatesSinceCheckpoint >= PARTIAL_VIEW_UPDATE_CHECKPOINT_INTERVAL) {
+      if (automationDetected || viewUpdatesSinceCheckpoint >= PARTIAL_VIEW_UPDATE_CHECKPOINT_INTERVAL) {
         viewUpdatesSinceCheckpoint = 0
         batch.upsert(serverRumEvent, viewId)
         batchHasFullView = !batch.isEmpty

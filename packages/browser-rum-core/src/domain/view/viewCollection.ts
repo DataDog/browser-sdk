@@ -79,6 +79,7 @@ function processViewUpdate(
   const viewEvent: RawRumViewEvent = {
     _dd: {
       document_version: view.documentVersion,
+      browser_automation: view.browserAutomation || undefined,
       replay_stats: replayStats,
       cls: clsDevicePixelRatio
         ? {

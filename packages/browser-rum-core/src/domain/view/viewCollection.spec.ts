@@ -110,6 +110,7 @@ describe('viewCollection', () => {
     expect(rawRumEvents[rawRumEvents.length - 1].rawRumEvent).toEqual({
       _dd: {
         document_version: 3,
+        browser_automation: undefined,
         replay_stats: undefined,
         configuration: {
           start_session_replay_recording_manually: jasmine.any(Boolean),
@@ -198,6 +199,39 @@ describe('viewCollection', () => {
         time_zone: jasmine.any(String),
       },
     })
+  })
+
+  it('keeps a WebDriver observation for the rest of the View', () => {
+    const webdriver = spyOnProperty(navigator, 'webdriver').and.returnValue(false)
+    const collection = setupViewCollection()
+    const latestView = () => rawRumEvents[rawRumEvents.length - 1].rawRumEvent as RawRumViewEvent
+
+    collection.setViewName('before automation')
+    expect(latestView()._dd.browser_automation).toBeUndefined()
+
+    webdriver.and.returnValue(true)
+    collection.setViewName('during automation')
+    expect(latestView()._dd.browser_automation).toBeTrue()
+
+    webdriver.and.returnValue(false)
+    collection.setViewName('after automation')
+    expect(latestView()._dd.browser_automation).toBeTrue()
+
+    collection.startView()
+    expect(latestView()._dd.browser_automation).toBeUndefined()
+  })
+
+  it('detects a ChromeDriver marker on the document', () => {
+    spyOnProperty(navigator, 'webdriver').and.returnValue(false)
+    const collection = setupViewCollection()
+    Object.defineProperty(document, '$cdc_test', { configurable: true })
+    registerCleanupTask(() => {
+      Reflect.deleteProperty(document, '$cdc_test')
+    })
+
+    collection.setViewName('automation')
+
+    expect((rawRumEvents[0].rawRumEvent as RawRumViewEvent)._dd.browser_automation).toBeTrue()
   })
 
   it('should discard negative loading time', () => {

@@ -162,6 +162,7 @@ export interface RawRumViewEvent {
   }
   _dd: {
     document_version: number
+    browser_automation?: true
     replay_stats?: ReplayStats
     page_states?: PageStateServerEntry[]
     cls?: {
