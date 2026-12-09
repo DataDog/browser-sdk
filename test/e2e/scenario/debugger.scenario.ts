@@ -10,12 +10,16 @@ const DEBUG_ID_URL_PATH_PATTERN = /^\/microfrontend\/(?:chunks\/)?[^/]+\.m?js$/
 // Must be a UUID: the intake proxy forwards these snapshots to Datadog, whose
 // backend only accepts UUID probe IDs.
 const TEST_PROBE_ID = '691a8396-9575-41e8-8821-1d16f3c1afcf'
+// Function IDs of EXCEPTION_REPLAY_BODY, opaque hashes like the build plugin's
+const THROWING_FUNCTION_ID = 'm1pJX-uI2AIf'
+const CALLING_FUNCTION_ID = 'Qc4vT9_wLs0e'
 
 function makeProbe({
   id = TEST_PROBE_ID,
   version = 1,
   typeName = 'TestModule',
   methodName = 'testFunction',
+  functionId = `${typeName};${methodName}`,
   template = 'Probe hit',
   captureSnapshot = true,
   evaluateAt = 'EXIT' as const,
@@ -27,6 +31,7 @@ function makeProbe({
   version?: number
   typeName?: string
   methodName?: string
+  functionId?: string
   template?: string
   captureSnapshot?: boolean
   evaluateAt?: 'ENTRY' | 'EXIT'
@@ -38,7 +43,7 @@ function makeProbe({
     id,
     version,
     type: 'LOG_PROBE',
-    where: { functionId: `${typeName};${methodName}`, typeName, methodName },
+    where: { functionId, typeName, methodName },
     template,
     segments: segments ?? [{ str: template }],
     captureSnapshot,
@@ -106,7 +111,7 @@ async function injectInstrumentedFunctionWithoutWaiting(page: Page) {
       const result = String(a) + String(b)
       const returnValue = result
       if (probes) {
-        const val = (window as any).$dd_return(probes, returnValue, this, { a, b }, { result }) as unknown
+        const val = (window as any).$dd_return(probes, returnValue, { result }) as unknown
         return val
       }
       return returnValue
@@ -132,7 +137,7 @@ async function injectOverlappingAsyncFunction(page: Page) {
       })
       const result = `result-${name}`
       if (probes) {
-        return (window as any).$dd_return(probes, result, this, { name }, { result }) as unknown
+        return (window as any).$dd_return(probes, result, { result }) as unknown
       }
       return result
     }
@@ -159,7 +164,7 @@ async function injectThrowingFunction(page: Page) {
           throw new Error(msg)
         } catch (e) {
           if (probes) {
-            window.$dd_throw(probes, e, this, { msg })
+            window.$dd_throw(probes, e)
           }
           throw e
         }
@@ -177,19 +182,24 @@ const EXCEPTION_REPLAY_BODY = html`
   <script>
     // Hand-written equivalent of what the build plugin generates with \`exceptionReplay: true\`
     function throwingFunction(token, count) {
+      let $dd_p0 = globalThis.$dd_probes && $dd_probes('${THROWING_FUNCTION_ID}')
       try {
+        if ($dd_p0) $dd_p0 = $dd_entry($dd_p0, this, { token, count })
         throw new Error('boom ' + count)
-      } catch (e) {
-        window.$dd_catch('src/throwing.ts;throwingFunction', e, undefined, { token, count })
-        throw e
+      } catch ($dd_e) {
+        if (globalThis.$dd_catch) $dd_catch('${THROWING_FUNCTION_ID}', $dd_e, this, { token, count }, $dd_p0)
+        throw $dd_e
       }
     }
     function callingFunction(count) {
+      let $dd_p1 = globalThis.$dd_probes && $dd_probes('${CALLING_FUNCTION_ID}')
       try {
-        return throwingFunction('secret-token', count + 1)
-      } catch (e) {
-        window.$dd_catch('src/calling.ts;callingFunction', e, undefined, { count })
-        throw e
+        let $dd_rv1
+        if ($dd_p1) $dd_p1 = $dd_entry($dd_p1, this, { count })
+        return (($dd_rv1 = throwingFunction('secret-token', count + 1)), $dd_p1 ? $dd_return($dd_p1, $dd_rv1) : $dd_rv1)
+      } catch ($dd_e) {
+        if (globalThis.$dd_catch) $dd_catch('${CALLING_FUNCTION_ID}', $dd_e, this, { count }, $dd_p1)
+        throw $dd_e
       }
     }
   </script>
@@ -356,7 +366,7 @@ test.describe('debugger', () => {
           const invocation = (window as any).$dd_entry(probes, window, { msg: 'debug IDs' })
           const error = new Error('debug IDs')
           error.stack = `Error: debug IDs\n    at first (${firstUrl}:10:2)\n    at second (${secondUrl}:20:3)`
-          ;(window as any).$dd_throw(invocation, error, window, { msg: 'debug IDs' })
+          ;(window as any).$dd_throw(invocation, error)
         },
         { firstUrl, secondUrl }
       )
@@ -392,7 +402,7 @@ test.describe('debugger', () => {
             const probes = (window as any).$dd_probes('TestModule;throwingFunction')
             if (probes && event.error) {
               const invocation = (window as any).$dd_entry(probes, window, {})
-              ;(window as any).$dd_throw(invocation, event.error, window, {})
+              ;(window as any).$dd_throw(invocation, event.error)
             }
           },
           { once: true }
@@ -676,6 +686,36 @@ test.describe('debugger', () => {
       })
     })
 
+  // Builds with Exception Replay report exceptions to probes through `$dd_catch`, which the SDK
+  // defines even without RUM
+  createTest('capture exception in snapshot on throw from a build with Exception Replay')
+    .withDebugger()
+    .withBody(EXCEPTION_REPLAY_BODY)
+    .run(async ({ intakeRegistry, datadogHttpApiControl, flushEvents, page }) => {
+      datadogHttpApiControl.debugger.setDebuggerProbes([
+        makeProbe({ functionId: THROWING_FUNCTION_ID, methodName: 'throwingFunction' }),
+      ])
+
+      await page.reload()
+      await waitForProbe(page, THROWING_FUNCTION_ID)
+
+      await page.evaluate(() => {
+        try {
+          ;(window as any).callingFunction(1)
+        } catch {
+          // expected
+        }
+      })
+
+      await flushEvents()
+
+      expect(intakeRegistry.debuggerEvents).toHaveLength(1)
+      const snapshot = (intakeRegistry.debuggerEvents[0].debugger as any).snapshot
+      expect(snapshot.probe.id).toBe(TEST_PROBE_ID)
+      expect(snapshot.captures.return.arguments.count).toEqual({ type: 'number', value: '2' })
+      expect(snapshot.captures.return.throwable.message).toBe('boom 2')
+    })
+
   createTest('link Exception Replay snapshots to the RUM error event')
     .withRum()
     .withDebugger()
@@ -716,7 +756,10 @@ test.describe('debugger', () => {
         exceptionReplay.exception_id,
         exceptionReplay.exception_id,
       ])
-      expect(snapshots[0].probe.location).toEqual({ type: 'src/throwing.ts', method: 'throwingFunction' })
+      expect(snapshots.map(({ probe }) => probe.location)).toEqual([
+        { functionId: THROWING_FUNCTION_ID },
+        { functionId: CALLING_FUNCTION_ID },
+      ])
       expect(snapshots[0].captures.return.arguments.count).toEqual({ type: 'number', value: '2' })
       expect(snapshots[0].captures.return.arguments.token).toEqual({
         type: 'string',
