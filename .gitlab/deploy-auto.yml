@@ -32,9 +32,11 @@ stages:
 
 step-1_deploy-prod-minor-dcs:
   rules:
-    # A merged release-please pull request (`chore(release): vX.Y.Z`) starts the deploy automatically.
+    # A merged release-please pull request starts the deploy automatically. Check the author too:
+    # anybody can use the `chore(release): vX.Y.Z` title, and the same bot authors other commits
+    # (e.g. Chrome bumps).
     # Quoted: the `: ` in the pattern would otherwise make YAML parse this item as a mapping.
-    - if: '$CI_COMMIT_TITLE =~ /^chore\(release\): v[0-9.]+/'
+    - if: '$CI_COMMIT_AUTHOR =~ /^dd-octo-sts\[bot\] </ && $CI_COMMIT_TITLE =~ /^chore\(release\): v[0-9.]+/'
     # Other tags (legacy release script, tags pushed by hand) wait for a manual start.
     - when: manual
   extends:
