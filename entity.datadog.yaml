@@ -2,7 +2,7 @@
 # The service names match the `service` attribute of the SDK telemetry events
 # (see TelemetryService in packages/browser-core/src/domain/telemetry/telemetry.ts).
 # Each path belongs to one service only: the Logs SDK owns packages/browser-logs,
-# the RUM SDK owns the rest of the repository.
+# the RUM SDK owns the other shipped packages.
 apiVersion: v3
 kind: service
 metadata:
@@ -22,49 +22,7 @@ datadog:
   codeLocations:
     - repositoryURL: https://github.com/DataDog/browser-sdk.git
       paths:
-        # Root files. Do not use '*': some Datadog matchers (the file-to-service mapping, DORA) let it match files
-        # at any depth, so it would also match packages/browser-logs. Add new root files to this list.
-        - '.env.example'
-        - '.gitignore'
-        - '.gitlab-ci.yml'
-        - '.prettierignore'
-        - '.prettierrc.yml'
-        - '.release-please-manifest.json'
-        - '.wokeignore'
-        - '.worktreeinclude'
-        - '.yarnrc.yml'
-        - 'AGENTS.md'
-        - 'CHANGELOG.md'
-        - 'CONTRIBUTING.md'
-        - 'Dockerfile'
-        - 'LEGAL'
-        - 'LICENSE'
-        - 'LICENSE-3rdparty.csv'
-        - 'NOTICE'
-        - 'README.md'
-        - 'entity.datadog.yaml'
-        - 'eslint.config.ts'
-        - 'package.json'
-        - 'release-please-config.json'
-        - 'renovate.json'
-        - 'repository.datadog.yml'
-        - 'static-analysis.datadog.yml'
-        - 'tsconfig.base.json'
-        - 'tsconfig.default.json'
-        - 'tsconfig.json'
-        - 'tsconfig.scripts.json'
-        - 'tsconfig.webpack.json'
-        - 'typedoc.css'
-        - 'typedoc.json'
-        - 'webpack.base.ts'
-        - 'yarn.lock'
-        - '.claude/**'
-        - '.github/**'
-        - '.gitlab/**'
-        - '.yarn/**'
-        - 'developer-extension/**'
-        - 'docs/**'
-        - 'eslint-local-rules/**'
+        # Only the shipped SDK code. Tooling, CI, docs and root files are left out on purpose.
         - 'packages/browser-core/**'
         - 'packages/browser-debugger/**'
         - 'packages/browser-early-collection/**'
@@ -72,10 +30,6 @@ datadog:
         - 'packages/browser-rum*/**'
         - 'packages/browser-worker/**'
         - 'packages/js-core/**'
-        - 'remote-configuration/**'
-        - 'sandbox/**'
-        - 'scripts/**'
-        - 'test/**'
 ---
 apiVersion: v3
 kind: service
