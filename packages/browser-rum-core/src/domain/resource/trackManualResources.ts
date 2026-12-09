@@ -55,7 +55,6 @@ export interface ResourceOptions extends ResourceOptionsBase {
    * A view loading time that is being computed when the resource starts includes the resource. If the resource does
    * not stop before that view ends, the SDK computes no loading time for that view.
    *
-   * Resources whose URL matches `excludedActivityUrls` don't count.
    * See [How page activity is calculated](https://docs.datadoghq.com/real_user_monitoring/browser/monitoring_page_performance/#how-page-activity-is-calculated) for further information.
    *
    * @default false
@@ -98,7 +97,7 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
     )
 
     if (options.countAsPageActivity) {
-      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id, url })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id })
     }
   }
 

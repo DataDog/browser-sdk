@@ -93,7 +93,7 @@ describe('trackLoadingTime', () => {
     startLoadingTimeTracking()
 
     clock.tick(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY)
-    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1', url: 'app:load' })
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
     clock.tick(1000)
     lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id: 'resource-1' })
     clock.tick(AFTER_PAGE_ACTIVITY_END_DELAY)
@@ -105,7 +105,7 @@ describe('trackLoadingTime', () => {
     startLoadingTimeTracking()
 
     clock.tick(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY)
-    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1', url: 'app:load' })
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
     domMutationObservable.notify([createMutationRecord()])
     clock.tick(10 * ONE_SECOND)
     stopLoadingTimeTracking()

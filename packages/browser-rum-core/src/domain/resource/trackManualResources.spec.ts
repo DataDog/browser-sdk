@@ -225,11 +225,11 @@ describe('trackManualResources', () => {
     })
 
     it('should notify the activity start and end when the resource counts as page activity', () => {
-      startResource(URL, { countAsPageActivity: true, resourceKey: 'request1' })
-      stopResource(URL, { resourceKey: 'request1' })
+      startResource(URL, { countAsPageActivity: true })
+      stopResource(URL)
 
       const resourceId = (rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.id
-      expect(activityStartedSpy).toHaveBeenCalledOnceWith({ id: resourceId, url: URL })
+      expect(activityStartedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
       expect(activityEndedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
     })
 

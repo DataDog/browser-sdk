@@ -110,8 +110,7 @@ export interface RumInitConfiguration extends InitConfiguration {
   beforeSend?: RumBeforeSend | undefined
 
   /**
-   * A list of request origins ignored when computing the page activity. It also applies to the URL of manual resources
-   * started with `countAsPageActivity`.
+   * A list of request origins ignored when computing the page activity.
    * See [How page activity is calculated](https://docs.datadoghq.com/real_user_monitoring/browser/monitoring_page_performance/#how-page-activity-is-calculated) for further information.
    */
   excludedActivityUrls?: MatchOption[] | undefined

@@ -161,15 +161,12 @@ export function createPageActivityObservable(
         pendingRequestsCount -= 1
         notifyPageActivity()
       }),
-      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, ({ id, url }) => {
-        if (isExcludedUrl(configuration, url)) {
-          return
-        }
+      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, ({ id }) => {
         pendingManualResourceIds.add(id)
         notifyPageActivity()
       }),
       lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, ({ id }) => {
-        // If the resource started before the tracking start, or is excluded, ignore it
+        // If the resource started before the tracking start, ignore it
         if (pendingManualResourceIds.delete(id)) {
           notifyPageActivity()
         }
