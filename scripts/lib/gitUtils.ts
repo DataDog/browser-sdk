@@ -114,10 +114,15 @@ export async function publishGitHubRelease(
 }
 
 /**
- * Dispatch a workflow on the given ref, and return the created run.
+ * Dispatch a workflow on the given ref, and return the created run. GitHub returns no run (204) when
+ * `return_run_details` is not supported.
  */
-export function dispatchWorkflow(workflow: string, ref: string, token: OctoStsToken): Promise<GitHubWorkflowDispatch> {
-  return callGitHubApi<GitHubWorkflowDispatch>('POST', `actions/workflows/${workflow}/dispatches`, token, {
+export function dispatchWorkflow(
+  workflow: string,
+  ref: string,
+  token: OctoStsToken
+): Promise<GitHubWorkflowDispatch | undefined> {
+  return callGitHubApi<GitHubWorkflowDispatch | undefined>('POST', `actions/workflows/${workflow}/dispatches`, token, {
     ref,
     return_run_details: true,
   })
@@ -191,7 +196,9 @@ async function callGitHubApi<T>(method: string, path: string, token: OctoStsToke
       },
       body: body ? JSON.stringify(body) : undefined,
     })
-    return (await response.json()) as Promise<T>
+    // Some endpoints return no content (204)
+    const text = await response.text()
+    return (text ? JSON.parse(text) : undefined) as T
   } catch (error) {
     throw new Error(`Failed to call GitHub API: ${method} ${path}`, { cause: error })
   }

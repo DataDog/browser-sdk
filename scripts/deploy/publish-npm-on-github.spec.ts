@@ -26,6 +26,7 @@ describe('publish-npm-on-github', () => {
     })
     await mockModule(path.resolve(import.meta.dirname, '../lib/executionUtils.ts'), {
       printLog: () => undefined,
+      printWarning: () => undefined,
       runMain: () => undefined,
       timeout: timeoutMock,
     })
@@ -85,6 +86,43 @@ describe('publish-npm-on-github', () => {
       })
     })
   }
+
+  it('should fail when GitHub does not return the dispatched run', async () => {
+    dispatchWorkflowMock.mock.mockImplementation(() => Promise.resolve(undefined))
+
+    await assert.rejects(main(), (error: Error) => {
+      assert.match(error.message, /did not return the run/)
+      assert.ok(error.message.includes('actions/workflows/publish-npm.yml'))
+      return true
+    })
+    assert.equal(fetchWorkflowRunMock.mock.callCount(), 0)
+  })
+
+  it('should retry when a status check fails', async () => {
+    let index = 0
+    fetchWorkflowRunMock.mock.mockImplementation(() =>
+      index++ < 4
+        ? Promise.reject(new Error('502'))
+        : Promise.resolve({ status: 'completed', conclusion: 'success', html_url: RUN_URL })
+    )
+
+    await main()
+
+    assert.equal(fetchWorkflowRunMock.mock.callCount(), 5)
+  })
+
+  it('should fail with the run URL after too many failed status checks in a row', async () => {
+    const fetchError = new Error('502')
+    fetchWorkflowRunMock.mock.mockImplementation(() => Promise.reject(fetchError))
+
+    await assert.rejects(main(), (error: Error) => {
+      assert.match(error.message, /Failed to get the status/)
+      assert.ok(error.message.includes(RUN_URL))
+      assert.equal(error.cause, fetchError)
+      return true
+    })
+    assert.equal(fetchWorkflowRunMock.mock.callCount(), 5)
+  })
 
   it('should fail with the run URL when the run does not complete in time', async () => {
     mockRunStatuses({ status: 'in_progress', conclusion: null })
