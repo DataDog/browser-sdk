@@ -5,16 +5,21 @@ import {
   stopSessionManager,
   TrackingConsent,
 } from '@datadog/browser-core'
-import { LOW_HASH_UUID, mockBaseConfiguration, mockClock, registerCleanupTask } from '@datadog/browser-core/test'
+import {
+  LOW_HASH_UUID,
+  mockBaseConfiguration,
+  mockClock,
+  registerCleanupTask,
+  waitNextMicrotask,
+} from '@datadog/browser-core/test'
+import type { ExtensionApi } from '@shopify/web-pixels-extension'
 import { createFakeShopifyCookie } from '../../../test/mockShopifyCookie'
 import { createFakeAnalytics, pageViewedEvent } from '../../../test/mockShopifyAnalytics'
-import { createShopifySessionStore, setShopifyBrowserApi, trackShopifySessionActivity } from './shopifySessionStore'
+import { mockShopifyGlobal } from '../../../test/mockShopifyGlobal'
+import { createShopifyAppPixelSessionStore, trackShopifySessionActivity } from './shopifySessionStore'
 
 describe('Shopify session store', () => {
-  let fakeAnalytics: ReturnType<typeof createFakeAnalytics>
-
   beforeEach(() => {
-    fakeAnalytics = createFakeAnalytics()
     mockClock()
     registerCleanupTask(() => {
       stopSessionManager()
@@ -25,8 +30,7 @@ describe('Shopify session store', () => {
     return startSessionManager(
       mockBaseConfiguration({ sessionSampleRate: 100 }),
       createTrackingConsentState(TrackingConsent.GRANTED),
-      createShopifySessionStore,
-      trackShopifySessionActivity
+      createShopifyAppPixelSessionStore
     )
   }
 
@@ -44,7 +48,7 @@ describe('Shopify session store', () => {
     cookies.set(SESSION_STORE_KEY, `id=${LOW_HASH_UUID}&created=${Date.now()}&expire=${Date.now() + 60_000}&c=0`)
     const expectDocumentCookieNotUsed = spyOnDocumentCookie()
 
-    setShopifyBrowserApi({ cookie: cookieStore }, fakeAnalytics.analytics)
+    mockShopifyGlobal({ browser: { cookie: cookieStore } } as unknown as ExtensionApi)
     const manager = await startManager()
 
     expect(manager!.findTrackedSession()!.id).toBe(LOW_HASH_UUID)
@@ -62,7 +66,7 @@ describe('Shopify session store', () => {
       `_dd_s=id=${LOW_HASH_UUID}&created=${Date.now()}&expire=${Date.now() + 60_000}&c=0`
     )
 
-    setShopifyBrowserApi({ cookie: cookieStore }, fakeAnalytics.analytics)
+    mockShopifyGlobal({ browser: { cookie: cookieStore } } as unknown as ExtensionApi)
     const manager = await startManager()
 
     const session = manager!.findTrackedSession()!
@@ -75,7 +79,7 @@ describe('Shopify session store', () => {
     const { cookieStore } = createFakeShopifyCookie()
     cookieStore.get.and.returnValue(Promise.resolve(''))
 
-    setShopifyBrowserApi({ cookie: cookieStore }, fakeAnalytics.analytics)
+    mockShopifyGlobal({ browser: { cookie: cookieStore } } as unknown as ExtensionApi)
     const manager = await startManager()
 
     expect(manager!.findTrackedSession()!.id).toBeDefined()
@@ -86,15 +90,17 @@ describe('Shopify session store', () => {
     return { ...pageViewedEvent(url), name: 'clicked' }
   }
 
-  it('expands the session on checkout clicks only', () => {
+  it('expands the session on checkout clicks only', async () => {
+    const { analytics, emit } = createFakeAnalytics()
+    mockShopifyGlobal({ analytics } as unknown as ExtensionApi)
     const expandOrRenewSession = jasmine.createSpy()
-    setShopifyBrowserApi({ cookie: createFakeShopifyCookie().cookieStore }, fakeAnalytics.analytics)
     trackShopifySessionActivity(expandOrRenewSession)
+    await waitNextMicrotask()
 
-    fakeAnalytics.emit('clicked', clickedEvent('https://shop.example/products/shirt'))
+    emit('clicked', clickedEvent('https://shop.example/products/shirt'))
     expect(expandOrRenewSession).not.toHaveBeenCalled()
 
-    fakeAnalytics.emit('clicked', clickedEvent('https://shop.example/checkouts/cn/abc'))
+    emit('clicked', clickedEvent('https://shop.example/checkouts/cn/abc'))
     expect(expandOrRenewSession).toHaveBeenCalledTimes(1)
   })
 })

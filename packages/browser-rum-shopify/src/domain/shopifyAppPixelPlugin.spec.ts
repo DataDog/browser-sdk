@@ -1,71 +1,41 @@
-import type { ExtensionApi, ShopifyGlobal } from '@shopify/web-pixels-extension'
+import type { ExtensionApi } from '@shopify/web-pixels-extension'
 import { display } from '@datadog/browser-core'
-import { registerCleanupTask, replaceMockableWithSpy } from '@datadog/browser-core/test'
 import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
 import { createFakeAnalytics, pageViewedEvent } from '../../test/mockShopifyAnalytics'
+import { mockShopifyGlobal } from '../../test/mockShopifyGlobal'
 import { shopifyAppPixelPlugin } from './shopifyAppPixelPlugin'
-import { setShopifyBrowserApi } from './session/shopifySessionStore'
+import { getShopifyApi } from './shopifyApi'
 
 const CHECKOUT_URL = 'https://shop.example/checkouts/cn/abc'
 
-function setupShopifyGlobal(settings: Record<string, unknown>, pageUrl: string) {
-  const { analytics, emit } = createFakeAnalytics()
-  const browser = { cookie: { get: () => Promise.resolve('id=abc'), set: () => Promise.resolve('') } }
-  const shopify: ShopifyGlobal = {
-    extend: (_target, callback) =>
-      callback({
-        analytics,
-        settings,
-        browser,
-        init: { context: { document: { location: { href: pageUrl } } } },
-      } as unknown as ExtensionApi),
-  }
-  ;(window as { shopify?: ShopifyGlobal }).shopify = shopify
-  registerCleanupTask(() => {
-    delete (window as { shopify?: ShopifyGlobal }).shopify
-  })
-  return { analytics, browser, emit }
-}
-
 function setup(settings: Record<string, unknown> = {}, pageUrl = CHECKOUT_URL) {
-  const { analytics, browser, emit } = setupShopifyGlobal(
-    {
-      rumConfig: JSON.stringify({ clientToken: 'token', applicationId: 'app-id' }),
-      ...settings,
-    },
-    pageUrl
-  )
+  const { analytics, emit } = createFakeAnalytics()
+  const api = {
+    analytics,
+    init: { context: { document: { location: { href: pageUrl } } } },
+    settings: { rumConfig: JSON.stringify({ clientToken: 'token', applicationId: 'app-id' }), ...settings },
+  } as unknown as ExtensionApi
+  const shopify = mockShopifyGlobal(api)
   const publicApi = jasmine.createSpyObj<RumPublicApi>('publicApi', ['startView'])
   const initConfiguration = {
     plugins: [{ name: 'some-plugin' }],
     trackUserInteractions: true,
-    trackSessionAcrossSubdomains: true,
   } as unknown as RumInitConfiguration
-  const setShopifyBrowserApiSpy = replaceMockableWithSpy(setShopifyBrowserApi)
 
   const onInitResult = shopifyAppPixelPlugin().onInit!({
     initConfiguration,
     publicApi,
   } as unknown as RumPluginOnInitOptions)
 
-  return { analytics, browser, emit, publicApi, initConfiguration, setShopifyBrowserApiSpy, onInitResult }
+  return { api, shopify, emit, publicApi, initConfiguration, onInitResult }
 }
 
 describe('shopifyAppPixelPlugin', () => {
-  it('aborts initialization outside of a Shopify Web Pixel extension', () => {
-    const displaySpy = spyOn(display, 'error')
-
-    const result = shopifyAppPixelPlugin().onInit!({ initConfiguration: {} } as RumPluginOnInitOptions)
-
-    expect(result).toBeFalse()
-    expect(displaySpy).toHaveBeenCalledOnceWith('shopifyAppPixelPlugin must run in a Shopify Web Pixel extension')
-  })
-
   it('aborts initialization outside of checkout pages', async () => {
-    const { onInitResult, setShopifyBrowserApiSpy } = setup({}, 'https://shop.example/products/shirt')
+    const { initConfiguration, onInitResult } = setup({}, 'https://shop.example/products/shirt')
 
     expect(await onInitResult).toBeFalse()
-    expect(setShopifyBrowserApiSpy).not.toHaveBeenCalled()
+    expect(initConfiguration.applicationId).toBeUndefined()
   })
 
   for (const rumConfig of [undefined, 'not json', 'null', '[]', '"token"']) {
@@ -94,7 +64,6 @@ describe('shopifyAppPixelPlugin', () => {
         trackViewMetricsManually: true,
         sessionReplaySampleRate: 0,
         profilingSampleRate: 0,
-        trackSessionAcrossSubdomains: false,
       })
     )
   })
@@ -106,11 +75,13 @@ describe('shopifyAppPixelPlugin', () => {
     expect(initConfiguration.plugins).toEqual([{ name: 'some-plugin' }])
   })
 
-  it('hands the Web Pixel browser and analytics APIs over to the session store', async () => {
-    const { analytics, browser, setShopifyBrowserApiSpy, onInitResult } = setup()
+  it('registers the pixel once and shares the Web Pixel API with the session store', async () => {
+    const { api, shopify, onInitResult } = setup()
 
     expect(await onInitResult).toBeUndefined()
-    expect(setShopifyBrowserApiSpy).toHaveBeenCalledOnceWith(browser, analytics)
+    expect(await getShopifyApi()).toBe(api)
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    expect(shopify.extend).toHaveBeenCalledOnceWith('WebPixel::Render', jasmine.any(Function))
   })
 
   it('starts a view with the page URL on page_viewed', async () => {
