@@ -44,6 +44,23 @@ export interface ResourceOptions extends ResourceOptionsBase {
    * HTTP method
    */
   method?: string
+
+  /**
+   * Count the resource as page activity until it stops, like a fetch or XHR request.
+   *
+   * A click action that is in progress when the resource starts lasts until the resource stops, up to 10 seconds, and
+   * is not reported as a dead click. To get this, start the resource in the click handler, before any asynchronous
+   * step.
+   *
+   * A view loading time that is being computed when the resource starts includes the resource. If the resource does
+   * not stop before that view ends, the SDK computes no loading time for that view.
+   *
+   * Resources whose URL matches `excludedActivityUrls` don't count.
+   * See [How page activity is calculated](https://docs.datadoghq.com/real_user_monitoring/browser/monitoring_page_performance/#how-page-activity-is-calculated) for further information.
+   *
+   * @default false
+   */
+  countAsPageActivity?: boolean
 }
 
 export interface ResourceStopOptions extends ResourceOptionsBase {
@@ -73,10 +90,20 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
   function startManualResource(url: string, options: ResourceOptions = {}, startClocks = clocksNow()) {
     const lookupKey = options.resourceKey ?? url
 
-    resourceTracker.start(lookupKey, startClocks, {
-      url,
-      ...options,
-    })
+    const { id } = resourceTracker.start(
+      lookupKey,
+      startClocks,
+      { url, ...options },
+      options.countAsPageActivity ? { onEnd: notifyActivityEnded } : undefined
+    )
+
+    if (options.countAsPageActivity) {
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id, url })
+    }
+  }
+
+  function notifyActivityEnded(id: string) {
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id })
   }
 
   function stopManualResource(url: string, options: ResourceStopOptions = {}, stopClocks = clocksNow()) {

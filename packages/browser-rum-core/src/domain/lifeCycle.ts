@@ -43,6 +43,8 @@ export const enum LifeCycleEventType {
   RAW_ERROR_COLLECTED,
   ACTION_STARTED,
   DURATION_VITAL_STARTED,
+  MANUAL_RESOURCE_ACTIVITY_STARTED,
+  MANUAL_RESOURCE_ACTIVITY_ENDED,
 }
 
 // This is a workaround for an issue occurring when the Browser SDK is included in a TypeScript
@@ -76,6 +78,8 @@ declare const LifeCycleEventTypeAsConst: {
   RUM_EVENT_COLLECTED: LifeCycleEventType.RUM_EVENT_COLLECTED
   RAW_ERROR_COLLECTED: LifeCycleEventType.RAW_ERROR_COLLECTED
   DURATION_VITAL_STARTED: LifeCycleEventType.DURATION_VITAL_STARTED
+  MANUAL_RESOURCE_ACTIVITY_STARTED: LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED
+  MANUAL_RESOURCE_ACTIVITY_ENDED: LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED
 }
 
 // Note: this interface needs to be exported even if it is not used outside of this module, else TS
@@ -101,6 +105,8 @@ export interface LifeCycleEventMap {
     customerContext?: Context
   }
   [LifeCycleEventTypeAsConst.DURATION_VITAL_STARTED]: DurationVitalStart
+  [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_ACTIVITY_STARTED]: { id: string; url: string }
+  [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_ACTIVITY_ENDED]: { id: string }
 }
 
 export interface RawRumEventCollectedData<E extends RawRumEvent = RawRumEvent> {

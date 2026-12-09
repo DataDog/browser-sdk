@@ -5,7 +5,7 @@ import { mockClock } from '@datadog/browser-core/test'
 import { collectAndValidateRawRumEvents } from '../../../test'
 import type { RawRumResourceEvent, RawRumEvent } from '../../rawRumEvent.types'
 import { RumEventType } from '../../rawRumEvent.types'
-import { type RawRumEventCollectedData, LifeCycle } from '../lifeCycle'
+import { type RawRumEventCollectedData, LifeCycle, LifeCycleEventType } from '../lifeCycle'
 import { startEventTracker } from '../eventTracker'
 import type { ManualResourceData } from './trackManualResources'
 import { trackManualResources } from './trackManualResources'
@@ -209,6 +209,47 @@ describe('trackManualResources', () => {
       stopResource(URL)
       expect(getEvent()._dd).toEqual({ trace_id: undefined, span_id: undefined, rule_psr: undefined })
       expect(getEvent().context).toEqual({ foo: 'bar' })
+    })
+  })
+
+  describe('page activity', () => {
+    const URL = 'https://api.example.com/data'
+    let activityStartedSpy: jasmine.Spy
+    let activityEndedSpy: jasmine.Spy
+
+    beforeEach(() => {
+      activityStartedSpy = jasmine.createSpy()
+      activityEndedSpy = jasmine.createSpy()
+      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, activityStartedSpy)
+      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, activityEndedSpy)
+    })
+
+    it('should notify the activity start and end when the resource counts as page activity', () => {
+      startResource(URL, { countAsPageActivity: true, resourceKey: 'request1' })
+      stopResource(URL, { resourceKey: 'request1' })
+
+      const resourceId = (rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.id
+      expect(activityStartedSpy).toHaveBeenCalledOnceWith({ id: resourceId, url: URL })
+      expect(activityEndedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
+    })
+
+    it('should notify the activity end of the replaced resource when a resource starts with the same key', () => {
+      startResource(URL, { countAsPageActivity: true })
+      const replacedId = activityStartedSpy.calls.mostRecent().args[0].id
+
+      startResource(URL, { countAsPageActivity: true })
+
+      expect(activityEndedSpy).toHaveBeenCalledOnceWith({ id: replacedId })
+    })
+
+    ;[undefined, false].forEach((countAsPageActivity) => {
+      it(`should not notify page activity when countAsPageActivity is ${String(countAsPageActivity)}`, () => {
+        startResource(URL, { countAsPageActivity })
+        stopResource(URL)
+
+        expect(activityStartedSpy).not.toHaveBeenCalled()
+        expect(activityEndedSpy).not.toHaveBeenCalled()
+      })
     })
   })
 

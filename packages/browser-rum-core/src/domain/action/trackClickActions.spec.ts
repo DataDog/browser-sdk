@@ -565,6 +565,32 @@ describe('trackClickActions', () => {
       expect(events.length).toBe(1)
       expect(events[0].frustrationTypes).toEqual([])
     })
+
+    it('should last until the resource stops, without being a dead click, when the click starts a manual resource counting as page activity', () => {
+      startClickActionsTracking()
+
+      emulateClick()
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1', url: 'app:save' })
+      clock.tick(500)
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id: 'resource-1' })
+
+      clock.tick(EXPIRE_DELAY)
+      expect(events.length).toBe(1)
+      expect(events[0].duration).toBe(500 as Duration)
+      expect(events[0].frustrationTypes).toEqual([])
+    })
+
+    it('should last the maximum click duration when a manual resource counting as page activity never stops', () => {
+      startClickActionsTracking()
+
+      emulateClick()
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1', url: 'app:save' })
+
+      clock.tick(EXPIRE_DELAY)
+      expect(events.length).toBe(1)
+      expect(events[0].duration).toBe(CLICK_ACTION_MAX_DURATION as Duration)
+      expect(events[0].frustrationTypes).toEqual([])
+    })
   })
 
   describe('interactionSelectorCache', () => {
