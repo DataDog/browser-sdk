@@ -195,7 +195,7 @@ function sortCloudfrontPaths(commandDetail: CommandDetail): CommandDetail {
     ...commandDetail,
     command: commandDetail.command.replace(
       /(--paths )(.+)$/,
-      (_, flag: string, paths: string) => flag + paths.split(',').sort().join(',')
+      (_, flag: string, paths: string) => flag + paths.split(' ').sort().join(' ')
     ),
   }
 }
