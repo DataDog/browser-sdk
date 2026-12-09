@@ -99,7 +99,6 @@ export {
 export { NonErrorPrefix } from './domain/error/error.types'
 export { buildDebugIdByUrl, getSourceCodeContext } from './domain/sourceCodeContext'
 export type { DebugIdEntry } from './domain/sourceCodeContext'
-export type { CookieOptions } from './browser/cookie'
 export {
   getCookie,
   getInitCookie,
@@ -107,7 +106,6 @@ export {
   deleteCookie,
   resetInitCookies,
   buildCookieString,
-  buildCookieOptions,
 } from './browser/cookie'
 export type { CookieAccess, CookieAccessFactory } from './browser/cookieAccess'
 export { isCookieStoreSupported, areCookiesAuthorized, WATCH_COOKIE_INTERVAL_DELAY } from './browser/cookieAccess'
