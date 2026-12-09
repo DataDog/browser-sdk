@@ -46,6 +46,7 @@ import type {
   AddDurationVitalOptions,
   DurationVitalOptions,
   OperationOptions,
+  StartOperationOptions,
   FeatureOperationOptions,
   FailureReason,
 } from '../domain/vital/vitalCollection'
@@ -577,7 +578,7 @@ export interface RumPublicApi extends PublicApi {
    *
    * @category Vital - Operation
    * @param name - Name of the operation
-   * @param options - Options for the operation (operationKey, context, description)
+   * @param options - Options for the operation (operationKey, context, description, startTime)
    * @example
    * ```ts
    * datadogRum.startOperation('checkout')
@@ -585,7 +586,7 @@ export interface RumPublicApi extends PublicApi {
    * datadogRum.succeedOperation('checkout')
    * ```
    */
-  startOperation: (name: string, options?: OperationOptions) => void
+  startOperation: (name: string, options?: StartOperationOptions) => void
 
   /**
    * Mark an operation as successful.
@@ -811,7 +812,14 @@ export function makeRumPublicApi(
     const handlingStack = createHandlingStack('vital')
     callMonitored(() => {
       addTelemetryUsage({ feature: 'add-operation-step-vital', action_type: 'start' })
-      strategy.addOperationStepVital(name, 'start', { ...options, handlingStack })
+      const { startTime, ...operationOptions } = options || {}
+      strategy.addOperationStepVital(
+        name,
+        'start',
+        { ...operationOptions, handlingStack },
+        undefined,
+        startTime === undefined ? clocksNow() : timeStampToClocks(startTime as TimeStamp)
+      )
     })
   }
 

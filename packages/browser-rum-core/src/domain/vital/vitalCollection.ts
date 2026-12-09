@@ -40,6 +40,17 @@ export interface OperationOptions extends VitalOptions {
   operationKey?: string
 }
 
+/**
+ * Start operation options
+ */
+export interface StartOperationOptions extends OperationOptions {
+  /**
+   * Operation start time, expects a UNIX timestamp in milliseconds (the number of milliseconds since January 1, 1970).
+   * Defaults to the time of the call.
+   */
+  startTime?: number
+}
+
 /** @deprecated Use {@link OperationOptions} instead. */
 export type FeatureOperationOptions = OperationOptions
 
