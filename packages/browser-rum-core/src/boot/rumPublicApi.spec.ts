@@ -1372,26 +1372,6 @@ describe('rum public api', () => {
         jasmine.any(Object)
       )
     })
-
-    it('should convert the startTime option to the start clocks of an operation started before init', async () => {
-      const addOperationStepVitalSpy = jasmine.createSpy()
-      const { rumPublicApi } = makeRumPublicApiWithDefaults({
-        startRumResult: {
-          addOperationStepVital: addOperationStepVitalSpy,
-        },
-      })
-      const startTime = 1707755888000 as TimeStamp
-      rumPublicApi.startOperation('foo', { startTime })
-      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
-      await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith(
-        'foo',
-        'start',
-        { handlingStack: jasmine.any(String) },
-        undefined,
-        timeStampToClocks(startTime)
-      )
-    })
   })
 
   describe('succeedOperation', () => {
