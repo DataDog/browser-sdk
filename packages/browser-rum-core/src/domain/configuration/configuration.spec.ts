@@ -570,6 +570,19 @@ describe('validateAndBuildRumConfiguration', () => {
     })
   })
 
+  describe('betaTrackAgentSignals', () => {
+    it('defaults to false', () => {
+      expect(validateAndBuildRumConfiguration(DEFAULT_INIT_CONFIGURATION)!.betaTrackAgentSignals).toBeFalse()
+    })
+
+    it('is true when the option is enabled', () => {
+      expect(
+        validateAndBuildRumConfiguration({ ...DEFAULT_INIT_CONFIGURATION, betaTrackAgentSignals: true })!
+          .betaTrackAgentSignals
+      ).toBeTrue()
+    })
+  })
+
   describe('betaEnableViewUpdates', () => {
     it('defaults to true without a proxy', () => {
       expect(validateAndBuildRumConfiguration(DEFAULT_INIT_CONFIGURATION)!.betaEnableViewUpdates).toBeTrue()
@@ -1182,6 +1195,7 @@ describe('serializeRumConfiguration', () => {
       betaEnableViewUpdates: true,
       betaTrackWebSockets: false,
       betaTrackSoftNavigations: true,
+      betaTrackAgentSignals: true,
       trackViewMetricsManually: true,
       sessionReplayCanvasRecording: { enable: true, quality: CanvasRecordingQuality.HIGH },
     }
@@ -1202,7 +1216,13 @@ describe('serializeRumConfiguration', () => {
             // field. The `remote_configuration` telemetry field is unrelated: it carries the sync
             // metadata of the applied version, which does not come from the init configuration.
             // `trackViewMetricsManually` is an internal option, not serialized as configuration telemetry.
-            Key extends 'applicationId' | 'subdomain' | 'remoteConfiguration' | 'trackViewMetricsManually'
+            // `betaTrackAgentSignals` has no field in the telemetry schema yet.
+            Key extends
+                | 'applicationId'
+                | 'subdomain'
+                | 'remoteConfiguration'
+                | 'trackViewMetricsManually'
+                | 'betaTrackAgentSignals'
             ? never
             : CamelToSnakeCase<Key>
     // By specifying the type here, we can ensure that serializeConfiguration is returning an

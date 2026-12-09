@@ -1,7 +1,15 @@
 import { createNewEvent, mockZoneJs, registerCleanupTask } from '../../../browser-core/test'
 import type { MockZoneJs } from '../../../browser-core/test'
 import { noop } from '../util/noop'
-import { addEventListener, DOM_EVENT, isEventSupported, setAllowUntrustedEvents } from './addEventListener'
+import {
+  addEventListener,
+  areUntrustedEventsAllowed,
+  DOM_EVENT,
+  getDroppedUntrustedEventsCount,
+  isEventSupported,
+  setAllowUntrustedEvents,
+  setTrackDroppedUntrustedEvents,
+} from './addEventListener'
 
 describe('addEventListener', () => {
   describe('Zone.js support', () => {
@@ -131,6 +139,49 @@ describe('addEventListener', () => {
 
       expect(listener).toHaveBeenCalled()
     })
+
+    it('does not count ignored events by default', () => {
+      const eventTarget = document.createElement('div')
+      addEventListener(eventTarget, DOM_EVENT.CLICK, noop)
+
+      eventTarget.dispatchEvent(createNewEvent(DOM_EVENT.CLICK, { __ddIsTrusted: undefined }))
+
+      expect(getDroppedUntrustedEventsCount()).toBe(0)
+    })
+
+    it('counts each ignored event once, even when several listeners ignore it', () => {
+      setTrackDroppedUntrustedEvents(true)
+      const eventTarget = document.createElement('div')
+      addEventListener(eventTarget, DOM_EVENT.CLICK, noop)
+      addEventListener(eventTarget, DOM_EVENT.CLICK, noop)
+
+      eventTarget.dispatchEvent(createNewEvent(DOM_EVENT.CLICK, { __ddIsTrusted: undefined }))
+      eventTarget.dispatchEvent(createNewEvent(DOM_EVENT.CLICK, { __ddIsTrusted: undefined }))
+
+      expect(getDroppedUntrustedEventsCount()).toBe(2)
+    })
+
+    it('only counts device and input events', () => {
+      setTrackDroppedUntrustedEvents(true)
+      const eventTarget = document.createElement('div')
+      addEventListener(eventTarget, DOM_EVENT.RESIZE, noop)
+      addEventListener(eventTarget, DOM_EVENT.KEY_DOWN, noop)
+
+      eventTarget.dispatchEvent(createNewEvent(DOM_EVENT.RESIZE, { __ddIsTrusted: undefined }))
+      eventTarget.dispatchEvent(createNewEvent(DOM_EVENT.KEY_DOWN, { __ddIsTrusted: undefined }))
+
+      expect(getDroppedUntrustedEventsCount()).toBe(1)
+    })
+
+    it('does not count accepted events', () => {
+      setTrackDroppedUntrustedEvents(true)
+      const eventTarget = document.createElement('div')
+      addEventListener(eventTarget, DOM_EVENT.CLICK, noop)
+
+      eventTarget.dispatchEvent(createNewEvent(DOM_EVENT.CLICK, { __ddIsTrusted: true }))
+
+      expect(getDroppedUntrustedEventsCount()).toBe(0)
+    })
   })
 
   describe('setAllowUntrustedEvents', () => {
@@ -183,6 +234,14 @@ describe('addEventListener', () => {
       setAllowUntrustedEvents(true)
       dispatchUntrustedClick()
       expect(listener).toHaveBeenCalled()
+    })
+
+    it('reports whether untrusted events are allowed', () => {
+      expect(areUntrustedEventsAllowed()).toBeTrue()
+      setAllowUntrustedEvents(false)
+      expect(areUntrustedEventsAllowed()).toBeFalse()
+      setAllowUntrustedEvents(true)
+      expect(areUntrustedEventsAllowed()).toBeTrue()
     })
   })
 

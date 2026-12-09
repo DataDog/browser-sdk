@@ -1,6 +1,6 @@
 import { stopMonitorErrorCollection } from '@datadog/js-core/monitor'
 import { setDebugMode } from '@datadog/js-core/util'
-import { resetAllowUntrustedEvents } from '@datadog/js-core/dom'
+import { resetAllowUntrustedEvents, resetDroppedUntrustedEvents } from '@datadog/js-core/dom'
 import { resetManageResourceTimingBufferFull } from '../../browser-rum-core/src/browser/performanceObservable'
 import { resetWebSocketObservable } from '../../browser-rum-core/src/browser/webSocketObservable'
 import { resetExperimentalFeatures } from '../src/tools/experimentalFeatures'
@@ -58,6 +58,7 @@ afterEach(() => {
   resetExperimentalFeatures()
   resetManageResourceTimingBufferFull()
   resetAllowUntrustedEvents()
+  resetDroppedUntrustedEvents()
 })
 
 function clearAllCookies() {

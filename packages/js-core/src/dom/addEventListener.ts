@@ -29,6 +29,8 @@ export const enum DOM_EVENT {
   DBL_CLICK = 'dblclick',
   /** `keydown`: a key was pressed. */
   KEY_DOWN = 'keydown',
+  /** `keyup`: a key was released. */
+  KEY_UP = 'keyup',
   /** `load`: a resource and its dependent resources finished loading. */
   LOAD = 'load',
   /** `popstate`: the active history entry changed through browser navigation (back/forward). */
@@ -67,6 +69,8 @@ export const enum DOM_EVENT {
   MOUSE_UP = 'mouseup',
   /** `mousemove`: a pointing device moved over an element. */
   MOUSE_MOVE = 'mousemove',
+  /** `pointermove`: a pointer changed coordinates. */
+  POINTER_MOVE = 'pointermove',
   /** `focus`: an element or the window received focus. */
   FOCUS = 'focus',
   /** `blur`: an element or the window lost focus. */
@@ -91,6 +95,10 @@ export const enum DOM_EVENT {
   STORAGE = 'storage',
   /** `unhandledrejection`: a promise was rejected without a rejection handler. */
   UNHANDLED_REJECTION = 'unhandledrejection',
+  /** `submit`: a form was submitted. */
+  SUBMIT = 'submit',
+  /** `wheel`: a wheel or trackpad was rotated or swiped. */
+  WHEEL = 'wheel',
 }
 
 interface AddEventListenerOptions {
@@ -181,6 +189,9 @@ export function addEventListeners<Target extends EventTarget, EventName extends 
 ) {
   const listenerWithMonitor = monitor((event: TrustableEvent) => {
     if (!event.isTrusted && !event.__ddIsTrusted && allowUntrustedEventsFromConfiguration === false) {
+      if (isTrackingDroppedUntrustedEvents) {
+        trackDroppedUntrustedEvent(event)
+      }
       return
     }
     if (once) {
@@ -238,6 +249,79 @@ export function isEventSupported<Target extends EventTarget, EventName extends k
 }
 
 let allowUntrustedEventsFromConfiguration: boolean | undefined
+let isTrackingDroppedUntrustedEvents = false
+let droppedUntrustedEventsCount = 0
+// The same event reaches every listener it was dispatched to: count it once.
+let droppedUntrustedEvents: WeakSet<Event> | undefined
+
+// Pointer, mouse, keyboard, touch and form input events. Other events (resize, focus, scroll...) are
+// often dispatched by scripts on pages used by humans.
+const DEVICE_OR_INPUT_EVENT_TYPE = /^(?:pointer|mouse|key|touch)|^(?:click|input|submit|wheel)$/
+
+function trackDroppedUntrustedEvent(event: Event) {
+  if (!DEVICE_OR_INPUT_EVENT_TYPE.test(event.type)) {
+    return
+  }
+  droppedUntrustedEvents ??= new WeakSet<Event>()
+  if (!droppedUntrustedEvents.has(event)) {
+    droppedUntrustedEvents.add(event)
+    droppedUntrustedEventsCount += 1
+  }
+}
+
+/**
+ * Configures whether the untrusted device and input events (pointer, mouse, key, touch, `click`,
+ * `input`, `submit` and `wheel` events) ignored by listeners registered with {@link addEventListener}
+ * are counted (see {@link getDroppedUntrustedEventsCount}). Tracking is disabled by default, so that
+ * ignoring untrusted events does no extra work unless a consumer reads the counter.
+ *
+ * Like {@link setAllowUntrustedEvents}, the setting is module-level state.
+ *
+ * @internal
+ * @param value - `true` to count ignored untrusted events; `false` to stop counting them.
+ */
+export function setTrackDroppedUntrustedEvents(value: boolean) {
+  isTrackingDroppedUntrustedEvents = value
+}
+
+/**
+ * Returns how many distinct untrusted device and input events listeners registered with
+ * {@link addEventListener} ignored while tracking was enabled with
+ * {@link setTrackDroppedUntrustedEvents}. Script-dispatched device events are a strong automation
+ * signal, and this counter makes them observable without delivering them to listeners.
+ *
+ * Like {@link setAllowUntrustedEvents}, the counter is module-level state.
+ *
+ * @internal
+ * @returns The number of dropped events since the module was loaded (or since
+ * {@link resetDroppedUntrustedEvents}). It only increases: callers compute deltas.
+ */
+export function getDroppedUntrustedEventsCount(): number {
+  return droppedUntrustedEventsCount
+}
+
+/**
+ * Returns whether listeners registered with {@link addEventListener} receive untrusted events, in
+ * which case none are dropped (see {@link setAllowUntrustedEvents}).
+ *
+ * @internal
+ * @returns `false` once untrusted events are ignored, `true` otherwise.
+ */
+export function areUntrustedEventsAllowed(): boolean {
+  return allowUntrustedEventsFromConfiguration !== false
+}
+
+/**
+ * Resets the {@link getDroppedUntrustedEventsCount} counter to 0, with tracking disabled.
+ * Intended for tests.
+ *
+ * @internal
+ */
+export function resetDroppedUntrustedEvents() {
+  isTrackingDroppedUntrustedEvents = false
+  droppedUntrustedEventsCount = 0
+  droppedUntrustedEvents = undefined
+}
 
 /**
  * Configures whether listeners registered with {@link addEventListener} receive untrusted events

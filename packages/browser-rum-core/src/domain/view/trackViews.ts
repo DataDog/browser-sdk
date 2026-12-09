@@ -66,6 +66,7 @@ export interface ViewCreatedEvent {
   context?: Context
   startClocks: ClocksState
   url?: string
+  loadingType?: ViewLoadingType
 }
 
 export interface BeforeViewUpdateEvent {
@@ -244,6 +245,7 @@ function newView(
     version,
     context,
     url: viewOptions?.url,
+    loadingType,
   }
   lifeCycle.notify(LifeCycleEventType.BEFORE_VIEW_CREATED, viewCreatedEvent)
   lifeCycle.notify(LifeCycleEventType.VIEW_CREATED, viewCreatedEvent)
