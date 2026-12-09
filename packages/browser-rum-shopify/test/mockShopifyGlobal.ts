@@ -5,7 +5,7 @@ import { resetShopifyApi } from '../src/domain/shopifyApi'
 /**
  * Fakes the `shopify` global of the Web Pixel sandbox: `extend` calls back with the given API.
  */
-export function mockShopifyGlobal(api: Partial<ExtensionApi>) {
+export function mockShopifyGlobal(api: object) {
   const shopify: ShopifyGlobal = {
     extend: jasmine
       .createSpy('extend')

@@ -14,7 +14,7 @@ import { createShopifyCookieAccess } from './shopifyCookieAccess'
  * can't persist cookies.
  */
 export const createShopifyAppPixelSessionStore: SessionStoreFactory = async (configuration) => {
-  // Resolved: the plugin onInit, which awaits the same API, runs before the session manager starts
+  // Already resolved: RUM starts the session manager after the plugin onInit, which waits for this API
   const api = await getShopifyApi()
   const createAccess: CookieAccessFactory = (cookieName) => createShopifyCookieAccess(api.browser.cookie, cookieName)
   if (!(await areCookiesAuthorized(createAccess, {}))) {

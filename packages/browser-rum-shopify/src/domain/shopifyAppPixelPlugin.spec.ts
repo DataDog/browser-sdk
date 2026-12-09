@@ -1,4 +1,3 @@
-import type { ExtensionApi } from '@shopify/web-pixels-extension'
 import { display } from '@datadog/browser-core'
 import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
 import { createFakeAnalytics, pageViewedEvent } from '../../test/mockShopifyAnalytics'
@@ -11,7 +10,7 @@ function setup(settings: Record<string, unknown> = {}) {
   const api = {
     analytics,
     settings: { rumConfig: JSON.stringify({ clientToken: 'token', applicationId: 'app-id' }), ...settings },
-  } as unknown as ExtensionApi
+  }
   const shopify = mockShopifyGlobal(api)
   const publicApi = jasmine.createSpyObj<RumPublicApi>('publicApi', ['startView'])
   const initConfiguration = {
@@ -69,7 +68,7 @@ describe('shopifyAppPixelPlugin', () => {
     const { api, shopify, onInitResult } = setup()
 
     expect(await onInitResult).toBeUndefined()
-    expect(await getShopifyApi()).toBe(api)
+    expect((await getShopifyApi()).settings).toBe(api.settings)
     // eslint-disable-next-line @typescript-eslint/unbound-method
     expect(shopify.extend).toHaveBeenCalledOnceWith('WebPixel::Render', jasmine.any(Function))
   })
