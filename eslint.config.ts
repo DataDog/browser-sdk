@@ -15,7 +15,11 @@ import { SCHEMAS } from './scripts/lib/generatedSchemaTypes.ts'
 const SPEC_FILES = '**/*.{spec,specHelper}.{ts,tsx,js}'
 // Spec files migrated from the Jasmine API to the Vitest API (see scripts/test/jasmine-to-vitest.ts).
 // Add the migrated paths here so the Jasmine API doesn't come back.
-const VITEST_API_SPEC_FILES: string[] = []
+const VITEST_API_SPEC_FILES: string[] = [
+  'packages/browser-rum-core/src/browser/webMcp.spec.ts',
+  'packages/browser-rum-core/src/domain/agentAssistance/reportExperienceFeedbackTool.spec.ts',
+  'packages/browser-rum-core/src/domain/agentAssistance/startAgentAssistance.spec.ts',
+]
 const JASMINE_GLOBALS = [
   'jasmine',
   'spyOn',

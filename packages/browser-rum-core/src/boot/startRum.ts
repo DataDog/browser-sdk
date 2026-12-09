@@ -19,6 +19,7 @@ import { LifeCycle, LifeCycleEventType } from '../domain/lifeCycle'
 import { startViewHistory } from '../domain/contexts/viewHistory'
 import { startRequestCollection } from '../domain/requestCollection'
 import { startWebSocketCollection } from '../domain/webSocket/webSocketCollection'
+import { startAgentAssistance } from '../domain/agentAssistance/startAgentAssistance'
 import { startActionCollection } from '../domain/action/actionCollection'
 import { startErrorCollection } from '../domain/error/errorCollection'
 import { startResourceCollection } from '../domain/resource/resourceCollection'
@@ -219,6 +220,9 @@ export function startRumEventCollection(
 
   const webSocketCollection = startWebSocketCollection(lifeCycle, configuration)
   cleanupTasks.push(webSocketCollection.stop)
+
+  const agentAssistance = startAgentAssistance(actionCollection.addAction)
+  cleanupTasks.push(agentAssistance.stop)
 
   const internalContext = startInternalContext(
     configuration.applicationId,
