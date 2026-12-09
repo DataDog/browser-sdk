@@ -1,6 +1,5 @@
 import { register } from '@shopify/web-pixels-extension'
-import type { ExtensionApi, ShopifyGlobal } from '@shopify/web-pixels-extension'
-import { globalObject } from '@datadog/js-core/util'
+import type { ExtensionApi } from '@shopify/web-pixels-extension'
 
 let shopifyApi: Promise<ExtensionApi> | undefined
 
