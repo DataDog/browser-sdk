@@ -31,7 +31,12 @@ stages:
     - node ./scripts/deploy/deploy-prod-dc.ts v${VERSION%%.*} $DATACENTER --check-telemetry-errors
 
 step-1_deploy-prod-minor-dcs:
-  when: manual
+  rules:
+    # A merged release-please pull request (`chore(release): vX.Y.Z`) starts the deploy automatically.
+    # Quoted: the `: ` in the pattern would otherwise make YAML parse this item as a mapping.
+    - if: '$CI_COMMIT_TITLE =~ /^chore\(release\): v[0-9.]+/'
+    # Other tags (legacy release script, tags pushed by hand) wait for a manual start.
+    - when: manual
   extends:
     - .base-configuration
     - .deploy-prod
