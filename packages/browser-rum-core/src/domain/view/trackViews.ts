@@ -13,6 +13,7 @@ import type { MutationRecord } from '@datadog/js-core/dom'
 import { PageExitReason, shallowClone, display, createContextManager } from '@datadog/browser-core'
 import {
   globalObject,
+  isWorkerEnvironment,
   mockable,
   setInterval,
   clearInterval,
@@ -371,7 +372,8 @@ function newView(
 
   function observeBrowserAutomation() {
     browserAutomation ||=
-      navigator.webdriver === true || Object.getOwnPropertyNames(document).some((name) => name.startsWith('$cdc_'))
+      !isWorkerEnvironment &&
+      (navigator.webdriver === true || Object.getOwnPropertyNames(document).some((name) => name.startsWith('$cdc_')))
   }
 
   return {
