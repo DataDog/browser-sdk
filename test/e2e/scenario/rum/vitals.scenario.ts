@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import type { IntakeRegistry } from '../../lib/framework'
 import { createTest } from '../../lib/framework'
 
 test.describe('vital collection', () => {
@@ -94,25 +95,69 @@ test.describe('vital collection', () => {
       }
     })
 
-  createTest('should use the startTime option of an operation started before init')
+  createTest('should use the startTime option of operations started and ended before init')
     .withRum()
     .withRumInit((configuration) => {
-      // The operation starts 100 ms after navigation, before the SDK is loaded
-      window.DD_RUM!.startOperation('foo', { startTime: Math.round(performance.timeOrigin + 100) })
-      setTimeout(() => window.DD_RUM!.init(configuration), 400)
+      const startTime = Math.round(performance.timeOrigin + 100)
+      const endTime = Math.round(performance.timeOrigin + 200)
+      window.DD_RUM!.startOperation('succeeded', { startTime })
+      window.DD_RUM!.startOperation('failed', { startTime })
+      window.DD_RUM!.succeedOperation('succeeded', { startTime: endTime })
+      window.DD_RUM!.failOperation('failed', 'error', { startTime: endTime })
+      window.DD_RUM!.init(configuration)
     })
     .run(async ({ flushEvents, intakeRegistry, page }) => {
-      const startTime = await page.evaluate(() => Math.round(performance.timeOrigin + 100))
+      const { startTime, endTime } = await page.evaluate(() => ({
+        startTime: Math.round(performance.timeOrigin + 100),
+        endTime: Math.round(performance.timeOrigin + 200),
+      }))
       await flushEvents()
 
-      const initialView = intakeRegistry.rumViewEvents[0]
-      expect(intakeRegistry.rumVitalEvents).toHaveLength(1)
-      const operation = intakeRegistry.rumVitalEvents[0]
+      expectOperationSteps(intakeRegistry, { startTime, endTime })
+    })
 
-      expect(operation.vital.step_type).toBe('start')
-      expect(operation.date).toBe(startTime)
-      expect(operation.session.id).toBe(initialView.session.id)
-      expect(operation.view.id).toBe(initialView.view.id)
-      expect(operation.view.url).toBe(initialView.view.url)
+  createTest('should use the startTime option of operations started before init and ended after')
+    .withRum()
+    .withRumInit((configuration) => {
+      const startTime = Math.round(performance.timeOrigin + 100)
+      window.DD_RUM!.startOperation('succeeded', { startTime })
+      window.DD_RUM!.startOperation('failed', { startTime })
+      window.DD_RUM!.init(configuration)
+    })
+    .run(async ({ flushEvents, intakeRegistry, page }) => {
+      const { startTime, endTime } = await page.evaluate(() => {
+        const endTime = Date.now() - 10
+        window.DD_RUM!.succeedOperation('succeeded', { startTime: endTime })
+        window.DD_RUM!.failOperation('failed', 'error', { startTime: endTime })
+        return { startTime: Math.round(performance.timeOrigin + 100), endTime }
+      })
+      await flushEvents()
+
+      expectOperationSteps(intakeRegistry, { startTime, endTime })
     })
 })
+
+function expectOperationSteps(
+  intakeRegistry: IntakeRegistry,
+  { startTime, endTime }: { startTime: number; endTime: number }
+) {
+  const initialView = intakeRegistry.rumViewEvents[0]
+  expect(intakeRegistry.rumVitalEvents).toHaveLength(4)
+
+  for (const [name, failureReason] of [
+    ['succeeded', undefined],
+    ['failed', 'error'],
+  ] as const) {
+    const steps = intakeRegistry.rumVitalEvents.filter((event) => event.vital.name === name)
+    const start = steps.find((event) => event.vital.step_type === 'start')!
+    const end = steps.find((event) => event.vital.step_type === 'end')!
+
+    expect(start.date).toBe(startTime)
+    expect(end.date).toBe(endTime)
+    expect(end.vital.failure_reason).toBe(failureReason)
+    for (const operationStep of [start, end]) {
+      expect(operationStep.session.id).toBe(initialView.session.id)
+      expect(operationStep.view.id).toBe(initialView.view.id)
+    }
+  }
+}
