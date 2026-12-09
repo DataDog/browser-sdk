@@ -13,7 +13,7 @@ describe('createShopifyCookieAccess', () => {
     return {
       cookies,
       cookieStore,
-      cookieAccess: createShopifyCookieAccess(cookieStore, '_dd_s_v2', {}),
+      cookieAccess: createShopifyCookieAccess(cookieStore, '_dd_s_v2'),
       pollCookie: async () => {
         clock.tick(WATCH_COOKIE_INTERVAL_DELAY)
         await waitNextMicrotask()

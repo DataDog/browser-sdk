@@ -1,18 +1,14 @@
 import { monitorError } from '@datadog/js-core/monitor'
 import { buildCookieString, WATCH_COOKIE_INTERVAL_DELAY } from '@datadog/browser-core'
 import { Observable, clearInterval, setInterval } from '@datadog/js-core/util'
-import type { CookieAccess, CookieOptions } from '@datadog/browser-core'
+import type { CookieAccess } from '@datadog/browser-core'
 import type { ShopifyBrowserApi } from './webPixelUtils'
 
 /**
  * Adapts the Web Pixel `browser.cookie` API (asynchronous, runs in the top frame) to the SDK's
  * `CookieAccess`. There is no cookie change event, so changes from other contexts are polled.
  */
-export function createShopifyCookieAccess(
-  cookieApi: ShopifyBrowserApi['cookie'],
-  cookieName: string,
-  cookieOptions: CookieOptions
-): CookieAccess {
+export function createShopifyCookieAccess(cookieApi: ShopifyBrowserApi['cookie'], cookieName: string): CookieAccess {
   let previousValues: string[] | undefined
 
   async function getAll() {
@@ -21,7 +17,7 @@ export function createShopifyCookieAccess(
   }
 
   async function write(value: string, expireDelay: number) {
-    await cookieApi.set(buildCookieString(cookieName, value, expireDelay, cookieOptions))
+    await cookieApi.set(buildCookieString(cookieName, value, expireDelay))
     notifyIfChanged(value ? [value] : [])
   }
 
