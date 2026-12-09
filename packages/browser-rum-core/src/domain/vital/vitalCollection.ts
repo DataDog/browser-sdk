@@ -112,7 +112,8 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
     name: string,
     stepType: 'start' | 'end',
     options?: OperationOptions & { handlingStack?: string },
-    failureReason?: FailureReason
+    failureReason?: FailureReason,
+    startClocks = clocksNow()
   ) {
     const { operationKey, context, description, handlingStack } = options || {}
 
@@ -122,7 +123,7 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
       operationKey,
       failureReason,
       stepType,
-      startClocks: clocksNow(),
+      startClocks,
       context: sanitize(context),
       description,
       handlingStack,

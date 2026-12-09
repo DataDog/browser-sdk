@@ -1303,7 +1303,54 @@ describe('preStartRum', () => {
       strategy.addOperationStepVital('foo', 'start')
       strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledOnceWith('foo', 'start', undefined, undefined)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledOnceWith(
+        'foo',
+        'start',
+        undefined,
+        undefined,
+        jasmine.objectContaining({ relative: jasmine.any(Number), timeStamp: jasmine.any(Number) })
+      )
+    })
+
+    it('addOperationStepVital should preserve call timestamps of start and end steps', async () => {
+      const clock = mockClock()
+      const addOperationStepVitalSpy = jasmine.createSpy()
+      doStartRumSpy.and.returnValue({
+        addOperationStepVital: addOperationStepVitalSpy,
+      } as unknown as StartRumResult)
+
+      clock.tick(10)
+      strategy.addOperationStepVital('foo', 'start')
+      clock.tick(10)
+      strategy.addOperationStepVital('foo', 'end')
+      clock.tick(10)
+      strategy.addOperationStepVital('bar', 'end', undefined, 'error')
+
+      clock.tick(20)
+      strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
+      await collectAsyncCalls(addOperationStepVitalSpy, 3)
+
+      expect(addOperationStepVitalSpy.calls.argsFor(0)).toEqual([
+        'foo',
+        'start',
+        undefined,
+        undefined,
+        { relative: clock.relative(10), timeStamp: clock.timeStamp(10) },
+      ])
+      expect(addOperationStepVitalSpy.calls.argsFor(1)).toEqual([
+        'foo',
+        'end',
+        undefined,
+        undefined,
+        { relative: clock.relative(20), timeStamp: clock.timeStamp(20) },
+      ])
+      expect(addOperationStepVitalSpy.calls.argsFor(2)).toEqual([
+        'bar',
+        'end',
+        undefined,
+        'error',
+        { relative: clock.relative(30), timeStamp: clock.timeStamp(30) },
+      ])
     })
 
     it('startAction / stopAction', async () => {

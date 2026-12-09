@@ -1368,7 +1368,8 @@ describe('rum public api', () => {
           operationKey: '00000000-0000-0000-0000-000000000000',
           handlingStack: jasmine.any(String),
         },
-        undefined
+        undefined,
+        jasmine.any(Object)
       )
     })
   })
@@ -1390,7 +1391,8 @@ describe('rum public api', () => {
         {
           operationKey: '00000000-0000-0000-0000-000000000000',
         },
-        undefined
+        undefined,
+        jasmine.any(Object)
       )
     })
   })
@@ -1410,7 +1412,8 @@ describe('rum public api', () => {
         'foo',
         'end',
         { operationKey: '00000000-0000-0000-0000-000000000000' },
-        'error'
+        'error',
+        jasmine.any(Object)
       )
     })
   })
@@ -1428,7 +1431,8 @@ describe('rum public api', () => {
         'foo',
         'start',
         { handlingStack: jasmine.any(String) },
-        undefined
+        undefined,
+        jasmine.any(Object)
       )
     })
 
@@ -1440,7 +1444,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.succeedFeatureOperation('foo')
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, undefined)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, undefined, jasmine.any(Object))
     })
 
     it('failFeatureOperation should forward with end status and failure reason', async () => {
@@ -1451,7 +1455,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.failFeatureOperation('foo', 'error')
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, 'error')
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, 'error', jasmine.any(Object))
     })
   })
 
