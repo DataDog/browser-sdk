@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest'
 import type { RelativeTime, TimeStamp } from '@datadog/js-core/time'
 import type { ErrorWithCause } from '@datadog/browser-core'
 import { ErrorHandling, ErrorSource, NO_ERROR_STACK_PRESENT_MESSAGE } from '@datadog/browser-core'
@@ -7,6 +8,7 @@ import type { RawRumErrorEvent, RawRumEvent } from '../../rawRumEvent.types'
 import { RumEventType } from '../../rawRumEvent.types'
 import type { RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycle, LifeCycleEventType } from '../lifeCycle'
+import { MAX_RESOURCE_VALUE_CHAR_LENGTH } from '../resource/resourceUtils'
 import { doStartErrorCollection } from './errorCollection'
 
 describe('error collection', () => {
@@ -39,14 +41,14 @@ describe('error collection', () => {
         error: new Error('foo'),
         message: 'foo',
         type: 'Error',
-        stack: jasmine.stringMatching('Error: foo'),
+        stack: expect.stringMatching('Error: foo'),
       },
       {
         testCase: 'an error subclass via prototype',
         error: new (SubErrorViaPrototype as unknown as { new (message: string): Error })('bar'),
         message: 'bar',
         type: 'Error',
-        stack: jasmine.stringMatching('Error: bar'),
+        stack: expect.stringMatching('Error: bar'),
       },
       {
         testCase: 'a string',
@@ -76,9 +78,9 @@ describe('error collection', () => {
         expect(rawRumEvents.length).toBe(1)
         expect(rawRumEvents[0]).toEqual({
           rawRumEvent: {
-            date: jasmine.any(Number),
+            date: expect.any(Number),
             error: {
-              id: jasmine.any(String),
+              id: expect.any(String),
               message,
               source: ErrorSource.CUSTOM,
               stack,
@@ -241,6 +243,88 @@ describe('error collection', () => {
     })
   })
 
+  describe('resource errors', () => {
+    it('should process resource failures like custom errors with a network source', () => {
+      setupErrorCollection()
+      const error = Object.assign(new TypeError('Request failed'), {
+        cause: new Error('Connection refused'),
+        dd_fingerprint: 'request-failure',
+        dd_context: { embedded: true, nested: { embedded: true, value: 'embedded' } },
+      })
+      const providedError = {
+        error,
+        handlingStack: 'HandlingStack: error',
+        startClocks: { relative: 500 as RelativeTime, timeStamp: 500000 as TimeStamp },
+        context: { attempt: 2, nested: { value: 'explicit' } },
+      }
+      addError(providedError)
+      addError({ ...providedError, resource: { url: 'https://example.com/api/save', method: 'POST', statusCode: 503 } })
+
+      const customError = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
+      const resourceError = rawRumEvents[1].rawRumEvent as RawRumErrorEvent
+      expect(resourceError.error).toEqual({
+        ...customError.error,
+        id: expect.any(String),
+        source: ErrorSource.NETWORK,
+        causes: customError.error.causes?.map((cause) => ({ ...cause, source: ErrorSource.NETWORK })),
+        resource: { url: 'https://example.com/api/save', method: 'POST', status_code: 503 },
+      })
+      expect(resourceError.context).toEqual({
+        embedded: true,
+        attempt: 2,
+        nested: { embedded: true, value: 'explicit' },
+      })
+      expect(rawRumEvents[1].domainContext).toEqual({ error, handlingStack: 'HandlingStack: error' })
+    })
+
+    ;[undefined, 'CUSTOM', 'post'].forEach((method) => {
+      it(`should validate the request method when reporting a resource error (${method})`, () => {
+        setupErrorCollection()
+        addError({
+          error: new Error('Request failed'),
+          startClocks: { relative: 500 as RelativeTime, timeStamp: 500000 as TimeStamp },
+          resource: { url: 'https://example.com/api/save', method, statusCode: 0 },
+        })
+
+        const { error } = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
+        expect(error.source).toBe(ErrorSource.NETWORK)
+        expect(error.resource).toEqual(
+          method === 'post' ? { url: 'https://example.com/api/save', method: 'POST', status_code: 0 } : undefined
+        )
+      })
+    })
+
+    it('should truncate a long data URL in error request metadata', () => {
+      const url = `data:text/plain,${'a'.repeat(MAX_RESOURCE_VALUE_CHAR_LENGTH)}`
+      setupErrorCollection()
+      addError({
+        error: new Error('Request failed'),
+        startClocks: { relative: 500 as RelativeTime, timeStamp: 500000 as TimeStamp },
+        resource: { url, method: 'GET', statusCode: 0 },
+      })
+
+      const { error } = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
+      expect(error.resource?.url.length).toBeLessThan(url.length)
+      expect(error.resource?.url).toContain('data:text/plain,')
+    })
+
+    it('should still report a custom error when no stopped resource is available', () => {
+      setupErrorCollection()
+      addError({
+        error: new Error('Request failed'),
+        resource: undefined,
+        context: { attempt: 2 },
+        startClocks: { relative: 500 as RelativeTime, timeStamp: 500000 as TimeStamp },
+      })
+
+      const event = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
+      expect(event.error.message).toBe('Request failed')
+      expect(event.error.source).toBe(ErrorSource.CUSTOM)
+      expect(event.error.resource).toBeUndefined()
+      expect(event.context).toEqual({ attempt: 2 })
+    })
+  })
+
   describe('RAW_ERROR_COLLECTED LifeCycle event', () => {
     it('should create error event from collected error', () => {
       setupErrorCollection()
@@ -261,9 +345,9 @@ describe('error collection', () => {
 
       expect(rawRumEvents[0].startClocks.relative).toBe(1234 as RelativeTime)
       expect(rawRumEvents[0].rawRumEvent).toEqual({
-        date: jasmine.any(Number),
+        date: expect.any(Number),
         error: {
-          id: jasmine.any(String),
+          id: expect.any(String),
           message: 'hello',
           source: ErrorSource.CUSTOM,
           stack: 'bar',

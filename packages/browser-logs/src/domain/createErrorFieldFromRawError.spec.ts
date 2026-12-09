@@ -38,6 +38,11 @@ describe('createErrorFieldFromRawError', () => {
       foo: 'bar',
     },
     debugIds: [],
+    resource: {
+      method: 'GET',
+      url: 'https://example.com/resource',
+      statusCode: 503,
+    },
   }
 
   it('creates an error field from a raw error', () => {
