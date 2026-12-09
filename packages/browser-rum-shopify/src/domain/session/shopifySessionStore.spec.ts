@@ -12,7 +12,6 @@ import {
   registerCleanupTask,
   waitNextMicrotask,
 } from '@datadog/browser-core/test'
-import type { ExtensionApi } from '@shopify/web-pixels-extension'
 import { createFakeShopifyCookie } from '../../../test/mockShopifyCookie'
 import { createFakeAnalytics, pageViewedEvent } from '../../../test/mockShopifyAnalytics'
 import { mockShopifyGlobal } from '../../../test/mockShopifyGlobal'
@@ -34,8 +33,8 @@ describe('Shopify session store', () => {
     )
   }
 
-  function spyOnDocumentCookie(value = '') {
-    const getDocumentCookie = spyOnProperty(document, 'cookie', 'get').and.returnValue(value)
+  function spyOnDocumentCookie() {
+    const getDocumentCookie = spyOnProperty(document, 'cookie', 'get').and.returnValue('')
     const setDocumentCookie = spyOnProperty(document, 'cookie', 'set')
     return () => {
       expect(getDocumentCookie).not.toHaveBeenCalled()
@@ -48,7 +47,7 @@ describe('Shopify session store', () => {
     cookies.set(SESSION_STORE_KEY, `id=${LOW_HASH_UUID}&created=${Date.now()}&expire=${Date.now() + 60_000}&c=0`)
     const expectDocumentCookieNotUsed = spyOnDocumentCookie()
 
-    mockShopifyGlobal({ browser: { cookie: cookieStore } } as unknown as ExtensionApi)
+    mockShopifyGlobal({ browser: { cookie: cookieStore } })
     const manager = await startManager()
 
     expect(manager!.findTrackedSession()!.id).toBe(LOW_HASH_UUID)
@@ -64,7 +63,7 @@ describe('Shopify session store', () => {
     const { cookieStore } = createFakeShopifyCookie()
     cookieStore.get.and.returnValue(Promise.resolve(''))
 
-    mockShopifyGlobal({ browser: { cookie: cookieStore } } as unknown as ExtensionApi)
+    mockShopifyGlobal({ browser: { cookie: cookieStore } })
     const manager = await startManager()
 
     expect(manager!.findTrackedSession()!.id).toBeDefined()
@@ -77,7 +76,7 @@ describe('Shopify session store', () => {
 
   it('expands the session on checkout clicks only', async () => {
     const { analytics, emit } = createFakeAnalytics()
-    mockShopifyGlobal({ analytics } as unknown as ExtensionApi)
+    mockShopifyGlobal({ analytics })
     const expandOrRenewSession = jasmine.createSpy()
     trackShopifySessionActivity(expandOrRenewSession)
     await waitNextMicrotask()
