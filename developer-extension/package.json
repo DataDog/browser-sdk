@@ -7,13 +7,13 @@
     "dev": "wxt"
   },
   "devDependencies": {
-    "@types/chrome": "0.3.7",
-    "@types/react": "19.3.0",
+    "@types/chrome": "0.3.9",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@wxt-dev/module-react": "1.2.2",
     "typescript": "6.0.3",
-    "vite": "8.3.8",
-    "vitest": "5.1.1"
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
   },
   "dependencies": {
     "@datadog/browser-core": "workspace:*",
@@ -21,9 +21,9 @@
     "@datadog/browser-rum": "workspace:*",
     "@datadog/browser-rum-core": "workspace:*",
     "@datadog/js-core": "workspace:*",
-    "@mantine/core": "9.8.2",
-    "@mantine/hooks": "9.8.2",
-    "@tabler/icons-react": "3.52.0",
+    "@mantine/core": "9.8.3",
+    "@mantine/hooks": "9.8.3",
+    "@tabler/icons-react": "3.55.0",
     "clsx": "2.1.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
