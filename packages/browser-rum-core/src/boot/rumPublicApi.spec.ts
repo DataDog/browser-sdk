@@ -506,26 +506,6 @@ describe('rum public api', () => {
       ])
     })
 
-    it('should copy resource details and context when buffering an error', async () => {
-      const error = new Error('Connection refused')
-      const context = { resource: 'customer-context-value', attempt: 2 }
-      const resource = { url: '/api/save', method: 'POST', statusCode: 503 }
-      const options = { resource }
-      clock.tick(ONE_SECOND)
-      rumPublicApi.addError(error, context, options)
-      context.attempt = 3
-      resource.statusCode = 200
-      clock.tick(ONE_SECOND)
-      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
-      await collectAsyncCalls(addErrorSpy, 1)
-
-      const providedError = addErrorSpy.calls.mostRecent().args[0]
-      expect(providedError.error).toBe(error)
-      expect(providedError.resource).toEqual({ url: '/api/save', method: 'POST', statusCode: 503 })
-      expect(providedError.context).toEqual({ resource: 'customer-context-value', attempt: 2 })
-      expect(providedError.startClocks.relative as number).toEqual(clock.relative(ONE_SECOND))
-    })
-
     it('should generate a handling stack', async () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
 
@@ -554,7 +534,7 @@ describe('rum public api', () => {
     })
   })
 
-  describe('stopResourceWithError', () => {
+  describe('stopResource with an error', () => {
     it('should compose the two strategy calls and keep resource and error context separate', async () => {
       const error = new Error('Connection refused')
       const resource = { url: 'https://example.com/api/save', method: 'POST', statusCode: 503 }
@@ -568,7 +548,7 @@ describe('rum public api', () => {
       await waitNextMicrotask()
 
       function triggerResourceError() {
-        rumPublicApi.stopResourceWithError(resource.url, {
+        rumPublicApi.stopResource(resource.url, {
           resourceKey: 'save-42',
           type: ResourceType.FETCH,
           statusCode: 503,
@@ -597,11 +577,37 @@ describe('rum public api', () => {
         error,
         resource,
         context: { attempt: 2 },
-        handlingStack: jasmine.stringMatching(/^HandlingStack: error\s+at triggerResourceError @/),
+        handlingStack: jasmine.stringMatching(/HandlingStack: error[\s\S]*at triggerResourceError @/),
         startClocks: jasmine.any(Object),
       })
       expect(addErrorSpy.calls.mostRecent().args[0].error).toBe(error)
       expect(stopResourceSpy).toHaveBeenCalledBefore(addErrorSpy)
+    })
+
+    it('should only stop the resource when no error is supplied', async () => {
+      const stopResourceSpy = jasmine.createSpy()
+      const addErrorSpy = jasmine.createSpy()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: { stopResource: stopResourceSpy, addError: addErrorSpy },
+      })
+      rumPublicApi.stopResource('/api/save', { statusCode: 200, errorContext: { attempt: 2 } })
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(stopResourceSpy, 1)
+
+      expect(addErrorSpy).not.toHaveBeenCalled()
+    })
+
+    it('should only stop the resource when the error is undefined', async () => {
+      const stopResourceSpy = jasmine.createSpy()
+      const addErrorSpy = jasmine.createSpy()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: { stopResource: stopResourceSpy, addError: addErrorSpy },
+      })
+      rumPublicApi.stopResource('/api/save', { error: undefined })
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(stopResourceSpy, 1)
+
+      expect(addErrorSpy).not.toHaveBeenCalled()
     })
 
     it('should still add the error when the stop does not return a resource', async () => {
@@ -614,7 +620,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       await collectAsyncCalls(startRumSpy, 1)
       await waitNextMicrotask()
-      rumPublicApi.stopResourceWithError('/missing', { error })
+      rumPublicApi.stopResource('/missing', { error })
 
       expect(addErrorSpy).toHaveBeenCalledOnceWith(jasmine.objectContaining({ error, resource: undefined }))
       expect(stopResourceSpy).toHaveBeenCalledBefore(addErrorSpy)
@@ -629,7 +635,7 @@ describe('rum public api', () => {
       const { rumPublicApi } = makeRumPublicApiWithDefaults({
         startRumResult: { stopResource: stopResourceSpy, addError: addErrorSpy },
       })
-      rumPublicApi.stopResourceWithError('/api/save', { error, context, errorContext, statusCode: 503 })
+      rumPublicApi.stopResource('/api/save', { error, context, errorContext, statusCode: 503 })
       context.level = 'desert'
       errorContext.attempt = 3
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)

@@ -77,13 +77,13 @@ function processError(error: RawError): RawRumEventCollectedData<RawRumErrorEven
       handling: error.handling,
       causes: error.causes,
       source_type: 'browser',
-      ...(error.resource && {
-        resource: {
-          method: error.resource.method,
-          url: error.resource.url,
-          status_code: error.resource.statusCode,
-        },
-      }),
+      resource: error.resource
+        ? {
+            method: error.resource.method,
+            url: error.resource.url,
+            status_code: error.resource.statusCode,
+          }
+        : undefined,
       fingerprint: error.fingerprint,
       csp: error.csp,
     },
@@ -104,7 +104,7 @@ function getErrorResource(resource: ResourceStopResult): RawError['resource'] {
   // The error resource schema requires a known HTTP method.
   const method = normalizeHttpMethod(resource.method)
   if (method) {
-    return { method, url: sanitizeIfLongDataUrl(resource.url), statusCode: resource.statusCode }
+    return { method, url: sanitizeIfLongDataUrl(resource.url), statusCode: resource.statusCode ?? 0 }
   }
   return undefined
 }

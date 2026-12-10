@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import { createTest } from '../../lib/framework'
 
-createTest('associate an error with an already stopped manual resource')
+createTest('report an error when stopping a manual resource')
   .withRum({ trackResources: false })
   .withRumSlim()
   .run(async ({ page, intakeRegistry, flushEvents }) => {
@@ -18,15 +18,12 @@ createTest('associate an error with an already stopped manual resource')
         type: 'fetch',
         size: 42,
         context: { region: 'eu' },
-      })
-      rum.addError(
-        Object.assign(new TypeError('Connection refused'), {
+        error: Object.assign(new TypeError('Connection refused'), {
           dd_fingerprint: 'save-failure',
           dd_context: { retryable: true },
         }),
-        { attempt: 2 },
-        { resource }
-      )
+        errorContext: { attempt: 2 },
+      })
       rum.stopResource('https://example.com/api/save', { resourceKey: 'save-42' })
       return resource
     })
@@ -65,7 +62,7 @@ createTest('compose stopping a resource and adding its error in the public API')
     await page.evaluate(() => {
       const rum = window.DD_RUM!
       rum.startResource('https://example.com/api/wrapped', { method: 'POST', context: { level: 'forest' } })
-      rum.stopResourceWithError('https://example.com/api/wrapped', {
+      rum.stopResource('https://example.com/api/wrapped', {
         statusCode: 503,
         context: { region: 'eu' },
         error: new Error('Connection refused'),
@@ -104,7 +101,7 @@ createTest('apply beforeSend to resource errors without losing the stopped resou
   .run(async ({ page, intakeRegistry, flushEvents }) => {
     await page.evaluate(() => {
       window.DD_RUM!.startResource('https://example.com/api/load', { method: 'GET' })
-      window.DD_RUM!.stopResourceWithError('https://example.com/api/load', {
+      window.DD_RUM!.stopResource('https://example.com/api/load', {
         statusCode: 0,
         error: new Error('Connection refused'),
       })
@@ -122,10 +119,13 @@ createTest('buffer stops before init without returning deferred resource details
   .withRumInit((configuration) => {
     const rum = window.DD_RUM!
     rum.startResource('https://example.com/api/early', { method: 'POST', resourceKey: 'early' })
-    const resource = rum.stopResource('https://example.com/api/early', { resourceKey: 'early', statusCode: 503 })
-    rum.addError(new Error('early failure'), { attempt: 2, resourceAvailable: resource !== undefined }, { resource })
-    const missing = rum.stopResource('https://example.com/missing')
-    rum.addError(new Error('missing resource'), undefined, { resource: missing })
+    rum.stopResource('https://example.com/api/early', {
+      resourceKey: 'early',
+      statusCode: 503,
+      error: new Error('early failure'),
+      errorContext: { attempt: 2 },
+    })
+    rum.stopResource('https://example.com/missing', { error: new Error('missing resource') })
     rum.addError(new Error('custom error'), { resource: { url: '/somewhere', method: 'POST', statusCode: 418 } })
     rum.init(configuration)
   })
@@ -140,7 +140,7 @@ createTest('buffer stops before init without returning deferred resource details
         message: 'early failure',
         source: 'custom',
       },
-      context: { attempt: 2, resourceAvailable: false },
+      context: { attempt: 2 },
     })
     expect(intakeRegistry.rumErrorEvents[0].error.resource).toBeUndefined()
     expect(intakeRegistry.rumErrorEvents[1].error).toMatchObject({ message: 'missing resource', source: 'custom' })

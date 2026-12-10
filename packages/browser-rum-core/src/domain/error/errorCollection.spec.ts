@@ -294,6 +294,18 @@ describe('error collection', () => {
       })
     })
 
+    it('should serialize an absent request status as zero', () => {
+      setupErrorCollection()
+      addError({
+        error: new Error('Request failed'),
+        startClocks: { relative: 500 as RelativeTime, timeStamp: 500000 as TimeStamp },
+        resource: { url: 'https://example.com/api/save', method: 'GET' },
+      })
+
+      const { error } = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
+      expect(error.resource).toEqual({ url: 'https://example.com/api/save', method: 'GET', status_code: 0 })
+    })
+
     it('should truncate a long data URL in error request metadata', () => {
       const url = `data:text/plain,${'a'.repeat(MAX_RESOURCE_VALUE_CHAR_LENGTH)}`
       setupErrorCollection()
