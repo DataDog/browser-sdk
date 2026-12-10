@@ -564,6 +564,36 @@ test.describe('manual resources with startResource/stopResource', () => {
       expect(resourceEvents[0].resource.status_code).toBe(201)
     })
 
+  createTest('report an error when stopping a manual resource')
+    .withRum({ trackResources: false })
+    .withRumSlim()
+    .run(async ({ intakeRegistry, flushEvents, page }) => {
+      await page.evaluate(() => {
+        window.DD_RUM!.startResource('https://api.example.com/save', { method: 'POST' })
+        window.DD_RUM!.stopResource('https://api.example.com/save', {
+          statusCode: 503,
+          error: new Error('Request failed'),
+          context: { attempt: 2 },
+        })
+      })
+      await flushEvents()
+
+      expect(intakeRegistry.rumResourceEvents).toHaveLength(1)
+      expect(intakeRegistry.rumResourceEvents[0]).toMatchObject({
+        resource: { url: 'https://api.example.com/save', method: 'POST', status_code: 503 },
+        context: { attempt: 2 },
+      })
+      expect(intakeRegistry.rumErrorEvents).toHaveLength(1)
+      expect(intakeRegistry.rumErrorEvents[0]).toMatchObject({
+        error: {
+          message: 'Request failed',
+          source: 'network',
+          resource: { url: 'https://api.example.com/save', method: 'POST', status_code: 503 },
+        },
+        context: { attempt: 2 },
+      })
+    })
+
   createTest('track multiple concurrent manual resources with resourceKey')
     .withRum()
     .run(async ({ intakeRegistry, flushEvents, page }) => {

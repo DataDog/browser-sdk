@@ -50,9 +50,6 @@ export interface ResourceStopOptions extends ResourceOptionsBase {
   /** Error to report alongside the stopped resource. */
   error?: unknown
 
-  /** Error context, separate from the resource context. */
-  errorContext?: object
-
   /**
    * Resource type
    */
