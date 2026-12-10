@@ -376,17 +376,12 @@ export interface RumPublicApi extends PublicApi {
    *
    * @category Context - User
    * @param newUser - User information
+   * @example
+   * ```ts
+   * datadogRum.setUserInfo({ id: '1234', name: 'John Doe', email: 'john@doe.com' })
+   * ```
    */
-  setUser(newUser: User & { id: string }): void
-
-  /**
-   * Set user information to all events, stored in `@usr`
-   *
-   * @category Context - User
-   * @deprecated You must specify a user id, favor using {@link setUser} instead
-   * @param newUser - User information with optional id
-   */
-  setUser(newUser: User): void
+  setUserInfo: (newUser: User & { id: string }) => void
 
   /**
    * Get user information
@@ -396,14 +391,110 @@ export interface RumPublicApi extends PublicApi {
    * @category Context - User
    * @returns User information
    */
+  getUserInfo: () => Context
+
+  /**
+   * Set or update a user attribute, stored in `@usr.<key>`
+   *
+   * See [User session](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#user-session) for further information.
+   *
+   * @category Context - User
+   * @param key - Key of the attribute
+   * @param value - Value of the attribute
+   */
+  addUserAttribute: (key: any, value: any) => void
+
+  /**
+   * Remove a user attribute
+   *
+   * See [User session](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#user-session) for further information.
+   *
+   * @category Context - User
+   * @param key - Key of the attribute to remove
+   */
+  removeUserAttribute: (key: any) => void
+
+  /**
+   * Clear all user information
+   *
+   * See [User session](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#user-session) for further information.
+   *
+   * @category Context - User
+   */
+  clearUserInfo: () => void
+
+  /**
+   * Set account information to all events, stored in `@account`
+   *
+   * @category Context - Account
+   * @param newAccount - Account information
+   */
+  setAccountInfo: (newAccount: Account) => void
+
+  /**
+   * Get account information
+   *
+   * @category Context - Account
+   * @returns Account information
+   */
+  getAccountInfo: () => Context
+
+  /**
+   * Set or update an account attribute, stored in `@account.<key>`
+   *
+   * @category Context - Account
+   * @param key - Key of the attribute
+   * @param value - Value of the attribute
+   */
+  addAccountAttribute: (key: string, value: any) => void
+
+  /**
+   * Remove an account attribute
+   *
+   * @category Context - Account
+   * @param key - Key of the attribute to remove
+   */
+  removeAccountAttribute: (key: string) => void
+
+  /**
+   * Clear all account information
+   *
+   * @category Context - Account
+   */
+  clearAccountInfo: () => void
+
+  /**
+   * Set user information to all events, stored in `@usr`
+   *
+   * @category Context - User
+   * @deprecated Use {@link setUserInfo} instead.
+   * @param newUser - User information
+   */
+  setUser(newUser: User & { id: string }): void
+
+  /**
+   * Set user information to all events, stored in `@usr`
+   *
+   * @category Context - User
+   * @deprecated Use {@link setUserInfo} instead, and specify a user id.
+   * @param newUser - User information with optional id
+   */
+  setUser(newUser: User): void
+
+  /**
+   * Get user information
+   *
+   * @category Context - User
+   * @deprecated Use {@link getUserInfo} instead.
+   * @returns User information
+   */
   getUser: () => Context
 
   /**
    * Set or update the user property, stored in `@usr.<key>`
    *
-   * See [User session](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#user-session) for further information.
-   *
    * @category Context - User
+   * @deprecated Use {@link addUserAttribute} instead.
    * @param key - Key of the property
    * @param property - Value of the property
    */
@@ -413,17 +504,16 @@ export interface RumPublicApi extends PublicApi {
    * Remove a user property
    *
    * @category Context - User
+   * @deprecated Use {@link removeUserAttribute} instead.
    * @param key - Key of the property to remove
-   * @see [User session](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#user-session) for further information.
    */
   removeUserProperty: (key: any) => void
 
   /**
    * Clear all user information
    *
-   * See [User session](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#user-session) for further information.
-   *
    * @category Context - User
+   * @deprecated Use {@link clearUserInfo} instead.
    */
   clearUser: () => void
 
@@ -431,6 +521,7 @@ export interface RumPublicApi extends PublicApi {
    * Set account information to all events, stored in `@account`
    *
    * @category Context - Account
+   * @deprecated Use {@link setAccountInfo} instead.
    * @param newAccount - Account information
    */
   setAccount: (newAccount: Account) => void
@@ -439,6 +530,7 @@ export interface RumPublicApi extends PublicApi {
    * Get account information
    *
    * @category Context - Account
+   * @deprecated Use {@link getAccountInfo} instead.
    * @returns Account information
    */
   getAccount: () => Context
@@ -447,6 +539,7 @@ export interface RumPublicApi extends PublicApi {
    * Set or update the account property, stored in `@account.<key>`
    *
    * @category Context - Account
+   * @deprecated Use {@link addAccountAttribute} instead.
    * @param key - Key of the property
    * @param property - Value of the property
    */
@@ -456,6 +549,7 @@ export interface RumPublicApi extends PublicApi {
    * Remove an account property
    *
    * @category Context - Account
+   * @deprecated Use {@link removeAccountAttribute} instead.
    * @param key - Key of the property to remove
    */
   removeAccountProperty: (key: string) => void
@@ -464,7 +558,7 @@ export interface RumPublicApi extends PublicApi {
    * Clear all account information
    *
    * @category Context - Account
-   * @returns Clear all account information
+   * @deprecated Use {@link clearAccountInfo} instead.
    */
   clearAccount: () => void
   /**
@@ -825,6 +919,76 @@ export function makeRumPublicApi(
     strategy.addOperationStepVital(name, 'end', options, failureReason)
   })
 
+  const setUserInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.userContext,
+    ContextManagerMethod.setContext,
+    'set-user'
+  )
+
+  const getUserInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.userContext,
+    ContextManagerMethod.getContext,
+    'get-user'
+  )
+
+  const addUserAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.userContext,
+    ContextManagerMethod.setContextProperty,
+    'set-user-property'
+  )
+
+  const removeUserAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.userContext,
+    ContextManagerMethod.removeContextProperty,
+    'remove-user-property'
+  )
+
+  const clearUserInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.userContext,
+    ContextManagerMethod.clearContext,
+    'clear-user'
+  )
+
+  const setAccountInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.setContext,
+    'set-account'
+  )
+
+  const getAccountInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.getContext,
+    'get-account'
+  )
+
+  const addAccountAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.setContextProperty,
+    'set-account-property'
+  )
+
+  const removeAccountAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.removeContextProperty,
+    'remove-account-property'
+  )
+
+  const clearAccountInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.clearContext,
+    'clear-account'
+  )
+
   const rumPublicApi: RumPublicApi = makePublicApi<RumPublicApi>({
     init: (initConfiguration, initContext) => {
       const errorStack = new Error().stack
@@ -989,67 +1153,29 @@ export function makeRumPublicApi(
       'clear-global-context'
     ),
 
-    setUser: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.userContext,
-      ContextManagerMethod.setContext,
-      'set-user'
-    ),
-    getUser: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.userContext,
-      ContextManagerMethod.getContext,
-      'get-user'
-    ),
-    setUserProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.userContext,
-      ContextManagerMethod.setContextProperty,
-      'set-user-property'
-    ),
-    removeUserProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.userContext,
-      ContextManagerMethod.removeContextProperty,
-      'remove-user-property'
-    ),
-    clearUser: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.userContext,
-      ContextManagerMethod.clearContext,
-      'clear-user'
-    ),
+    setUserInfo,
+    getUserInfo,
+    addUserAttribute,
+    removeUserAttribute,
+    clearUserInfo,
+    setAccountInfo,
+    getAccountInfo,
+    addAccountAttribute,
+    removeAccountAttribute,
+    clearAccountInfo,
 
-    setAccount: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.accountContext,
-      ContextManagerMethod.setContext,
-      'set-account'
-    ),
-    getAccount: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.accountContext,
-      ContextManagerMethod.getContext,
-      'get-account'
-    ),
-    setAccountProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.accountContext,
-      ContextManagerMethod.setContextProperty,
-      'set-account-property'
-    ),
-    removeAccountProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.accountContext,
-      ContextManagerMethod.removeContextProperty,
-      'remove-account-property'
-    ),
-    clearAccount: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.accountContext,
-      ContextManagerMethod.clearContext,
-      'clear-account'
-    ),
+    // Deprecated aliases, kept for backwards compatibility.
+    // TODO: remove in the next major version (RUM-19580).
+    setUser: setUserInfo,
+    getUser: getUserInfo,
+    setUserProperty: addUserAttribute,
+    removeUserProperty: removeUserAttribute,
+    clearUser: clearUserInfo,
+    setAccount: setAccountInfo,
+    getAccount: getAccountInfo,
+    setAccountProperty: addAccountAttribute,
+    removeAccountProperty: removeAccountAttribute,
+    clearAccount: clearAccountInfo,
 
     startView,
 
