@@ -4,6 +4,8 @@ import { globalObject, noop } from '@datadog/js-core/util'
 
 export interface WebMcpToolAnnotations {
   readOnlyHint?: boolean
+  consequentialHint?: boolean
+  untrustedContentHint?: boolean
   destructiveHint?: boolean
   idempotentHint?: boolean
   openWorldHint?: boolean

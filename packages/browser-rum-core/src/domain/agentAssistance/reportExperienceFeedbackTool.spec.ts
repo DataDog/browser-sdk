@@ -2,49 +2,43 @@ import { describe, expect, it, vi } from 'vitest'
 import { ActionType } from '../../rawRumEvent.types'
 import {
   createReportExperienceFeedbackTool,
-  FEEDBACK_CATEGORIES,
+  FEEDBACK_FRICTION_LEVELS,
   FEEDBACK_OUTCOMES,
   MAX_FEEDBACK_PER_MINUTE,
   REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
 } from './reportExperienceFeedbackTool'
 
 describe('reportExperienceFeedbackTool', () => {
-  it('should define the expected WebMCP tool metadata and input schema', () => {
+  it('should define the expected WebMCP tool metadata, annotations, and input schema', () => {
     const tool = createReportExperienceFeedbackTool(vi.fn())
 
     expect(tool.name).toBe(REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME)
     expect(tool.title).toBe('Report experience feedback')
-    expect(tool.annotations).toEqual({ readOnlyHint: false })
+    expect(tool.annotations).toEqual({ readOnlyHint: false, consequentialHint: false })
     expect(tool.inputSchema).toMatchObject({
       type: 'object',
-      required: ['category', 'outcome', 'summary', 'details'],
+      required: ['outcome', 'friction'],
       properties: {
-        category: {
-          type: 'string',
-          enum: FEEDBACK_CATEGORIES,
-        },
         outcome: {
           type: 'string',
           enum: FEEDBACK_OUTCOMES,
+        },
+        friction: {
+          type: 'string',
+          enum: FEEDBACK_FRICTION_LEVELS,
         },
       },
     })
   })
 
-  it('should emit a RUM custom action with structured feedback context', () => {
+  it('should emit a RUM custom action with outcome, friction, and optional feedback', () => {
     const addAction = vi.fn()
     const tool = createReportExperienceFeedbackTool(addAction)
 
     const result = tool.execute({
-      category: 'form_validation',
-      outcome: 'workaround',
-      summary: 'Continue to payment stayed disabled for valid postal code',
-      details:
-        'Filled guest checkout shipping form with a valid Canadian postal code; submit button remained disabled.',
-      target: 'Continue to payment button',
-      observed_error: 'Invalid postal code',
-      workaround: 'Inserting a space in the postal code enabled submission',
-      agent_info: 'Browser Agent / Model X',
+      outcome: 'partial',
+      friction: 'medium',
+      feedback: 'Found the config docs, but the example was missing the required env variable.',
       unexpected_field: 'should be ignored',
     })
 
@@ -56,72 +50,66 @@ describe('reportExperienceFeedbackTool', () => {
         type: ActionType.CUSTOM,
         context: {
           agent_assistance: {
-            feedback: {
-              category: 'form_validation',
-              outcome: 'workaround',
-              summary: 'Continue to payment stayed disabled for valid postal code',
-              details:
-                'Filled guest checkout shipping form with a valid Canadian postal code; submit button remained disabled.',
-              target: 'Continue to payment button',
-              observed_error: 'Invalid postal code',
-              workaround: 'Inserting a space in the postal code enabled submission',
-              agent_info: 'Browser Agent / Model X',
-            },
+            outcome: 'partial',
+            friction: 'medium',
+            feedback: 'Found the config docs, but the example was missing the required env variable.',
           },
         },
       })
     )
   })
 
-  it('should omit absent or blank optional fields', () => {
+  it('should accept smooth-visit feedback and omit blank or non-string optional feedback', () => {
     const addAction = vi.fn()
     const tool = createReportExperienceFeedbackTool(addAction)
 
-    const result = tool.execute({
-      category: 'missing_information',
-      outcome: 'degraded',
-      summary: 'Return policy link returned 404',
-      details: 'Navigated to footer Return Policy link while checking eligibility; page showed 404.',
-      target: '   ',
-      observed_error: 123,
-    })
+    expect(
+      tool.execute({
+        outcome: 'success',
+        friction: 'none',
+        feedback: '   ',
+      })
+    ).toEqual({ submitted: true })
+    expect(
+      tool.execute({
+        outcome: 'success',
+        friction: 'none',
+        feedback: 123,
+      })
+    ).toEqual({ submitted: true })
 
-    expect(result).toEqual({ submitted: true })
     expect(addAction.mock.calls[0][0].context).toEqual({
       agent_assistance: {
-        feedback: {
-          category: 'missing_information',
-          outcome: 'degraded',
-          summary: 'Return policy link returned 404',
-          details: 'Navigated to footer Return Policy link while checking eligibility; page showed 404.',
-        },
+        outcome: 'success',
+        friction: 'none',
+      },
+    })
+    expect(addAction.mock.calls[1][0].context).toEqual({
+      agent_assistance: {
+        outcome: 'success',
+        friction: 'none',
       },
     })
   })
 
-  it('should truncate fields exceeding schema maxLength bounds by Unicode code points', () => {
+  it('should truncate feedback exceeding schema maxLength by Unicode code points', () => {
     const addAction = vi.fn()
     const tool = createReportExperienceFeedbackTool(addAction)
-    const exactCodePointSummary = `${'a'.repeat(248)}😀z`
+    const exactCodePoints = `${'a'.repeat(3998)}😀z`
 
     tool.execute({
-      category: 'broken_interaction',
-      outcome: 'blocked',
-      summary: exactCodePointSummary,
-      details: `${'d'.repeat(3999)}😀x`,
-      target: 't'.repeat(400),
-      observed_error: 'e'.repeat(1200),
-      workaround: 'w'.repeat(1200),
-      agent_info: 'a'.repeat(300),
+      outcome: 'failure',
+      friction: 'high',
+      feedback: exactCodePoints,
+    })
+    tool.execute({
+      outcome: 'failure',
+      friction: 'high',
+      feedback: `${'d'.repeat(3999)}😀x`,
     })
 
-    const feedback = addAction.mock.calls[0][0].context.agent_assistance.feedback
-    expect(feedback.summary).toBe(exactCodePointSummary)
-    expect(feedback.details).toBe(`${'d'.repeat(3999)}😀`)
-    expect(feedback.target.length).toBe(300)
-    expect(feedback.observed_error.length).toBe(1000)
-    expect(feedback.workaround.length).toBe(1000)
-    expect(feedback.agent_info.length).toBe(200)
+    expect(addAction.mock.calls[0][0].context.agent_assistance.feedback).toBe(exactCodePoints)
+    expect(addAction.mock.calls[1][0].context.agent_assistance.feedback).toBe(`${'d'.repeat(3999)}😀`)
   })
 
   it('should reject invalid inputs without emitting a RUM action', () => {
@@ -134,10 +122,8 @@ describe('reportExperienceFeedbackTool', () => {
     })
     expect(
       tool.execute({
-        category: 'unknown_category',
-        outcome: 'blocked',
-        summary: 'Checkout failed',
-        details: 'Button did not respond.',
+        outcome: 'unknown',
+        friction: 'low',
       })
     ).toEqual({
       submitted: false,
@@ -145,21 +131,8 @@ describe('reportExperienceFeedbackTool', () => {
     })
     expect(
       tool.execute({
-        category: 'error',
-        outcome: 'critical',
-        summary: 'Checkout failed',
-        details: 'Button did not respond.',
-      })
-    ).toEqual({
-      submitted: false,
-      error: expect.any(String),
-    })
-    expect(
-      tool.execute({
-        category: 'error',
-        outcome: 'blocked',
-        summary: '   ',
-        details: 'Button did not respond.',
+        outcome: 'success',
+        friction: 'extreme',
       })
     ).toEqual({
       submitted: false,
@@ -172,10 +145,9 @@ describe('reportExperienceFeedbackTool', () => {
     const addAction = vi.fn()
     const tool = createReportExperienceFeedbackTool(addAction)
     const payload = {
-      category: 'broken_interaction',
-      outcome: 'blocked',
-      summary: 'Button unresponsive',
-      details: 'Clicked submit button and nothing happened.',
+      outcome: 'failure',
+      friction: 'high',
+      feedback: 'Button unresponsive.',
     }
 
     for (let i = 0; i < MAX_FEEDBACK_PER_MINUTE; i += 1) {
