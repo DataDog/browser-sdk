@@ -50,7 +50,7 @@ import {
 import type { ViewOptions } from '../domain/view/trackViews'
 import type { OperationOptions, FailureReason } from '../domain/vital/vitalCollection'
 import type { RumPlugin, RumPluginOnInitOptions } from '../domain/plugins'
-import { callPluginsOnInit, callPluginsOnRumStart } from '../domain/plugins'
+import { callPluginsOnInit, callPluginsOnStart } from '../domain/plugins'
 import { startTrackingConsentContext } from '../domain/contexts/trackingConsentContext'
 import type { StartRumResult } from './startRum'
 import type { RumPublicApiOptions, Strategy } from './rumPublicApi'
@@ -318,7 +318,7 @@ export function createPreStartStrategy(
     }
 
     // The init() plugins have already let init() continue, so this one can't abort it. If its onInit
-    // returns false or fails, skip its onRumStart, as RUM doesn't start when the onInit of an init()
+    // returns false or fails, skip its onStart, as RUM doesn't start when the onInit of an init()
     // plugin does, and report the error, which can't stop init() or the other plugins.
     let onInitResult: ReturnType<NonNullable<RumPlugin['onInit']>> | undefined
     try {
@@ -350,7 +350,7 @@ export function createPreStartStrategy(
 
   function callAddedPluginOnRumStart(plugin: RumPlugin, startRumResult: StartRumResult) {
     callMonitored(() =>
-      callPluginsOnRumStart([plugin], {
+      callPluginsOnStart([plugin], {
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
         sessionManager: startRumResult.sessionManager,

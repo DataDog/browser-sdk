@@ -4,7 +4,7 @@ import { display, toMajorVersionIntegration } from '@datadog/browser-core'
 import type {
   RumInitConfiguration,
   RumPluginOnInitOptions,
-  OnRumStartOptions,
+  OnStartOptions,
   RumPublicApi,
   StartRumResult,
 } from '@datadog/browser-rum-core'
@@ -27,7 +27,7 @@ describe('angularPlugin', () => {
       expect.objectContaining({
         name: 'angular',
         onInit: expect.any(Function),
-        onRumStart: expect.any(Function),
+        onStart: expect.any(Function),
       })
     )
   })
@@ -99,24 +99,24 @@ describe('angularPlugin', () => {
     expect(startViewSpy.mock.calls[0][0]).toEqual({ name: '/1' })
   })
 
-  it('adds errors queued before onRumStart, then adds new errors immediately', async () => {
+  it('adds errors queued before onStart, then adds new errors immediately', async () => {
     addAngularErrorWhenReady(fakeError(1))
     const addErrorSpy = vi.fn()
 
-    angularPlugin().onRumStart!({ addError: addErrorSpy } as unknown as OnRumStartOptions)
+    angularPlugin().onStart!({ addError: addErrorSpy } as unknown as OnStartOptions)
     await waitNextMicrotask()
     addAngularErrorWhenReady(fakeError(2))
 
     expect(addErrorSpy.mock.calls).toEqual([[fakeError(1)], [fakeError(2)]])
   })
 
-  it('keeps only the 500 most recent errors before onRumStart', async () => {
+  it('keeps only the 500 most recent errors before onStart', async () => {
     for (let i = 0; i < 501; i++) {
       addAngularErrorWhenReady(fakeError(i))
     }
     const addErrorSpy = vi.fn()
 
-    angularPlugin().onRumStart!({ addError: addErrorSpy } as unknown as OnRumStartOptions)
+    angularPlugin().onStart!({ addError: addErrorSpy } as unknown as OnStartOptions)
     await waitNextMicrotask()
 
     expect(addErrorSpy).toHaveBeenCalledTimes(500)

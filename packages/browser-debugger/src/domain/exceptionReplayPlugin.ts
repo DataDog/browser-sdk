@@ -40,6 +40,8 @@ interface ExceptionReplayPluginOnInitOptions {
 export interface ExceptionReplayPlugin {
   name: string
   onInit(options: ExceptionReplayPluginOnInitOptions): void
+  onStart(): void
+  // Called by RUM Browser SDK versions older than this plugin
   onRumStart(): void
 }
 
@@ -87,6 +89,9 @@ export function addExceptionReplayPluginToRum(): void {
  */
 export function exceptionReplayPlugin(): ExceptionReplayPlugin {
   let rumStarted = false
+  const markRumStarted = () => {
+    rumStarted = true
+  }
 
   return {
     name: 'exception-replay',
@@ -134,8 +139,7 @@ export function exceptionReplayPlugin(): ExceptionReplayPlugin {
         }
       })
     },
-    onRumStart() {
-      rumStarted = true
-    },
+    onStart: markRumStarted,
+    onRumStart: markRumStarted,
   }
 }

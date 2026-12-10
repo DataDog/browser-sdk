@@ -37,7 +37,7 @@ export interface ReactPluginConfiguration {
  *
  * @internal
  */
-export type ReactPlugin = Required<RumPlugin>
+export type ReactPlugin = Omit<Required<RumPlugin>, 'onRumStart'>
 
 /**
  * React plugin constructor.
@@ -70,7 +70,7 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
         initConfiguration.trackViewsManually = true
       }
     },
-    onRumStart({ addError }) {
+    onStart({ addError }) {
       globalAddError = addError
       for (const subscriber of onRumStartSubscribers) {
         if (addError) {

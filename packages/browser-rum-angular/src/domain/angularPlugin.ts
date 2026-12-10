@@ -73,7 +73,7 @@ export function angularPlugin(configuration: AngularPluginConfiguration = {}): R
         initConfiguration.trackViewsManually = true
       }
     },
-    onRumStart({ addError }) {
+    onStart({ addError }) {
       if (addError) {
         getErrors().subscribe((error) => callMonitored(() => addError(error)))
         getErrors().unbuffer()

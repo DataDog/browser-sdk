@@ -762,9 +762,9 @@ describe('preStartRum', () => {
       expect(doStartRumSpy).toHaveBeenCalled()
     })
 
-    it('does not call onRumStart when the onInit of an added plugin returns false', async () => {
-      const syncPlugin = { name: 'a', onInit: () => false as const, onRumStart: vi.fn() }
-      const asyncPlugin = { name: 'b', onInit: () => Promise.resolve(false as const), onRumStart: vi.fn() }
+    it('does not call onStart when the onInit of an added plugin returns false', async () => {
+      const syncPlugin = { name: 'a', onInit: () => false as const, onStart: vi.fn() }
+      const asyncPlugin = { name: 'b', onInit: () => Promise.resolve(false as const), onStart: vi.fn() }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
       doStartRumSpy.mockReturnValue({} as StartRumResult)
 
@@ -774,8 +774,8 @@ describe('preStartRum', () => {
       await collectAsyncCalls(doStartRumSpy, 1)
       await new Promise((resolve) => setTimeout(resolve))
 
-      expect(syncPlugin.onRumStart).not.toHaveBeenCalled()
-      expect(asyncPlugin.onRumStart).not.toHaveBeenCalled()
+      expect(syncPlugin.onStart).not.toHaveBeenCalled()
+      expect(asyncPlugin.onStart).not.toHaveBeenCalled()
     })
 
     it('starts a plugin added before an aborted init() at the next init()', () => {
@@ -832,18 +832,18 @@ describe('preStartRum', () => {
       await collectAsyncCalls(plugin.onInit, 1)
     })
 
-    it('starts RUM, without calling onRumStart, when the onInit of a plugin added before init() fails', async () => {
+    it('starts RUM, without calling onStart, when the onInit of a plugin added before init() fails', async () => {
       const throwingPlugin = {
         name: 'a',
         onInit: () => {
           throw new Error('boom')
         },
-        onRumStart: vi.fn(),
+        onStart: vi.fn(),
       }
       const rejectingPlugin = {
         name: 'b',
         onInit: () => Promise.reject(new Error('boom')),
-        onRumStart: vi.fn(),
+        onStart: vi.fn(),
       }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
       doStartRumSpy.mockReturnValue({} as StartRumResult)
@@ -854,8 +854,8 @@ describe('preStartRum', () => {
       await collectAsyncCalls(doStartRumSpy, 1)
       await new Promise((resolve) => setTimeout(resolve))
 
-      expect(throwingPlugin.onRumStart).not.toHaveBeenCalled()
-      expect(rejectingPlugin.onRumStart).not.toHaveBeenCalled()
+      expect(throwingPlugin.onStart).not.toHaveBeenCalled()
+      expect(rejectingPlugin.onStart).not.toHaveBeenCalled()
     })
 
     it('waits for the asynchronous onInit of a plugin added before init() to start RUM', async () => {
@@ -877,7 +877,7 @@ describe('preStartRum', () => {
       await collectAsyncCalls(doStartRumSpy, 1)
     })
 
-    it('calls onRumStart once an asynchronous onInit has resolved', async () => {
+    it('calls onStart once an asynchronous onInit has resolved', async () => {
       let resolveOnInit!: () => void
       const plugin = {
         name: 'a',
@@ -885,7 +885,7 @@ describe('preStartRum', () => {
           new Promise<void>((resolve) => {
             resolveOnInit = resolve
           }),
-        onRumStart: vi.fn(),
+        onStart: vi.fn(),
       }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
       doStartRumSpy.mockReturnValue({ sessionManager: createSessionManagerMock() } as unknown as StartRumResult)
@@ -894,14 +894,14 @@ describe('preStartRum', () => {
       strategy.addPlugin(plugin)
       await collectAsyncCalls(doStartRumSpy, 1)
       await new Promise((resolve) => setTimeout(resolve))
-      expect(plugin.onRumStart).not.toHaveBeenCalled()
+      expect(plugin.onStart).not.toHaveBeenCalled()
 
       resolveOnInit()
-      await collectAsyncCalls(plugin.onRumStart, 1)
+      await collectAsyncCalls(plugin.onStart, 1)
     })
 
-    it('calls onRumStart even when the API calls made before RUM starts overflow their buffer', async () => {
-      const plugin = { name: 'a', onRumStart: vi.fn() }
+    it('calls onStart even when the API calls made before RUM starts overflow their buffer', async () => {
+      const plugin = { name: 'a', onStart: vi.fn() }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
       doStartRumSpy.mockReturnValue({
         addTiming: noop,
@@ -915,11 +915,11 @@ describe('preStartRum', () => {
       }
       await collectAsyncCalls(doStartRumSpy, 1)
 
-      expect(plugin.onRumStart).toHaveBeenCalledTimes(1)
+      expect(plugin.onStart).toHaveBeenCalledTimes(1)
     })
 
-    it('calls onRumStart once RUM starts', async () => {
-      const plugin = { name: 'a', onRumStart: vi.fn() }
+    it('calls onStart once RUM starts', async () => {
+      const plugin = { name: 'a', onStart: vi.fn() }
       const startRumResult = {
         addEvent: noop,
         addError: noop,
@@ -930,11 +930,11 @@ describe('preStartRum', () => {
 
       strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
       strategy.addPlugin(plugin)
-      expect(plugin.onRumStart).not.toHaveBeenCalled()
+      expect(plugin.onStart).not.toHaveBeenCalled()
 
-      await collectAsyncCalls(plugin.onRumStart, 1)
+      await collectAsyncCalls(plugin.onStart, 1)
       expect(doStartRumSpy).toHaveBeenCalled()
-      expect(plugin.onRumStart).toHaveBeenCalledExactlyOnceWith({
+      expect(plugin.onStart).toHaveBeenCalledExactlyOnceWith({
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
         sessionManager: {
@@ -945,7 +945,7 @@ describe('preStartRum', () => {
     })
 
     it('starts the plugin when RUM has already started', async () => {
-      const plugin = { name: 'a', onInit: vi.fn(), onRumStart: vi.fn() }
+      const plugin = { name: 'a', onInit: vi.fn(), onStart: vi.fn() }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
       doStartRumSpy.mockReturnValue({ sessionManager: createSessionManagerMock() } as unknown as StartRumResult)
 
@@ -954,7 +954,7 @@ describe('preStartRum', () => {
       strategy.addPlugin(plugin)
 
       expect(plugin.onInit).toHaveBeenCalledTimes(1)
-      await collectAsyncCalls(plugin.onRumStart, 1)
+      await collectAsyncCalls(plugin.onStart, 1)
     })
 
     it('registers assemble hooks on the hooks RUM uses', async () => {
@@ -1478,7 +1478,7 @@ describe('preStartRum', () => {
           registerCallQueue(falseQueue)
           return false as const
         },
-        onRumStart: vi.fn(),
+        onStart: vi.fn(),
       }
       const throwPlugin = {
         name: 'b',
@@ -1486,7 +1486,7 @@ describe('preStartRum', () => {
           registerCallQueue(throwQueue)
           throw new Error('boom')
         },
-        onRumStart: vi.fn(),
+        onStart: vi.fn(),
       }
       const { strategy } = createPreStartStrategyWithDefaults()
 
@@ -1498,11 +1498,11 @@ describe('preStartRum', () => {
       await collectAsyncCalls(falseCallSpy, 1)
       await collectAsyncCalls(throwCallSpy, 1)
 
-      expect(falsePlugin.onRumStart).not.toHaveBeenCalled()
-      expect(throwPlugin.onRumStart).not.toHaveBeenCalled()
+      expect(falsePlugin.onStart).not.toHaveBeenCalled()
+      expect(throwPlugin.onStart).not.toHaveBeenCalled()
     })
 
-    it('should run the calls of a queue registered at onRumStart by an added plugin once', async () => {
+    it('should run the calls of a queue registered at onStart by an added plugin once', async () => {
       const addActionSpy = vi.fn()
       const pluginCallSpy = vi.fn()
       const laterCallSpy = vi.fn()
@@ -1513,7 +1513,7 @@ describe('preStartRum', () => {
         onInit: (options) => {
           registerCallQueue = options.registerCallQueue
         },
-        onRumStart: () => registerCallQueue?.(queue),
+        onStart: () => registerCallQueue?.(queue),
       }
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults({ trackingConsentState })
       doStartRumSpy.mockReturnValue({ addAction: addActionSpy, sessionManager: {} } as unknown as StartRumResult)

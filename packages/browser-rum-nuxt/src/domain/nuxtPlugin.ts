@@ -5,7 +5,7 @@ import { startTrackingNuxtViews } from './router/nuxtRouter'
 import type { NuxtApp } from './error/setupNuxtErrorHandling'
 import { reportNuxtError, setupNuxtErrorHandling } from './error/setupNuxtErrorHandling'
 
-export type NuxtPlugin = Pick<Required<RumPlugin>, 'name' | 'onInit' | 'onRumStart' | 'getConfigurationTelemetry'>
+export type NuxtPlugin = Pick<Required<RumPlugin>, 'name' | 'onInit' | 'onStart' | 'getConfigurationTelemetry'>
 
 export interface NuxtPluginConfiguration {
   router: Router
@@ -40,7 +40,7 @@ export function nuxtRumPlugin(configuration: NuxtPluginConfiguration): NuxtPlugi
         subscriber(publicApi)
       }
     },
-    onRumStart({ addError }) {
+    onStart({ addError }) {
       globalAddError = addError
       if (addError) {
         for (const subscriber of onRumStartSubscribers) {
