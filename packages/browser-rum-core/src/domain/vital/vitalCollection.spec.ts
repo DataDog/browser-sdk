@@ -1,6 +1,6 @@
-import type { Duration, TimeStamp } from '@datadog/js-core/time'
+import type { Duration, RelativeTime, TimeStamp } from '@datadog/js-core/time'
 import { mockClock, type Clock } from '@datadog/browser-core/test'
-import { clocksNow } from '@datadog/js-core/time'
+import { clocksNow, relativeToClocks } from '@datadog/js-core/time'
 import { generateUUID } from '@datadog/js-core/util'
 import { collectAndValidateRawRumEvents, mockPageStateHistory } from '../../../test'
 import type { RawRumEvent, RawRumVitalEvent } from '../../rawRumEvent.types'
@@ -264,6 +264,22 @@ describe('vitalCollection', () => {
         type: RumEventType.VITAL,
       })
       expect(rawRumEvents[0].domainContext).toEqual({})
+    })
+
+    it('should use the provided start clocks when collecting the operation step vital', () => {
+      const startClocks = clocksNow()
+      clock.tick(100)
+
+      vitalCollection.addOperationStepVital('foo', 'end', undefined, undefined, startClocks)
+
+      expect(rawRumEvents[0].startClocks).toEqual(startClocks)
+      expect(rawRumEvents[0].rawRumEvent).toEqual(jasmine.objectContaining({ date: startClocks.timeStamp }))
+    })
+
+    it('should not collect an operation step vital that starts before the navigation start', () => {
+      vitalCollection.addOperationStepVital('foo', 'start', undefined, undefined, relativeToClocks(-1 as RelativeTime))
+
+      expect(rawRumEvents.length).toBe(0)
     })
 
     it('should create operation step vital with handling stack in domainContext', () => {

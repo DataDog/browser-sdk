@@ -1368,7 +1368,28 @@ describe('rum public api', () => {
           operationKey: '00000000-0000-0000-0000-000000000000',
           handlingStack: jasmine.any(String),
         },
-        undefined
+        undefined,
+        jasmine.any(Object)
+      )
+    })
+
+    it('should convert the startTime option to the start clocks of an operation started before init', async () => {
+      const addOperationStepVitalSpy = jasmine.createSpy()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: {
+          addOperationStepVital: addOperationStepVitalSpy,
+        },
+      })
+      const startTime = 1707755888000 as TimeStamp
+      rumPublicApi.startOperation('foo', { startTime })
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(addOperationStepVitalSpy, 1)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith(
+        'foo',
+        'start',
+        { handlingStack: jasmine.any(String) },
+        undefined,
+        timeStampToClocks(startTime)
       )
     })
   })
@@ -1390,8 +1411,23 @@ describe('rum public api', () => {
         {
           operationKey: '00000000-0000-0000-0000-000000000000',
         },
-        undefined
+        undefined,
+        jasmine.any(Object)
       )
+    })
+
+    it('should convert the startTime option to the start clocks of the end step', async () => {
+      const addOperationStepVitalSpy = jasmine.createSpy()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: {
+          addOperationStepVital: addOperationStepVitalSpy,
+        },
+      })
+      const startTime = 1707755888000 as TimeStamp
+      rumPublicApi.succeedOperation('foo', { startTime })
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(addOperationStepVitalSpy, 1)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, undefined, timeStampToClocks(startTime))
     })
   })
 
@@ -1410,8 +1446,23 @@ describe('rum public api', () => {
         'foo',
         'end',
         { operationKey: '00000000-0000-0000-0000-000000000000' },
-        'error'
+        'error',
+        jasmine.any(Object)
       )
+    })
+
+    it('should convert the startTime option to the start clocks of the end step', async () => {
+      const addOperationStepVitalSpy = jasmine.createSpy()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: {
+          addOperationStepVital: addOperationStepVitalSpy,
+        },
+      })
+      const startTime = 1707755888000 as TimeStamp
+      rumPublicApi.failOperation('foo', 'error', { startTime })
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(addOperationStepVitalSpy, 1)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, 'error', timeStampToClocks(startTime))
     })
   })
 
@@ -1428,7 +1479,8 @@ describe('rum public api', () => {
         'foo',
         'start',
         { handlingStack: jasmine.any(String) },
-        undefined
+        undefined,
+        jasmine.any(Object)
       )
     })
 
@@ -1440,7 +1492,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.succeedFeatureOperation('foo')
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, undefined)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, undefined, jasmine.any(Object))
     })
 
     it('failFeatureOperation should forward with end status and failure reason', async () => {
@@ -1451,7 +1503,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.failFeatureOperation('foo', 'error')
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, 'error')
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, 'error', jasmine.any(Object))
     })
   })
 

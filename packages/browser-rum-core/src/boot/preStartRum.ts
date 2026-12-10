@@ -362,14 +362,16 @@ export function createPreStartStrategy(
     name: string,
     stepType: 'start' | 'end',
     options?: OperationOptions,
-    failureReason?: FailureReason
+    failureReason?: FailureReason,
+    startClocks = clocksNow()
   ) => {
     bufferApiCalls.notify((startRumResult) =>
       startRumResult.addOperationStepVital(
         sanitize(name)!,
         stepType,
         sanitize(options) as OperationOptions,
-        sanitize(failureReason) as FailureReason | undefined
+        sanitize(failureReason) as FailureReason | undefined,
+        startClocks
       )
     )
   }
