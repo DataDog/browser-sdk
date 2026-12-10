@@ -122,6 +122,10 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
     failureReason?: FailureReason,
     startClocks = clocksNow()
   ) {
+    if (startClocks.relative < 0) {
+      return
+    }
+
     const { operationKey, context, description, handlingStack } = options || {}
 
     const vital: OperationStepVital = {
