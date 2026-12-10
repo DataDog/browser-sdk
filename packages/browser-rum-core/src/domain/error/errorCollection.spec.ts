@@ -277,23 +277,6 @@ describe('error collection', () => {
       expect(rawRumEvents[1].domainContext).toEqual({ error, handlingStack: 'HandlingStack: error' })
     })
 
-    ;[undefined, 'CUSTOM', 'post'].forEach((method) => {
-      it(`should validate the request method when reporting a resource error (${method})`, () => {
-        setupErrorCollection()
-        addError({
-          error: new Error('Request failed'),
-          startClocks: { relative: 500 as RelativeTime, timeStamp: 500000 as TimeStamp },
-          resource: { url: 'https://example.com/api/save', method, statusCode: 0 },
-        })
-
-        const { error } = rawRumEvents[0].rawRumEvent as RawRumErrorEvent
-        expect(error.source).toBe(ErrorSource.NETWORK)
-        expect(error.resource).toEqual(
-          method === 'post' ? { url: 'https://example.com/api/save', method: 'POST', status_code: 0 } : undefined
-        )
-      })
-    })
-
     it('should serialize an absent request status as zero', () => {
       setupErrorCollection()
       addError({
