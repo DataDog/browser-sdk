@@ -92,6 +92,7 @@ export interface RumPlugin {
   onStart?(options: OnStartOptions): void
   /**
    * @deprecated Use `onStart`. Only called when the plugin does not define `onStart`.
+   * Plugins that must also run with RUM Browser SDK v7.20 or older should keep `onRumStart`.
    */
   onRumStart?(options: OnStartOptions): void
 }
