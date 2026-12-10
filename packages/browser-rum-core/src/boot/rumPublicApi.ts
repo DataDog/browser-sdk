@@ -35,7 +35,6 @@ import {
 } from '@datadog/browser-core'
 import { monitor, callMonitored } from '@datadog/js-core/monitor'
 
-import type { AddErrorOptions } from '../domain/error/error.types'
 import type { LifeCycle } from '../domain/lifeCycle'
 import type { ViewHistory } from '../domain/contexts/viewHistory'
 import type { ReplayStats } from '../rawRumEvent.types'
@@ -62,14 +61,6 @@ import { startRum } from './startRum'
 
 export interface StartRecordingOptions {
   force: boolean
-}
-
-/** Options for stopping a manually tracked resource and reporting its error. */
-export interface ResourceErrorOptions extends ResourceStopOptions {
-  /** Error to report, using the same processing as addError. */
-  error: unknown
-  /** Error context, separate from the resource context. */
-  errorContext?: object
 }
 
 /**
@@ -288,7 +279,7 @@ export interface RumPublicApi extends PublicApi {
    * Stop tracking a resource started with {@link startResource}.
    *
    * Sends a RUM resource event with the elapsed duration since the matching start call. Context from
-   * start and stop calls is merged into the event.
+   * start and stop calls is merged into the event. Pass error and errorContext to also report an error.
    *
    * @category Data Collection
    * @param url - URL of the resource
@@ -298,45 +289,15 @@ export interface RumPublicApi extends PublicApi {
   stopResource: (url: string, options?: ResourceStopOptions) => ResourceStopResult | undefined
 
   /**
-   * Stop a manually tracked resource and report its error.
-   *
-   * Composes stopResource and addError. A matching stopped resource supplies the network error details.
-   * If stopping returns undefined, the error is still reported as a custom error without request metadata.
-   *
-   * @category Data Collection
-   * @param url - URL used to start the resource
-   * @param options - Resource stop options, error and error context
-   * @example
-   * ```ts
-   * datadogRum.stopResourceWithError('/api/save', {
-   *   resourceKey: 'save-42',
-   *   statusCode: 503,
-   *   error: new Error('Connection refused'),
-   *   errorContext: { attempt: 2 },
-   * })
-   * ```
-   */
-  stopResourceWithError: (url: string, options: ResourceErrorOptions) => void
-
-  /**
    * Add a custom error, stored in `@error`.
-   *
-   * With options.resource, report a network error using the details returned by stopResource.
-   * Call stopResource first. Adding an error does not stop or emit a resource.
    *
    * See [Send RUM Custom Actions](https://docs.datadoghq.com/real_user_monitoring/guide/send-rum-custom-actions) for further information.
    *
    * @category Data Collection
    * @param error - Error. Favor sending a [Javascript Error](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error) to have a stack trace attached to the error event.
    * @param context - Context of the error
-   * @param options - Options for associating the error with a completed manually tracked resource
-   * @example
-   * ```ts
-   * const resource = datadogRum.stopResource('/api/save', { resourceKey: 'save-42', statusCode: 503 })
-   * datadogRum.addError(new Error('Connection refused'), { attempt: 2 }, { resource })
-   * ```
    */
-  addError: (error: unknown, context?: object, options?: AddErrorOptions) => void
+  addError: (error: unknown, context?: object) => void
 
   /**
    * Add a custom timing relative to the start of the current view,
@@ -962,24 +923,20 @@ export function makeRumPublicApi(
 
     stopResource: monitor((url, options) => {
       addTelemetryUsage({ feature: 'stop-resource' })
-      return strategy.stopResource(sanitize(url)!, sanitizeResourceStopOptions(options))
-    }),
-
-    stopResourceWithError: (url, options) => {
-      const handlingStack = createHandlingStack('error')
-      callMonitored(() => {
-        const resource = strategy.stopResource(sanitize(url)!, sanitizeResourceStopOptions(options))
+      const resource = strategy.stopResource(sanitize(url)!, sanitizeResourceStopOptions(options))
+      if (options?.error) {
         strategy.addError({
           error: options.error,
-          handlingStack,
+          handlingStack: createHandlingStack('error'),
           context: sanitize(options.errorContext) as Context,
           startClocks: clocksNow(),
           resource,
         })
-      })
-    },
+      }
+      return resource
+    }),
 
-    addError: (error, context, options) => {
+    addError: (error, context) => {
       const handlingStack = createHandlingStack('error')
       callMonitored(() => {
         strategy.addError({
@@ -987,9 +944,6 @@ export function makeRumPublicApi(
           handlingStack,
           context: sanitize(context) as Context,
           startClocks: clocksNow(),
-          ...(options?.resource !== undefined && {
-            resource: deepClone(options.resource),
-          }),
         })
         addTelemetryUsage({ feature: 'add-error' })
       })

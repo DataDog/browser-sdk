@@ -6,7 +6,7 @@ import type { RawRumResourceEvent } from '../../rawRumEvent.types'
 import { RumEventType } from '../../rawRumEvent.types'
 import type { LifeCycle } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
-import type { EventTracker, StoppedEvent } from '../eventTracker'
+import type { EventTracker } from '../eventTracker'
 import { sanitizeIfLongDataUrl } from './resourceUtils'
 
 interface ResourceOptionsBase {
@@ -47,6 +47,12 @@ export interface ResourceOptions extends ResourceOptionsBase {
 }
 
 export interface ResourceStopOptions extends ResourceOptionsBase {
+  /** Error to report alongside the stopped resource. */
+  error?: unknown
+
+  /** Error context, separate from the resource context. */
+  errorContext?: object
+
   /**
    * Resource type
    */
@@ -67,7 +73,7 @@ export interface ResourceStopOptions extends ResourceOptionsBase {
 export interface ResourceStopResult {
   url: string
   method?: string
-  statusCode: number
+  statusCode?: number
 }
 
 export interface ManualResourceData extends ResourceOptionsBase {
@@ -103,30 +109,18 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
       return
     }
 
-    emitResource(stopped, options, stopClocks)
-    return {
-      url: sanitizeIfLongDataUrl(stopped.url),
-      method: stopped.method,
-      statusCode: options.statusCode ?? 0,
-    }
-  }
-
-  function emitResource(
-    stopped: StoppedEvent<ManualResourceData>,
-    options: Pick<ResourceStopOptions, 'statusCode' | 'size'>,
-    stopClocks: ReturnType<typeof clocksNow>
-  ) {
     const duration = elapsed(stopped.startClocks.relative, stopClocks.relative)
 
     const { tracing } = stopped
 
+    const sanitizeUrl = sanitizeIfLongDataUrl(stopped.url)
     const rawRumEvent: RawRumResourceEvent = {
       date: stopped.startClocks.timeStamp,
       type: RumEventType.RESOURCE,
       resource: {
         id: stopped.id,
         type: stopped.type || ResourceTypeEnum.OTHER,
-        url: sanitizeIfLongDataUrl(stopped.url),
+        url: sanitizeUrl,
         duration: toServerDuration(duration),
         method: stopped.method,
         status_code: options.statusCode,
@@ -146,6 +140,12 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
       duration,
       domainContext: { isManual: true },
     })
+
+    return {
+      url: sanitizeUrl,
+      method: stopped.method,
+      statusCode: options.statusCode,
+    }
   }
 
   return {

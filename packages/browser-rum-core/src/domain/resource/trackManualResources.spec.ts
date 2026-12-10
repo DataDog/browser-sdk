@@ -238,9 +238,9 @@ describe('trackManualResources', () => {
       expect(rawRumEvents).toHaveLength(1)
     })
 
-    it('should default the returned status to zero when absent', () => {
+    it('should leave the returned status undefined when absent', () => {
       startResource(URL, { method: 'GET' })
-      expect(stopResource(URL)).toEqual({ url: URL, method: 'GET', statusCode: 0 })
+      expect(stopResource(URL)).toEqual({ url: URL, method: 'GET', statusCode: undefined })
     })
 
     it('should return undefined for missing and already stopped resources', () => {
