@@ -48,6 +48,18 @@ export interface ActiveEntry {
 /**
  * Opaque handle identifying one invocation of an instrumented function. Instrumented code stores
  * what `onEntry` returns and hands it back to the exit hooks, pairing each exit with its own
- * invocation. Holds one entry per probe that captured; slots are emptied as exit hooks consume them.
+ * invocation.
  */
-export type InvocationHandle = Array<ActiveEntry | undefined>
+export interface InvocationHandle {
+  /**
+   * One entry per probe that captured; slots are emptied as exit hooks consume them.
+   */
+  entries: Array<ActiveEntry | undefined>
+  /**
+   * The receiver and the arguments the function got. The exit hooks only get them again when they
+   * may have changed, so they use these otherwise. An exit hook releases them once no other exit
+   * hook can need them, so the handle doesn't keep them alive once the function has exited.
+   */
+  self: unknown
+  args: CapturedFields | undefined
+}

@@ -115,7 +115,7 @@ describe('deploy', () => {
 
     assert.deepEqual(getCloudfrontCommands(), [
       {
-        command: `aws cloudfront create-invalidation --distribution-id EGB08BYCT1DD9 --paths /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js,/datadog-debugger-v6.js,/datadog-early-collection-v6.js,/datadog-logs-v6.js,/datadog-rum-salesforce-v6.js,/datadog-rum-shopify-v6.js,/datadog-rum-slim-v6.js,/datadog-rum-v6.js`,
+        command: `aws cloudfront create-invalidation --distribution-id EGB08BYCT1DD9 --paths /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js /datadog-debugger-v6.js /datadog-early-collection-v6.js /datadog-logs-v6.js /datadog-rum-salesforce-v6.js /datadog-rum-shopify-v6.js /datadog-rum-slim-v6.js /datadog-rum-v6.js`,
         env,
       },
     ])
@@ -188,7 +188,7 @@ describe('deploy', () => {
     ])
     assert.deepEqual(getCloudfrontCommands(), [
       {
-        command: `aws cloudfront create-invalidation --distribution-id EGB08BYCT1DD9 --paths /us1/v6/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/us1/v6/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/us1/v6/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js,/us1/v6/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/us1/v6/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/us1/v6/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js,/us1/v6/datadog-debugger.js,/us1/v6/datadog-early-collection.js,/us1/v6/datadog-logs.js,/us1/v6/datadog-rum-salesforce.js,/us1/v6/datadog-rum-shopify.js,/us1/v6/datadog-rum-slim.js,/us1/v6/datadog-rum.js`,
+        command: `aws cloudfront create-invalidation --distribution-id EGB08BYCT1DD9 --paths /us1/v6/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /us1/v6/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /us1/v6/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js /us1/v6/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /us1/v6/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /us1/v6/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js /us1/v6/datadog-debugger.js /us1/v6/datadog-early-collection.js /us1/v6/datadog-logs.js /us1/v6/datadog-rum-salesforce.js /us1/v6/datadog-rum-shopify.js /us1/v6/datadog-rum-slim.js /us1/v6/datadog-rum.js`,
         env,
       },
     ])
@@ -262,7 +262,7 @@ describe('deploy', () => {
 
     assert.deepEqual(getCloudfrontCommands(), [
       {
-        command: `aws cloudfront create-invalidation --distribution-id E2FP11ZSCFD3EU --paths /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js,/datadog-debugger-staging.js,/datadog-early-collection-staging.js,/datadog-logs-staging.js,/datadog-rum-salesforce-staging.js,/datadog-rum-shopify-staging.js,/datadog-rum-slim-staging.js,/datadog-rum-staging.js`,
+        command: `aws cloudfront create-invalidation --distribution-id E2FP11ZSCFD3EU --paths /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js /datadog-debugger-staging.js /datadog-early-collection-staging.js /datadog-logs-staging.js /datadog-rum-salesforce-staging.js /datadog-rum-shopify-staging.js /datadog-rum-slim-staging.js /datadog-rum-staging.js`,
         env,
       },
     ])
@@ -335,7 +335,7 @@ describe('deploy', () => {
 
     assert.deepEqual(getCloudfrontCommands(), [
       {
-        command: `aws cloudfront create-invalidation --distribution-id EGB08BYCT1DD9 --paths /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js,/datadog-debugger-canary.js,/datadog-early-collection-canary.js,/datadog-logs-canary.js,/datadog-rum-canary.js,/datadog-rum-salesforce-canary.js,/datadog-rum-shopify-canary.js,/datadog-rum-slim-canary.js`,
+        command: `aws cloudfront create-invalidation --distribution-id EGB08BYCT1DD9 --paths /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js /datadog-debugger-canary.js /datadog-early-collection-canary.js /datadog-logs-canary.js /datadog-rum-canary.js /datadog-rum-salesforce-canary.js /datadog-rum-shopify-canary.js /datadog-rum-slim-canary.js`,
         env,
       },
     ])
@@ -408,7 +408,7 @@ describe('deploy', () => {
 
     assert.deepEqual(getCloudfrontCommands(), [
       {
-        command: `aws cloudfront create-invalidation --distribution-id EGB08BYCT1DD9 --paths /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js,/datadog-debugger-v7-canary.js,/datadog-early-collection-v7-canary.js,/datadog-logs-v7-canary.js,/datadog-rum-salesforce-v7-canary.js,/datadog-rum-shopify-v7-canary.js,/datadog-rum-slim-v7-canary.js,/datadog-rum-v7-canary.js`,
+        command: `aws cloudfront create-invalidation --distribution-id EGB08BYCT1DD9 --paths /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js /datadog-debugger-v7-canary.js /datadog-early-collection-v7-canary.js /datadog-logs-v7-canary.js /datadog-rum-salesforce-v7-canary.js /datadog-rum-shopify-v7-canary.js /datadog-rum-slim-v7-canary.js /datadog-rum-v7-canary.js`,
         env,
       },
     ])
@@ -485,7 +485,7 @@ describe('deploy', () => {
 
     assert.deepEqual(getCloudfrontCommands(), [
       {
-        command: `aws cloudfront create-invalidation --distribution-id E2FP11ZSCFD3EU --paths /pull-request/123/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/pull-request/123/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/pull-request/123/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js,/pull-request/123/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js,/pull-request/123/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js,/pull-request/123/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js,/pull-request/123/datadog-debugger.js,/pull-request/123/datadog-early-collection.js,/pull-request/123/datadog-logs.js,/pull-request/123/datadog-rum-salesforce.js,/pull-request/123/datadog-rum-shopify.js,/pull-request/123/datadog-rum-slim.js,/pull-request/123/datadog-rum.js`,
+        command: `aws cloudfront create-invalidation --distribution-id E2FP11ZSCFD3EU --paths /pull-request/123/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /pull-request/123/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /pull-request/123/chunks/datadogProfiler-${FAKE_CHUNK_HASH}-datadog-rum.js /pull-request/123/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-salesforce.js /pull-request/123/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum-shopify.js /pull-request/123/chunks/datadogRecorder-${FAKE_CHUNK_HASH}-datadog-rum.js /pull-request/123/datadog-debugger.js /pull-request/123/datadog-early-collection.js /pull-request/123/datadog-logs.js /pull-request/123/datadog-rum-salesforce.js /pull-request/123/datadog-rum-shopify.js /pull-request/123/datadog-rum-slim.js /pull-request/123/datadog-rum.js`,
         env,
       },
     ])
