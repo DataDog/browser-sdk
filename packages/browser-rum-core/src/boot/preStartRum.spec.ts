@@ -1373,7 +1373,9 @@ describe('preStartRum', () => {
       strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
       await collectAsyncCalls(pluginCallSpy, 1)
 
-      expect(addActionSpy.mock.invocationCallOrder[0]).toBeLessThan(pluginCallSpy.mock.invocationCallOrder[0])
+      expect(addActionSpy.mock.invocationCallOrder[addActionSpy.mock.invocationCallOrder.length - 1]).toBeLessThan(
+        pluginCallSpy.mock.invocationCallOrder[0]
+      )
     })
 
     it('does not run plugin calls before RUM starts', async () => {
@@ -1415,7 +1417,9 @@ describe('preStartRum', () => {
       strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
       await collectAsyncCalls(startCallSpy, 1)
 
-      expect(queuedCallSpy.mock.invocationCallOrder[0]).toBeLessThan(startCallSpy.mock.invocationCallOrder[0])
+      expect(queuedCallSpy.mock.invocationCallOrder[queuedCallSpy.mock.invocationCallOrder.length - 1]).toBeLessThan(
+        startCallSpy.mock.invocationCallOrder[0]
+      )
       expect(queuedCallSpy).toHaveBeenCalledTimes(1)
     })
 
@@ -1524,7 +1528,9 @@ describe('preStartRum', () => {
       queue.notify(laterCallSpy)
 
       expect(laterCallSpy).toHaveBeenCalledTimes(1)
-      expect(addActionSpy.mock.invocationCallOrder[0]).toBeLessThan(pluginCallSpy.mock.invocationCallOrder[0])
+      expect(addActionSpy.mock.invocationCallOrder[addActionSpy.mock.invocationCallOrder.length - 1]).toBeLessThan(
+        pluginCallSpy.mock.invocationCallOrder[0]
+      )
     })
 
     it('keeps running plugin calls after one throws', async () => {

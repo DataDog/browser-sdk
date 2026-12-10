@@ -1,5 +1,5 @@
 import { getCurrentJasmineSpec } from './getCurrentJasmineSpec'
-import { registerCleanupTask } from './registerCleanupTask'
+import { failTestOnceEnded } from './registerCleanupTask'
 
 interface Spy<Args extends unknown[]> {
   mock: { calls: Args[] }
@@ -14,19 +14,17 @@ export function collectAsyncCalls<Args extends unknown[]>(spy: Spy<Args>, expect
     }
 
     let extraCallError: Error | undefined
-    registerCleanupTask(() => {
-      if (extraCallError) {
-        throw extraCallError
-      }
-    })
 
     const checkCalls = () => {
       if (spy.mock.calls.length === expectedCallsCount) {
         resolve(spy.mock.calls)
       } else if (spy.mock.calls.length > expectedCallsCount) {
-        // The spy is usually called by the code under test, which could catch an error thrown here:
-        // fail the test once it ends instead
-        extraCallError ??= new Error(`Unexpected extra call for spec '${currentSpec.fullName}'`)
+        // The spy is usually called by the code under test, which could catch an error thrown here, and
+        // cleanup tasks can call it too: fail the test once it ended instead
+        if (!extraCallError) {
+          extraCallError = new Error(`Unexpected extra call for spec '${currentSpec.fullName}'`)
+          failTestOnceEnded(extraCallError)
+        }
         reject(extraCallError)
       }
     }

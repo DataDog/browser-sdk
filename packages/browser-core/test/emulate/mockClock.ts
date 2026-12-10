@@ -15,13 +15,18 @@ export function mockClock() {
   // how far the system clock was moved away from the monotonic clock by `jumpSystemClock()`
   let systemClockShift = 0
 
-  // Vitest's fake `Date.now()` only advances by whole milliseconds, while `tick()` accepts fractional
-  // durations: keep the sub-millisecond part, so `performance.now()` stays precise like a real one.
-  let tickedDuration = 0
+  // Vitest's fake timers move by whole milliseconds, while `tick()` accepts fractional durations: keep
+  // the sub-millisecond part apart, so `performance.now()` stays precise like a real one.
+  let subMillisecond = 0
+  // `Date.now()` when the running `tick()` started
+  let tickStart: number | undefined
 
-  vi.spyOn(performance, 'now').mockImplementation(
-    () => Date.now() - timeOrigin - systemClockShift + (tickedDuration % 1)
-  )
+  vi.spyOn(performance, 'now').mockImplementation(() => {
+    const now = Date.now()
+    // Once a `tick()` moved the clock, the timers it runs see the whole millisecond they were due at
+    const fraction = tickStart === undefined || now === tickStart ? subMillisecond : 0
+    return now - timeOrigin - systemClockShift + fraction
+  })
 
   registerCleanupTask(() => vi.useRealTimers())
 
@@ -37,9 +42,15 @@ export function mockClock() {
      */
     timeStamp: (duration: number) => (timeStampStart + duration) as TimeStamp,
     tick: (ms: number) => {
-      vi.advanceTimersByTime(ms)
-      // after advancing, so timers run during the advance see the sub-millisecond part they were due at
-      tickedDuration += ms
+      const duration = subMillisecond + ms
+      const wholeMilliseconds = Math.floor(duration)
+      tickStart = Date.now()
+      try {
+        vi.advanceTimersByTime(wholeMilliseconds)
+      } finally {
+        tickStart = undefined
+      }
+      subMillisecond = duration - wholeMilliseconds
     },
     setDate: (date: Date) => vi.setSystemTime(date),
     /**
