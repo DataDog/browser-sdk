@@ -4,6 +4,7 @@ import {
   createReportExperienceFeedbackTool,
   FEEDBACK_CATEGORIES,
   FEEDBACK_OUTCOMES,
+  MAX_FEEDBACK_PER_MINUTE,
   REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
 } from './reportExperienceFeedbackTool'
 
@@ -164,5 +165,26 @@ describe('reportExperienceFeedbackTool', () => {
       error: expect.any(String),
     })
     expect(addAction).not.toHaveBeenCalled()
+  })
+
+  it('should rate limit excessive feedback submissions', () => {
+    const addAction = vi.fn()
+    const tool = createReportExperienceFeedbackTool(addAction)
+    const payload = {
+      category: 'broken_interaction',
+      outcome: 'blocked',
+      summary: 'Button unresponsive',
+      details: 'Clicked submit button and nothing happened.',
+    }
+
+    for (let i = 0; i < MAX_FEEDBACK_PER_MINUTE; i += 1) {
+      expect(tool.execute(payload)).toEqual({ recorded: true })
+    }
+
+    expect(tool.execute(payload)).toEqual({
+      recorded: false,
+      error: 'Rate limit exceeded. Try again later.',
+    })
+    expect(addAction).toHaveBeenCalledTimes(MAX_FEEDBACK_PER_MINUTE)
   })
 })

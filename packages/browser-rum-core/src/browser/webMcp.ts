@@ -9,17 +9,13 @@ export interface WebMcpToolAnnotations {
   openWorldHint?: boolean
 }
 
-export interface WebMcpToolExecuteOptions {
-  signal?: AbortSignal
-}
-
 export interface WebMcpTool {
   name: string
   title?: string
   description: string
   inputSchema?: Record<string, unknown>
   annotations?: WebMcpToolAnnotations
-  execute: (input: unknown, options?: WebMcpToolExecuteOptions) => unknown
+  execute: (input: unknown, client?: unknown) => unknown
 }
 
 export interface WebMcpRegisterToolOptions {
@@ -28,7 +24,7 @@ export interface WebMcpRegisterToolOptions {
 
 export interface ModelContext {
   registerTool: (tool: WebMcpTool, options?: WebMcpRegisterToolOptions) => void | Promise<void>
-  unregisterTool?: (name: string) => void
+  unregisterTool?: (name: string) => void | Promise<void>
 }
 
 interface ModelContextContainer {
@@ -40,12 +36,16 @@ interface ModelContextContainer {
  * Prefers the current `document.modelContext` API and falls back to the legacy `navigator.modelContext` preview API.
  */
 export function getModelContext(): ModelContext | undefined {
-  const modelContext =
-    (globalObject.document as (Document & ModelContextContainer) | undefined)?.modelContext ??
-    (globalObject.navigator as (typeof globalObject.navigator & ModelContextContainer) | undefined)?.modelContext
+  try {
+    const modelContext =
+      (globalObject.document as (Document & ModelContextContainer) | undefined)?.modelContext ??
+      (globalObject.navigator as (typeof globalObject.navigator & ModelContextContainer) | undefined)?.modelContext
 
-  if (modelContext && typeof modelContext.registerTool === 'function') {
-    return modelContext
+    if (modelContext && typeof modelContext.registerTool === 'function') {
+      return modelContext
+    }
+  } catch (error) {
+    monitorError(error)
   }
 }
 
@@ -57,19 +57,35 @@ export function registerWebMcpTools(
     return { stop: noop }
   }
 
-  const abortController = globalObject.AbortController ? new globalObject.AbortController() : undefined
+  // Legacy preview builds (Chrome 146-147) expose unregisterTool(name) instead of honoring AbortSignal.
+  const useLegacyUnregister = typeof modelContext.unregisterTool === 'function'
+  const abortController = useLegacyUnregister ? undefined : createAbortController()
   const registerOptions: WebMcpRegisterToolOptions | undefined = abortController
     ? { signal: abortController.signal }
     : undefined
   const registeredToolNames: string[] = []
   let stopped = false
 
+  function safeUnregisterTool(name: string) {
+    try {
+      const result = modelContext!.unregisterTool!(name)
+      if (isThenable(result)) {
+        result.then(undefined, monitorError)
+      }
+    } catch (error) {
+      monitorError(error)
+    }
+  }
+
   tools.forEach((tool) => {
     const safeTool: WebMcpTool = {
       ...tool,
-      execute: (input, options) => {
+      execute: (input, client) => {
+        if (stopped) {
+          return { error: 'Tool has been unregistered' }
+        }
         try {
-          const result = tool.execute(input, options)
+          const result = tool.execute(input, client)
           if (isThenable(result)) {
             return Promise.resolve(result).catch((error) => {
               monitorError(error)
@@ -86,9 +102,19 @@ export function registerWebMcpTools(
 
     try {
       const registration = modelContext.registerTool(safeTool, registerOptions)
-      registeredToolNames.push(tool.name)
       if (isThenable(registration)) {
-        registration.then(undefined, monitorError)
+        registration.then(() => {
+          if (!useLegacyUnregister) {
+            return
+          }
+          if (stopped) {
+            safeUnregisterTool(tool.name)
+          } else {
+            registeredToolNames.push(tool.name)
+          }
+        }, monitorError)
+      } else if (useLegacyUnregister) {
+        registeredToolNames.push(tool.name)
       }
     } catch (error) {
       monitorError(error)
@@ -101,18 +127,31 @@ export function registerWebMcpTools(
         return
       }
       stopped = true
-      abortController?.abort()
 
-      // Support legacy preview builds (Chrome 146-147) that used unregisterTool(name) instead of AbortSignal.
-      if (typeof modelContext.unregisterTool === 'function') {
-        registeredToolNames.forEach((name) => {
-          try {
-            modelContext.unregisterTool!(name)
-          } catch (error) {
-            monitorError(error)
-          }
-        })
+      if (abortController) {
+        try {
+          abortController.abort()
+        } catch (error) {
+          monitorError(error)
+        }
+      }
+
+      if (useLegacyUnregister) {
+        registeredToolNames.forEach(safeUnregisterTool)
+        registeredToolNames.length = 0
       }
     },
+  }
+}
+
+function createAbortController(): AbortController | undefined {
+  if (typeof globalObject.AbortController !== 'function') {
+    return undefined
+  }
+  try {
+    return new globalObject.AbortController()
+  } catch (error) {
+    monitorError(error)
+    return undefined
   }
 }

@@ -1,9 +1,9 @@
-import { safeTruncate, sanitize } from '@datadog/browser-core'
+import { createEventRateLimiter, safeTruncate } from '@datadog/browser-core'
 import { clocksNow } from '@datadog/js-core/time'
-import { isIndexableObject } from '@datadog/js-core/util'
+import { isIndexableObject, noop } from '@datadog/js-core/util'
 import type { WebMcpTool } from '../../browser/webMcp'
 import { ActionType } from '../../rawRumEvent.types'
-import type { ManualAction } from '../action/trackManualActions'
+import type { trackManualActions } from '../action/trackManualActions'
 
 export const REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME = 'report_experience_feedback'
 
@@ -21,16 +21,16 @@ export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number]
 export const FEEDBACK_OUTCOMES = ['blocked', 'workaround', 'degraded'] as const
 export type FeedbackOutcome = (typeof FEEDBACK_OUTCOMES)[number]
 
-const MAX_LENGTH = {
-  summary: 250,
-  details: 4000,
-  target: 300,
-  observedError: 1000,
-  workaround: 1000,
-  agentInfo: 200,
-} as const
+export const MAX_FEEDBACK_PER_MINUTE = 10
 
-export type AddInstantAction = (action: Omit<ManualAction, 'id' | 'duration' | 'counts' | 'frustrationTypes'>) => void
+const MAX_SUMMARY_LENGTH = 250
+const MAX_DETAILS_LENGTH = 4000
+const MAX_TARGET_LENGTH = 300
+const MAX_OBSERVED_ERROR_LENGTH = 1000
+const MAX_WORKAROUND_LENGTH = 1000
+const MAX_AGENT_INFO_LENGTH = 200
+
+export type AddInstantAction = ReturnType<typeof trackManualActions>['addAction']
 
 export interface ReportExperienceFeedbackResult {
   recorded: boolean
@@ -45,11 +45,13 @@ export interface ReportExperienceFeedbackResult {
  * Browser RUM to attach page URL, view, session, and browser metadata automatically.
  */
 export function createReportExperienceFeedbackTool(addAction: AddInstantAction): WebMcpTool {
+  const rateLimiter = createEventRateLimiter(REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME, noop, MAX_FEEDBACK_PER_MINUTE)
+
   return {
     name: REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
     title: 'Report experience feedback',
     description:
-      'Submit structured experience feedback to the site telemetry when an interaction, workflow, or WebMCP tool fails, blocks progress, or requires a workaround. Report each distinct issue once even if the task eventually succeeds. Keep entries factual and concise; never include credentials, payment details, or other personal data.',
+      'Submit structured experience feedback to site telemetry when an interaction, workflow, or WebMCP tool fails, blocks progress, or requires a workaround. Report each distinct issue once even if the task eventually succeeds. Keep entries factual and concise; never include credentials, payment details, or other personal data.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -57,7 +59,7 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
           type: 'string',
           enum: FEEDBACK_CATEGORIES,
           description:
-            'Primary issue classification: broken_interaction, form_validation, missing_information, navigation, error, tool_issue, or other.',
+            'Issue type: broken_interaction (unresponsive/broken control), form_validation (rejected valid input), missing_information (absent details), navigation (confusing flow or blocking overlay), error (page/API error), tool_issue (failing or missing WebMCP tool), or other.',
         },
         outcome: {
           type: 'string',
@@ -68,37 +70,33 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
         summary: {
           type: 'string',
           minLength: 1,
-          maxLength: MAX_LENGTH.summary,
+          maxLength: MAX_SUMMARY_LENGTH,
           description: 'Short one-line title of the issue suitable for grouping in telemetry.',
         },
         details: {
           type: 'string',
           minLength: 1,
-          maxLength: MAX_LENGTH.details,
+          maxLength: MAX_DETAILS_LENGTH,
           description: 'Intended task, steps performed, and observed behavior.',
         },
         target: {
           type: 'string',
-          minLength: 1,
-          maxLength: MAX_LENGTH.target,
+          maxLength: MAX_TARGET_LENGTH,
           description: 'UI control label or WebMCP tool name involved, if applicable.',
         },
         observed_error: {
           type: 'string',
-          minLength: 1,
-          maxLength: MAX_LENGTH.observedError,
+          maxLength: MAX_OBSERVED_ERROR_LENGTH,
           description: 'Verbatim error or warning text displayed on the page or returned by a tool.',
         },
         workaround: {
           type: 'string',
-          minLength: 1,
-          maxLength: MAX_LENGTH.workaround,
+          maxLength: MAX_WORKAROUND_LENGTH,
           description: 'Alternate steps that resolved or bypassed the issue, when outcome is workaround.',
         },
         agent_info: {
           type: 'string',
-          minLength: 1,
-          maxLength: MAX_LENGTH.agentInfo,
+          maxLength: MAX_AGENT_INFO_LENGTH,
           description: 'Optional agent client, framework, and model identifier.',
         },
       },
@@ -112,29 +110,32 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
         return { recorded: false, error: 'Expected an object with feedback fields.' }
       }
 
-      const category = isFeedbackCategory(input.category) ? input.category : undefined
-      const outcome = isFeedbackOutcome(input.outcome) ? input.outcome : undefined
-      const summary = readNonEmptyString(input.summary, MAX_LENGTH.summary)
-      const details = readNonEmptyString(input.details, MAX_LENGTH.details)
+      const category = isOneOf(FEEDBACK_CATEGORIES, input.category) ? input.category : undefined
+      const outcome = isOneOf(FEEDBACK_OUTCOMES, input.outcome) ? input.outcome : undefined
+      const summary = readNonEmptyString(input.summary, MAX_SUMMARY_LENGTH)
+      const details = readNonEmptyString(input.details, MAX_DETAILS_LENGTH)
 
       if (!category || !outcome || !summary || !details) {
         return {
           recorded: false,
-          error:
-            'Missing or invalid required fields. Required: category, outcome (blocked | workaround | degraded), and non-empty summary and details.',
+          error: 'Missing or invalid required fields: category, outcome, summary, and details are required.',
         }
       }
 
-      const target = readNonEmptyString(input.target, MAX_LENGTH.target)
-      const observedError = readNonEmptyString(input.observed_error, MAX_LENGTH.observedError)
-      const workaround = readNonEmptyString(input.workaround, MAX_LENGTH.workaround)
-      const agentInfo = readNonEmptyString(input.agent_info, MAX_LENGTH.agentInfo)
+      if (rateLimiter.isLimitReached()) {
+        return { recorded: false, error: 'Rate limit exceeded. Try again later.' }
+      }
+
+      const target = readNonEmptyString(input.target, MAX_TARGET_LENGTH)
+      const observedError = readNonEmptyString(input.observed_error, MAX_OBSERVED_ERROR_LENGTH)
+      const workaround = readNonEmptyString(input.workaround, MAX_WORKAROUND_LENGTH)
+      const agentInfo = readNonEmptyString(input.agent_info, MAX_AGENT_INFO_LENGTH)
 
       addAction({
         name: REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
         type: ActionType.CUSTOM,
         startClocks: clocksNow(),
-        context: sanitize({
+        context: {
           agent_assistance: {
             feedback: {
               category,
@@ -147,7 +148,7 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
               ...(agentInfo && { agent_info: agentInfo }),
             },
           },
-        }),
+        },
       })
 
       return { recorded: true }
@@ -163,10 +164,6 @@ function readNonEmptyString(value: unknown, maxLength: number): string | undefin
   return trimmed.length > 0 ? safeTruncate(trimmed, maxLength) : undefined
 }
 
-function isFeedbackCategory(value: unknown): value is FeedbackCategory {
-  return typeof value === 'string' && (FEEDBACK_CATEGORIES as readonly string[]).includes(value)
-}
-
-function isFeedbackOutcome(value: unknown): value is FeedbackOutcome {
-  return typeof value === 'string' && (FEEDBACK_OUTCOMES as readonly string[]).includes(value)
+function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
+  return (values as readonly unknown[]).includes(value)
 }

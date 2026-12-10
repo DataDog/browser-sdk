@@ -78,24 +78,83 @@ describe('webMcp', () => {
       expect(firstOptions?.signal?.aborted).toBe(true)
     })
 
-    it('should call legacy unregisterTool once per registered tool on stop', () => {
-      const registerTool = vi.fn()
+    it('should use legacy unregisterTool without AbortSignal and only for succeeded registrations', async () => {
+      const monitoredErrors: unknown[] = []
+      startMonitorErrorCollection((error) => monitoredErrors.push(error))
+      registerCleanupTask(stopMonitorErrorCollection)
+
+      const asyncError = new Error('duplicate tool')
+      const registerTool = vi
+        .fn()
+        .mockImplementationOnce(() => Promise.resolve())
+        .mockImplementationOnce(() => Promise.reject(asyncError))
       const unregisterTool = vi.fn()
       const modelContext: ModelContext = { registerTool, unregisterTool }
 
-      const { stop } = registerWebMcpTools([createFakeTool({ name: 'tool_a' })], modelContext)
+      const { stop } = registerWebMcpTools(
+        [createFakeTool({ name: 'tool_ok' }), createFakeTool({ name: 'tool_rejected' })],
+        modelContext
+      )
+
+      await Promise.resolve()
+
+      expect(registerTool.mock.calls[0][1]).toBeUndefined()
 
       stop()
       stop()
 
       expect(unregisterTool).toHaveBeenCalledTimes(1)
-      expect(unregisterTool).toHaveBeenCalledWith('tool_a')
+      expect(unregisterTool).toHaveBeenCalledWith('tool_ok')
+      expect(monitoredErrors).toEqual([asyncError])
     })
 
-    it('should be a no-op when modelContext is undefined', () => {
-      const { stop } = registerWebMcpTools([createFakeTool()], undefined)
+    it('should monitor errors thrown by abort or async unregisterTool during stop', async () => {
+      const monitoredErrors: unknown[] = []
+      startMonitorErrorCollection((error) => monitoredErrors.push(error))
+      registerCleanupTask(stopMonitorErrorCollection)
+
+      const abortError = new Error('abort failed')
+      vi.spyOn(AbortController.prototype, 'abort').mockImplementationOnce(() => {
+        throw abortError
+      })
+      const { stop: stopModern } = registerWebMcpTools([createFakeTool()], {
+        registerTool: vi.fn(),
+      })
+      expect(() => stopModern()).not.toThrow()
+
+      const unregisterError = new Error('unregister rejected')
+      const { stop: stopLegacy } = registerWebMcpTools([createFakeTool()], {
+        registerTool: vi.fn(),
+        unregisterTool: () => Promise.reject(unregisterError),
+      })
+      stopLegacy()
+      await Promise.resolve()
+
+      expect(monitoredErrors).toEqual([abortError, unregisterError])
+    })
+
+    it('should be a no-op when modelContext is unavailable', () => {
+      mockProperty(globalObject.document, 'modelContext', undefined)
+      mockProperty(globalObject.navigator!, 'modelContext', undefined)
+
+      const { stop } = registerWebMcpTools([createFakeTool()])
 
       expect(() => stop()).not.toThrow()
+    })
+
+    it('should reject execution after stop without invoking the underlying tool', () => {
+      const execute = vi.fn(() => ({ ok: true }))
+      const registeredTools: WebMcpTool[] = []
+      const { stop } = registerWebMcpTools([createFakeTool({ execute })], {
+        registerTool: (tool) => {
+          registeredTools.push(tool)
+        },
+      })
+
+      stop()
+
+      expect(registeredTools[0].execute({})).toEqual({ error: 'Tool has been unregistered' })
+      expect(execute).not.toHaveBeenCalled()
     })
 
     it('should monitor synchronous and asynchronous registration errors without throwing', async () => {
