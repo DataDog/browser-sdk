@@ -185,7 +185,7 @@ export function createPreStartStrategy(
     pluginCallQueues.forEach(drainPluginCallQueue)
 
     for (const plugin of addedPluginsAwaitingRumStart.splice(0)) {
-      callAddedPluginOnRumStart(plugin, startRumResult)
+      callAddedPluginOnStart(plugin, startRumResult)
     }
   }
 
@@ -331,24 +331,24 @@ export function createPreStartStrategy(
     if (isThenable(onInitResult)) {
       return onInitResult.then((result) => {
         if (result !== false) {
-          callAddedPluginOnRumStartOnceStarted(plugin)
+          callAddedPluginOnStartOnceStarted(plugin)
         }
       }, monitorError)
     }
     if (onInitResult !== false) {
-      callAddedPluginOnRumStartOnceStarted(plugin)
+      callAddedPluginOnStartOnceStarted(plugin)
     }
   }
 
-  function callAddedPluginOnRumStartOnceStarted(plugin: RumPlugin) {
+  function callAddedPluginOnStartOnceStarted(plugin: RumPlugin) {
     if (startedRum) {
-      callAddedPluginOnRumStart(plugin, startedRum)
+      callAddedPluginOnStart(plugin, startedRum)
     } else {
       addedPluginsAwaitingRumStart.push(plugin)
     }
   }
 
-  function callAddedPluginOnRumStart(plugin: RumPlugin, startRumResult: StartRumResult) {
+  function callAddedPluginOnStart(plugin: RumPlugin, startRumResult: StartRumResult) {
     callMonitored(() =>
       callPluginsOnStart([plugin], {
         addEvent: startRumResult.addEvent,
