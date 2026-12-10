@@ -3,7 +3,7 @@ import type {
   RumPublicApi,
   StartRumResult,
   RumPluginOnInitOptions,
-  OnStartOptions,
+  OnRumStartOptions,
 } from '@datadog/browser-rum-core'
 import { noop } from '@datadog/js-core/util'
 import { nextjsPlugin, resetNextjsPlugin } from '../src/domain/nextjsPlugin'
@@ -26,7 +26,7 @@ export function initializeNextjsPlugin({
     publicApi: publicApi as RumPublicApi,
     initConfiguration: initConfiguration as RumInitConfiguration,
   } as RumPluginOnInitOptions)
-  plugin.onStart({ addError } as OnStartOptions)
+  plugin.onRumStart({ addError } as OnRumStartOptions)
 
   registerCleanupTask(() => {
     resetNextjsPlugin()

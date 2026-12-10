@@ -1,7 +1,7 @@
 import type {
   RumInitConfiguration,
   RumPluginOnInitOptions,
-  OnStartOptions,
+  OnRumStartOptions,
   RumPublicApi,
   StartRumResult,
 } from '@datadog/browser-rum-core'
@@ -29,7 +29,7 @@ export function initializeReactPlugin({
     publicApi: publicApi as RumPublicApi,
     initConfiguration: initConfiguration as RumInitConfiguration,
   } as RumPluginOnInitOptions)
-  plugin.onStart({ addError } as OnStartOptions)
+  plugin.onRumStart({ addError } as OnRumStartOptions)
 
   registerCleanupTask(() => {
     resetReactPlugin()

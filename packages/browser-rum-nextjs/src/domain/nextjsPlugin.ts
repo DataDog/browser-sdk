@@ -2,7 +2,7 @@ import { buildUrl, globalObject, mockable } from '@datadog/js-core/util'
 import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
 import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
 
-export type NextjsPlugin = Pick<Required<RumPlugin>, 'name' | 'onInit' | 'onStart' | 'getConfigurationTelemetry'>
+export type NextjsPlugin = Pick<Required<RumPlugin>, 'name' | 'onInit' | 'onRumStart' | 'getConfigurationTelemetry'>
 
 type NextjsRouterType = 'app-router' | 'pages-router'
 interface NextjsGlobalObject {
@@ -32,7 +32,7 @@ export function nextjsPlugin(): NextjsPlugin {
         subscriber(publicApi)
       }
     },
-    onStart({ addError }) {
+    onRumStart({ addError }) {
       globalAddError = addError
       if (addError) {
         for (const subscriber of onRumStartSubscribers) {

@@ -29,7 +29,7 @@ export interface VuePluginConfiguration {
   router?: boolean
 }
 
-export type VuePlugin = Omit<Required<RumPlugin>, 'onRumStart'>
+export type VuePlugin = Omit<Required<RumPlugin>, 'onStart'>
 
 export function vuePlugin(configuration: VuePluginConfiguration = {}): VuePlugin {
   return {
@@ -48,7 +48,7 @@ export function vuePlugin(configuration: VuePluginConfiguration = {}): VuePlugin
         initConfiguration.trackViewsManually = true
       }
     },
-    onStart({ addError }) {
+    onRumStart({ addError }) {
       if (addError) {
         getErrors().subscribe((error) => callMonitored(() => addError(error)))
         getErrors().unbuffer()

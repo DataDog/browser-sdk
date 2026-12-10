@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { version as vueVersion } from 'vue'
 import { display, toMajorVersionIntegration } from '@datadog/browser-core'
 import type {
-  OnStartOptions,
+  OnRumStartOptions,
   RumInitConfiguration,
   RumPluginOnInitOptions,
   RumPublicApi,
@@ -81,23 +81,23 @@ describe('vuePlugin', () => {
     expect(startView.mock.calls[0][0]).toBe('/1')
   })
 
-  it('replays errors notified before onStart, then reports new ones', async () => {
+  it('replays errors notified before onRumStart, then reports new ones', async () => {
     const addError = vi.fn()
     const first = error('first')
     addVueErrorWhenReady(first)
-    vuePlugin().onStart({ addError } as unknown as OnStartOptions)
+    vuePlugin().onRumStart({ addError } as unknown as OnRumStartOptions)
     await waitNextMicrotask()
     const second = error('second')
     addVueErrorWhenReady(second)
     expect(addError.mock.calls).toEqual([[first], [second]])
   })
 
-  it('keeps only the 500 most recent errors before onStart', async () => {
+  it('keeps only the 500 most recent errors before onRumStart', async () => {
     for (let i = 0; i < 501; i++) {
       addVueErrorWhenReady(error(String(i)))
     }
     const addError = vi.fn()
-    vuePlugin().onStart({ addError } as unknown as OnStartOptions)
+    vuePlugin().onRumStart({ addError } as unknown as OnRumStartOptions)
     await waitNextMicrotask()
     expect(addError).toHaveBeenCalledTimes(500)
   })

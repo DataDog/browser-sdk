@@ -3,7 +3,7 @@ import type {
   RumPublicApi,
   StartRumResult,
   RumPluginOnInitOptions,
-  OnStartOptions,
+  OnRumStartOptions,
 } from '@datadog/browser-rum-core'
 import { noop } from '@datadog/js-core/util'
 import type { VuePluginConfiguration } from '../src/domain/vuePlugin'
@@ -28,7 +28,7 @@ export async function initializeVuePlugin({
     publicApi,
     initConfiguration,
   } as RumPluginOnInitOptions)
-  plugin.onStart({ addError } as OnStartOptions)
+  plugin.onRumStart({ addError } as OnRumStartOptions)
   registerCleanupTask(() => resetVuePlugin())
   // Buffered views and errors are replayed, and new ones delivered, after a microtask
   await waitNextMicrotask()

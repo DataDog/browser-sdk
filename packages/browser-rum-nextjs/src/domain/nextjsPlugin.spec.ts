@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { globalObject } from '@datadog/js-core/util'
 import type {
-  OnStartOptions,
+  OnRumStartOptions,
   RumInitConfiguration,
   RumPublicApi,
   RumPluginOnInitOptions,
@@ -56,7 +56,7 @@ describe('nextjsPlugin', () => {
       expect.objectContaining({
         name: 'nextjs',
         onInit: expect.any(Function),
-        onStart: expect.any(Function),
+        onRumStart: expect.any(Function),
         getConfigurationTelemetry: expect.any(Function),
       })
     )
@@ -207,13 +207,13 @@ describe('nextjsPlugin', () => {
       expect(callbackSpy.mock.lastCall![0]).toBe(publicApi)
     })
 
-    it('calls onRumStart subscribers during onStart', () => {
+    it('calls onRumStart subscribers during onRumStart', () => {
       const callbackSpy = vi.fn()
       const mockAddError = vi.fn()
       onRumStart(callbackSpy)
 
       const { plugin } = initPlugin()
-      plugin.onStart({ addError: mockAddError } as unknown as OnStartOptions)
+      plugin.onRumStart({ addError: mockAddError } as unknown as OnRumStartOptions)
 
       expect(callbackSpy).toHaveBeenCalledWith(mockAddError)
     })
@@ -221,7 +221,7 @@ describe('nextjsPlugin', () => {
     it('calls onRumStart subscriber immediately if already started', () => {
       const mockAddError = vi.fn()
       const { plugin } = initPlugin()
-      plugin.onStart({ addError: mockAddError } as unknown as OnStartOptions)
+      plugin.onRumStart({ addError: mockAddError } as unknown as OnRumStartOptions)
 
       const callbackSpy = vi.fn()
       onRumStart(callbackSpy)
