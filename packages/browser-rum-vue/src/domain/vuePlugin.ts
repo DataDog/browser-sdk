@@ -48,6 +48,7 @@ export function vuePlugin(configuration: VuePluginConfiguration = {}): VuePlugin
         initConfiguration.trackViewsManually = true
       }
     },
+    // Keep onRumStart until the next major: RUM Browser SDK v7.20 and older don't call onStart
     onRumStart({ addError }) {
       if (addError) {
         getErrors().subscribe((error) => callMonitored(() => addError(error)))
