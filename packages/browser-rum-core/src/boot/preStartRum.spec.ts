@@ -1631,6 +1631,22 @@ describe('preStartRum', () => {
       expect(addActionSpy.mock.invocationCallOrder[0]).toBeLessThan(addEventSpy.mock.invocationCallOrder[0])
     })
 
+    it('keeps replaying the buffered calls when a plugin call throws', async () => {
+      addEventSpy.mockImplementation(() => {
+        throw new Error('bad event')
+      })
+      strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
+      onInitOptions.addEvent(START_TIME, EVENT, DOMAIN_CONTEXT)
+      strategy.addAction({
+        name: 'foo',
+        type: ActionType.CUSTOM,
+        startClocks: clocksNow(),
+      })
+      await collectAsyncCalls(addActionSpy, 1)
+
+      expect(addActionSpy).toHaveBeenCalledTimes(1)
+    })
+
     it('does not forward calls when RUM does not start', async () => {
       strategy.init(
         { ...DEFAULT_INIT_CONFIGURATION, trackingConsent: TrackingConsent.NOT_GRANTED, plugins: [plugin] },
