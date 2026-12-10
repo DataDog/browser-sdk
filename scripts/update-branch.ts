@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util'
-import { printLog, printError, runMain, fetchHandlingError } from './lib/executionUtils.ts'
+import { printLog, printError, runMain } from './lib/executionUtils.ts'
+import { fetchHandlingError } from './lib/fetchUtils.ts'
 import { command } from './lib/command.ts'
 
 const REPOSITORY = process.env.APP

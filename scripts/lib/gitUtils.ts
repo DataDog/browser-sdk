@@ -9,7 +9,8 @@ import {
   getGithubCommitToken,
   type OctoStsToken,
 } from './secrets.ts'
-import { FetchError, fetchHandlingError, findError } from './executionUtils.ts'
+import { findError } from './executionUtils.ts'
+import { FetchError, fetchHandlingError } from './fetchUtils.ts'
 
 interface GitHubPR {
   // eslint-disable-next-line id-denylist

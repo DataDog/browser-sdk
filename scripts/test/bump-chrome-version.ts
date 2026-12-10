@@ -1,5 +1,6 @@
 import fs from 'node:fs'
-import { printLog, runMain, fetchHandlingError } from '../lib/executionUtils.ts'
+import { printLog, runMain } from '../lib/executionUtils.ts'
+import { fetchHandlingError } from '../lib/fetchUtils.ts'
 import { command } from '../lib/command.ts'
 import { CI_FILE, replaceCiFileVariable } from '../lib/filesUtils.ts'
 import { initGitConfig, createPullRequest, pushSignedCommit } from '../lib/gitUtils.ts'

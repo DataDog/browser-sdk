@@ -1,6 +1,5 @@
 import util from 'node:util'
 import { spawn } from 'node:child_process'
-import { fetch, type RequestInit, type Response } from 'undici'
 
 /**
  * Helper to run executables asynchronously, in a shell. This function does not prevent Shell
@@ -90,35 +89,6 @@ export function findError<T>(error: unknown, type: new (...args: any[]) => T): T
       break
     }
   }
-}
-
-export class FetchError extends Error {
-  public readonly response: Response
-
-  constructor(response: Response, options?: ErrorOptions) {
-    super(`HTTP Error Response: ${response.status} ${response.statusText}`, options)
-    this.response = response
-  }
-}
-
-export async function createFetchError(response: Response): Promise<FetchError> {
-  let cause: unknown
-  const body = await response.text()
-  try {
-    cause = JSON.parse(body)
-  } catch {
-    cause = body
-  }
-  return new FetchError(response, { cause })
-}
-
-export async function fetchHandlingError(url: string, options?: RequestInit): Promise<Response> {
-  const response = await fetch(url, options)
-  if (!response.ok) {
-    throw await createFetchError(response)
-  }
-
-  return response
 }
 
 export function timeout(ms: number): Promise<void> {

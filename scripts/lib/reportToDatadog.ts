@@ -1,4 +1,4 @@
-import { fetchHandlingError } from './executionUtils.ts'
+import { fetchHandlingError } from './fetchUtils.ts'
 import { getOrg2ApiKey } from './secrets.ts'
 import { browserSdkVersion } from './browserSdkVersion.ts'
 

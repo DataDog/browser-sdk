@@ -1,5 +1,5 @@
 import { type RequestInit } from 'undici'
-import { fetchHandlingError } from './executionUtils.ts'
+import { fetchHandlingError } from './fetchUtils.ts'
 
 interface BrowserStackRequestOptions extends RequestInit {
   headers?: Record<string, string>
