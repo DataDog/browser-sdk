@@ -48,7 +48,6 @@ export type {
   ActionOptions,
   ResourceOptions,
   ResourceStopOptions,
-  ResourceStopResult,
   TracingOption,
   RumPlugin,
   OnRumStartOptions,

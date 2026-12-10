@@ -17,7 +17,6 @@ import {
 import type { Clock } from '@datadog/browser-core/test'
 import {
   collectAsyncCalls,
-  waitNextMicrotask,
   interceptRequests,
   mockClock,
   mockEventBridge,
@@ -1167,21 +1166,6 @@ describe('preStartRum', () => {
       strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
       await collectAsyncCalls(addErrorSpy, 1)
       expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(error)
-    })
-
-    it('should buffer stopResource before startup and return its result once calls run synchronously', async () => {
-      const resource = { url: '/api/save', method: 'POST', statusCode: 503 }
-      const stopResourceSpy = jasmine.createSpy().and.returnValue(resource)
-      doStartRumSpy.and.returnValue({ stopResource: stopResourceSpy } as unknown as StartRumResult)
-
-      expect(strategy.stopResource('/api/save', { statusCode: 503 })).toBeUndefined()
-      strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
-      await collectAsyncCalls(doStartRumSpy, 1)
-      await waitNextMicrotask()
-      expect(stopResourceSpy).toHaveBeenCalledTimes(1)
-
-      expect(strategy.stopResource('/api/save', { statusCode: 503 })).toBe(resource)
-      expect(stopResourceSpy).toHaveBeenCalledTimes(2)
     })
 
     it('startView', async () => {

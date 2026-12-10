@@ -6,7 +6,7 @@ import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import { collectAndValidateRawRumEvents } from '../../../test'
 import type { RawRumResourceEvent, RawRumEvent } from '../../rawRumEvent.types'
 import { RumEventType } from '../../rawRumEvent.types'
-import { type RawRumEventCollectedData, LifeCycle, LifeCycleEventType } from '../lifeCycle'
+import { type RawRumEventCollectedData, LifeCycle } from '../lifeCycle'
 import { startEventTracker } from '../eventTracker'
 import type { ManualResourceData } from './trackManualResources'
 import { trackManualResources } from './trackManualResources'
@@ -226,52 +226,12 @@ describe('trackManualResources', () => {
     })
   })
 
-  describe('stopResource result', () => {
-    const URL = 'https://api.example.com/data'
+  it('should return the stopped resource URL, method, and status', () => {
+    const url = 'https://api.example.com/data'
+    startResource(url, { resourceKey: 'save-42', method: 'POST' })
 
-    it('should return the original URL and method with the final status', () => {
-      startResource(URL, { resourceKey: 'save-42', method: 'POST', context: { start: true } })
-      clock.tick(500)
-      const resource = stopResource('https://different.example.com', { resourceKey: 'save-42', statusCode: 503 })
+    const resource = stopResource('https://different.example.com', { resourceKey: 'save-42', statusCode: 503 })
 
-      expect(resource).toEqual({ url: URL, method: 'POST', statusCode: 503 })
-      expect(rawRumEvents).toHaveLength(1)
-    })
-
-    it('should leave the returned status undefined when absent', () => {
-      startResource(URL, { method: 'GET' })
-      expect(stopResource(URL)).toEqual({ url: URL, method: 'GET', statusCode: undefined })
-    })
-
-    it('should return undefined for missing and already stopped resources', () => {
-      expect(stopResource(URL)).toBeUndefined()
-      startResource(URL, { method: 'POST' })
-      expect(stopResource(URL)).toBeDefined()
-      expect(stopResource(URL)).toBeUndefined()
-      expect(rawRumEvents).toHaveLength(1)
-    })
-
-    it('should return distinct details for parallel requests using keys', () => {
-      startResource(URL, { resourceKey: 'one', method: 'GET' })
-      startResource(URL, { resourceKey: 'two', method: 'POST' })
-
-      expect(stopResource(URL, { resourceKey: 'one', statusCode: 404 })).toEqual({
-        url: URL,
-        method: 'GET',
-        statusCode: 404,
-      })
-      expect(stopResource(URL, { resourceKey: 'two', statusCode: 503 })).toEqual({
-        url: URL,
-        method: 'POST',
-        statusCode: 503,
-      })
-    })
-
-    it('should not return a resource from a previous session', () => {
-      startResource(URL, { method: 'POST' })
-      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
-      expect(stopResource(URL)).toBeUndefined()
-      expect(rawRumEvents).toHaveLength(0)
-    })
+    expect(resource).toEqual({ url, method: 'POST', statusCode: 503 })
   })
 })

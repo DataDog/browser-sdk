@@ -54,7 +54,7 @@ import { callPluginsOnRumStart } from '../domain/plugins'
 import type { Hooks } from '../domain/hooks'
 import type { SdkName } from '../domain/contexts/defaultContext'
 import type { ActionOptions } from '../domain/action/trackManualActions'
-import type { ResourceOptions, ResourceStopOptions, ResourceStopResult } from '../domain/resource/trackManualResources'
+import type { ResourceOptions, ResourceStopOptions } from '../domain/resource/trackManualResources'
 import { createPreStartStrategy } from './preStartRum'
 import type { StartRumResult } from './startRum'
 import { startRum } from './startRum'
@@ -279,14 +279,13 @@ export interface RumPublicApi extends PublicApi {
    * Stop tracking a resource started with {@link startResource}.
    *
    * Sends a RUM resource event with the elapsed duration since the matching start call. Context from
-   * start and stop calls is merged into the event. Pass error and errorContext to also report an error.
+   * start and stop calls is merged into the event. Pass error to also report an error with the stop context.
    *
    * @category Data Collection
    * @param url - URL of the resource
    * @param options - Options of the resource
-   * @returns Request details for addError, or undefined if no resource matched or the stop is buffered before RUM starts.
    */
-  stopResource: (url: string, options?: ResourceStopOptions) => ResourceStopResult | undefined
+  stopResource: (url: string, options?: ResourceStopOptions) => void
 
   /**
    * Add a custom error, stored in `@error`.
@@ -923,17 +922,24 @@ export function makeRumPublicApi(
 
     stopResource: monitor((url, options) => {
       addTelemetryUsage({ feature: 'stop-resource' })
-      const resource = strategy.stopResource(sanitize(url)!, sanitizeResourceStopOptions(options))
+      const context = sanitize(options?.context) as Context
+      const resource = strategy.stopResource(sanitize(url)!, {
+        type: sanitize(options?.type) as ResourceType | undefined,
+        statusCode: options?.statusCode,
+        size: options?.size,
+        context,
+        resourceKey: options?.resourceKey,
+        tracing: options?.tracing,
+      })
       if (options?.error) {
         strategy.addError({
           error: options.error,
           handlingStack: createHandlingStack('error'),
-          context: sanitize(options.errorContext) as Context,
+          context,
           startClocks: clocksNow(),
           resource,
         })
       }
-      return resource
     }),
 
     addError: (error, context) => {
@@ -1129,17 +1135,6 @@ export function makeRumPublicApi(
   })
 
   return rumPublicApi
-}
-
-function sanitizeResourceStopOptions(options: ResourceStopOptions = {}): ResourceStopOptions {
-  return {
-    type: sanitize(options.type) as ResourceType | undefined,
-    statusCode: options.statusCode,
-    size: options.size,
-    context: sanitize(options.context) as Context,
-    resourceKey: options.resourceKey,
-    tracing: options.tracing,
-  }
 }
 
 function sanitizeStringOption(value: unknown, label: string): string | undefined {
