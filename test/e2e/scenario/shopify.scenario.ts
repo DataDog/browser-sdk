@@ -10,10 +10,6 @@ test.use({
   launchOptions: { args: ['--disable-web-security'] },
 })
 
-const baseShopifyRumConfiguration = {
-  trackUserInteractions: true,
-}
-
 const STOREFRONT_URL = 'https://custom-pixel-e2e.myshopify.com/'
 const PRODUCT_URL = 'https://custom-pixel-e2e.myshopify.com/products/the-multi-managed-snowboard'
 
@@ -62,7 +58,7 @@ test.describe(() => {
 
   // Flow: add to cart -> checkout -> thank you -> back to storefront
   createTest('shopify checkout views and actions')
-    .withRum(baseShopifyRumConfiguration)
+    .withRum()
     .withShopifyApp()
     .run(async ({ page, intakeRegistry, flushEvents, withBrowserLogs, flushBrowserLogs }) => {
       // The full live-store checkout flow runs close to the default 30s test timeout.
