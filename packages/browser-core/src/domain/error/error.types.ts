@@ -42,7 +42,7 @@ export interface RawError {
   context?: Context
   debugIds?: DebugIdEntry[]
   resource?: {
-    method: 'POST' | 'GET' | 'HEAD' | 'PUT' | 'DELETE' | 'PATCH' | 'TRACE' | 'OPTIONS' | 'CONNECT'
+    method?: string
     url: string
     statusCode: number
   }

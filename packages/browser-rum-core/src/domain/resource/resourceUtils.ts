@@ -233,21 +233,3 @@ export function sanitizeIfLongDataUrl(url: string, lengthLimit: number = MAX_RES
   }
   return `${dataUrlMatchArray[0]}[...]`
 }
-
-export function normalizeHttpMethod(method: string | undefined) {
-  const normalized = typeof method === 'string' ? method.toUpperCase() : undefined
-  switch (normalized) {
-    case 'POST':
-    case 'GET':
-    case 'HEAD':
-    case 'PUT':
-    case 'DELETE':
-    case 'PATCH':
-    case 'TRACE':
-    case 'OPTIONS':
-    case 'CONNECT':
-      return normalized
-    default:
-      return undefined
-  }
-}

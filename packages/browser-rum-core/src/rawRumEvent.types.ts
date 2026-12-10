@@ -113,7 +113,7 @@ export interface RawRumErrorEvent {
     causes?: RawErrorCause[]
     source_type: 'browser'
     resource?: {
-      method: 'POST' | 'GET' | 'HEAD' | 'PUT' | 'DELETE' | 'PATCH' | 'TRACE' | 'OPTIONS' | 'CONNECT'
+      method?: string
       url: string
       status_code: number
     }

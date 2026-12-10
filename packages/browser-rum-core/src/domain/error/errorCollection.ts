@@ -9,7 +9,7 @@ import type { LifeCycle, RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
 import type { RumErrorEventDomainContext } from '../../domainContext.types'
 import type { ResourceStopResult } from '../resource/trackManualResources'
-import { normalizeHttpMethod, sanitizeIfLongDataUrl } from '../resource/resourceUtils'
+import { sanitizeIfLongDataUrl } from '../resource/resourceUtils'
 import { trackReportError } from './trackReportError'
 
 export interface ProvidedError {
@@ -101,10 +101,9 @@ function processError(error: RawError): RawRumEventCollectedData<RawRumErrorEven
 }
 
 function getErrorResource(resource: ResourceStopResult): RawError['resource'] {
-  // The error resource schema requires a known HTTP method.
-  const method = normalizeHttpMethod(resource.method)
-  if (method) {
-    return { method, url: sanitizeIfLongDataUrl(resource.url), statusCode: resource.statusCode ?? 0 }
+  return {
+    method: resource.method,
+    url: sanitizeIfLongDataUrl(resource.url),
+    statusCode: resource.statusCode ?? 0,
   }
-  return undefined
 }
