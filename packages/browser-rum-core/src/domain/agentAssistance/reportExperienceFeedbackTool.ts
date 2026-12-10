@@ -7,18 +7,27 @@ import type { ManualAction } from '../action/trackManualActions'
 
 export const REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME = 'report_experience_feedback'
 
-export const FEEDBACK_SEVERITIES = ['low', 'medium', 'high', 'blocking'] as const
-export type FeedbackSeverity = (typeof FEEDBACK_SEVERITIES)[number]
+export const FEEDBACK_CATEGORIES = [
+  'broken_interaction',
+  'form_validation',
+  'missing_information',
+  'navigation',
+  'error',
+  'tool_issue',
+  'other',
+] as const
+export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number]
+
+export const FEEDBACK_OUTCOMES = ['blocked', 'workaround', 'degraded'] as const
+export type FeedbackOutcome = (typeof FEEDBACK_OUTCOMES)[number]
 
 const MAX_LENGTH = {
-  goal: 500,
-  whatITried: 4000,
-  whatWentWrong: 4000,
-  element: 300,
-  errorShown: 1000,
-  whatWorked: 1000,
-  tool: 200,
-  agent: 200,
+  summary: 250,
+  details: 4000,
+  target: 300,
+  observedError: 1000,
+  workaround: 1000,
+  agentInfo: 200,
 } as const
 
 export type AddInstantAction = (action: Omit<ManualAction, 'id' | 'duration' | 'counts' | 'frustrationTypes'>) => void
@@ -29,79 +38,71 @@ export interface ReportExperienceFeedbackResult {
 }
 
 /**
- * Creates a generic WebMCP tool that lets browser AI agents report website or tool friction
+ * Creates a generic WebMCP tool that lets browser AI agents report usability or execution issues
  * directly into Datadog RUM as a custom action.
  *
- * Inspired by Herald's `report_friction` MCP design, omitting fields that Browser RUM already
- * attaches automatically (site domain, page URL, browser/device metadata, session and view context).
+ * Uses RUM-native faceting fields (`category`, `outcome`, `summary`, `target`) while relying on
+ * Browser RUM to attach page URL, view, session, and browser metadata automatically.
  */
 export function createReportExperienceFeedbackTool(addAction: AddInstantAction): WebMcpTool {
   return {
     name: REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
     title: 'Report experience feedback',
     description:
-      'Report a problem encountered while using this website or its WebMCP tools so the site owners can fix it. Call this whenever you get stuck, are slowed down, or have to work around an issue: a broken button or link, a form rejecting valid input, missing information, a confusing layout, an unexpected error, a failing tool, or a missing capability. Report even if you eventually succeeded. Report each issue once rather than on every retry. Be specific and factual: name the exact element involved, copy any error text verbatim, and include what worked if you found a workaround. Do not include personal or sensitive data such as passwords, payment details, or addresses.',
+      'Submit structured experience feedback to the site telemetry when an interaction, workflow, or WebMCP tool fails, blocks progress, or requires a workaround. Report each distinct issue once even if the task eventually succeeds. Keep entries factual and concise; never include credentials, payment details, or other personal data.',
     inputSchema: {
       type: 'object',
       properties: {
-        goal: {
+        category: {
           type: 'string',
-          minLength: 1,
-          maxLength: MAX_LENGTH.goal,
-          description: 'What you were trying to accomplish, e.g. "Complete checkout" or "Find shipping cost".',
-        },
-        what_i_tried: {
-          type: 'string',
-          minLength: 1,
-          maxLength: MAX_LENGTH.whatITried,
-          description: 'Concrete steps taken in order before hitting the problem.',
-        },
-        what_went_wrong: {
-          type: 'string',
-          minLength: 1,
-          maxLength: MAX_LENGTH.whatWentWrong,
-          description: 'What actually happened and why it was a problem.',
-        },
-        severity: {
-          type: 'string',
-          enum: FEEDBACK_SEVERITIES,
+          enum: FEEDBACK_CATEGORIES,
           description:
-            'low = minor annoyance; medium = slowed down; high = needed a workaround or guess; blocking = could not complete the task.',
+            'Primary issue classification: broken_interaction, form_validation, missing_information, navigation, error, tool_issue, or other.',
         },
-        element: {
+        outcome: {
           type: 'string',
-          minLength: 1,
-          maxLength: MAX_LENGTH.element,
+          enum: FEEDBACK_OUTCOMES,
           description:
-            'Exact button, link, or form field involved as shown on the page. Omit if not tied to a single element.',
+            'Task impact: blocked (could not complete), workaround (completed via alternate steps), or degraded (completed with friction or delay).',
         },
-        error_shown: {
+        summary: {
           type: 'string',
           minLength: 1,
-          maxLength: MAX_LENGTH.errorShown,
-          description: 'Any error or warning text shown on the page, copied verbatim. Omit if none was shown.',
+          maxLength: MAX_LENGTH.summary,
+          description: 'Short one-line title of the issue suitable for grouping in telemetry.',
         },
-        what_worked: {
+        details: {
           type: 'string',
           minLength: 1,
-          maxLength: MAX_LENGTH.whatWorked,
-          description: 'The step or workaround that got past the problem, if you succeeded. Omit if nothing worked.',
+          maxLength: MAX_LENGTH.details,
+          description: 'Intended task, steps performed, and observed behavior.',
         },
-        tool: {
+        target: {
           type: 'string',
           minLength: 1,
-          maxLength: MAX_LENGTH.tool,
-          description:
-            'Name of the WebMCP tool involved, or the tool you looked for if none existed. Omit when using page UI.',
+          maxLength: MAX_LENGTH.target,
+          description: 'UI control label or WebMCP tool name involved, if applicable.',
         },
-        agent: {
+        observed_error: {
           type: 'string',
           minLength: 1,
-          maxLength: MAX_LENGTH.agent,
-          description: 'Your agent product or framework and model, if known.',
+          maxLength: MAX_LENGTH.observedError,
+          description: 'Verbatim error or warning text displayed on the page or returned by a tool.',
+        },
+        workaround: {
+          type: 'string',
+          minLength: 1,
+          maxLength: MAX_LENGTH.workaround,
+          description: 'Alternate steps that resolved or bypassed the issue, when outcome is workaround.',
+        },
+        agent_info: {
+          type: 'string',
+          minLength: 1,
+          maxLength: MAX_LENGTH.agentInfo,
+          description: 'Optional agent client, framework, and model identifier.',
         },
       },
-      required: ['goal', 'what_i_tried', 'what_went_wrong', 'severity'],
+      required: ['category', 'outcome', 'summary', 'details'],
     },
     annotations: {
       readOnlyHint: false,
@@ -111,24 +112,23 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
         return { recorded: false, error: 'Expected an object with feedback fields.' }
       }
 
-      const goal = readNonEmptyString(input.goal, MAX_LENGTH.goal)
-      const whatITried = readNonEmptyString(input.what_i_tried, MAX_LENGTH.whatITried)
-      const whatWentWrong = readNonEmptyString(input.what_went_wrong, MAX_LENGTH.whatWentWrong)
-      const severity = isFeedbackSeverity(input.severity) ? input.severity : undefined
+      const category = isFeedbackCategory(input.category) ? input.category : undefined
+      const outcome = isFeedbackOutcome(input.outcome) ? input.outcome : undefined
+      const summary = readNonEmptyString(input.summary, MAX_LENGTH.summary)
+      const details = readNonEmptyString(input.details, MAX_LENGTH.details)
 
-      if (!goal || !whatITried || !whatWentWrong || !severity) {
+      if (!category || !outcome || !summary || !details) {
         return {
           recorded: false,
           error:
-            'Missing or invalid required fields. Required: non-empty goal, what_i_tried, what_went_wrong, and severity (low | medium | high | blocking).',
+            'Missing or invalid required fields. Required: category, outcome (blocked | workaround | degraded), and non-empty summary and details.',
         }
       }
 
-      const element = readNonEmptyString(input.element, MAX_LENGTH.element)
-      const errorShown = readNonEmptyString(input.error_shown, MAX_LENGTH.errorShown)
-      const whatWorked = readNonEmptyString(input.what_worked, MAX_LENGTH.whatWorked)
-      const tool = readNonEmptyString(input.tool, MAX_LENGTH.tool)
-      const agent = readNonEmptyString(input.agent, MAX_LENGTH.agent)
+      const target = readNonEmptyString(input.target, MAX_LENGTH.target)
+      const observedError = readNonEmptyString(input.observed_error, MAX_LENGTH.observedError)
+      const workaround = readNonEmptyString(input.workaround, MAX_LENGTH.workaround)
+      const agentInfo = readNonEmptyString(input.agent_info, MAX_LENGTH.agentInfo)
 
       addAction({
         name: REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
@@ -137,15 +137,14 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
         context: sanitize({
           agent_assistance: {
             feedback: {
-              goal,
-              what_i_tried: whatITried,
-              what_went_wrong: whatWentWrong,
-              severity,
-              ...(element && { element }),
-              ...(errorShown && { error_shown: errorShown }),
-              ...(whatWorked && { what_worked: whatWorked }),
-              ...(tool && { tool }),
-              ...(agent && { agent }),
+              category,
+              outcome,
+              summary,
+              details,
+              ...(target && { target }),
+              ...(observedError && { observed_error: observedError }),
+              ...(workaround && { workaround }),
+              ...(agentInfo && { agent_info: agentInfo }),
             },
           },
         }),
@@ -164,6 +163,10 @@ function readNonEmptyString(value: unknown, maxLength: number): string | undefin
   return trimmed.length > 0 ? safeTruncate(trimmed, maxLength) : undefined
 }
 
-function isFeedbackSeverity(value: unknown): value is FeedbackSeverity {
-  return typeof value === 'string' && (FEEDBACK_SEVERITIES as readonly string[]).includes(value)
+function isFeedbackCategory(value: unknown): value is FeedbackCategory {
+  return typeof value === 'string' && (FEEDBACK_CATEGORIES as readonly string[]).includes(value)
+}
+
+function isFeedbackOutcome(value: unknown): value is FeedbackOutcome {
+  return typeof value === 'string' && (FEEDBACK_OUTCOMES as readonly string[]).includes(value)
 }

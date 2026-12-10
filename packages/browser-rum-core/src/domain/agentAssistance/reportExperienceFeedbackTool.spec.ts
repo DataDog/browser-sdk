@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { ActionType } from '../../rawRumEvent.types'
 import {
   createReportExperienceFeedbackTool,
-  FEEDBACK_SEVERITIES,
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_OUTCOMES,
   REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
 } from './reportExperienceFeedbackTool'
 
@@ -15,11 +16,15 @@ describe('reportExperienceFeedbackTool', () => {
     expect(tool.annotations).toEqual({ readOnlyHint: false })
     expect(tool.inputSchema).toMatchObject({
       type: 'object',
-      required: ['goal', 'what_i_tried', 'what_went_wrong', 'severity'],
+      required: ['category', 'outcome', 'summary', 'details'],
       properties: {
-        severity: {
+        category: {
           type: 'string',
-          enum: FEEDBACK_SEVERITIES,
+          enum: FEEDBACK_CATEGORIES,
+        },
+        outcome: {
+          type: 'string',
+          enum: FEEDBACK_OUTCOMES,
         },
       },
     })
@@ -30,15 +35,15 @@ describe('reportExperienceFeedbackTool', () => {
     const tool = createReportExperienceFeedbackTool(addAction)
 
     const result = tool.execute({
-      goal: 'Complete checkout as guest',
-      what_i_tried: 'Filled shipping form and clicked Continue to payment',
-      what_went_wrong: 'Button stayed disabled after filling all required fields',
-      severity: 'blocking',
-      element: "'Continue to payment' button",
-      error_shown: 'Invalid postal code',
-      what_worked: 'Adding a space inside the postal code enabled the button',
-      tool: 'submit_checkout',
-      agent: 'Claude in Chrome',
+      category: 'form_validation',
+      outcome: 'workaround',
+      summary: 'Continue to payment stayed disabled for valid postal code',
+      details:
+        'Filled guest checkout shipping form with a valid Canadian postal code; submit button remained disabled.',
+      target: 'Continue to payment button',
+      observed_error: 'Invalid postal code',
+      workaround: 'Inserting a space in the postal code enabled submission',
+      agent_info: 'Browser Agent / Model X',
       unexpected_field: 'should be ignored',
     })
 
@@ -51,15 +56,15 @@ describe('reportExperienceFeedbackTool', () => {
         context: {
           agent_assistance: {
             feedback: {
-              goal: 'Complete checkout as guest',
-              what_i_tried: 'Filled shipping form and clicked Continue to payment',
-              what_went_wrong: 'Button stayed disabled after filling all required fields',
-              severity: 'blocking',
-              element: "'Continue to payment' button",
-              error_shown: 'Invalid postal code',
-              what_worked: 'Adding a space inside the postal code enabled the button',
-              tool: 'submit_checkout',
-              agent: 'Claude in Chrome',
+              category: 'form_validation',
+              outcome: 'workaround',
+              summary: 'Continue to payment stayed disabled for valid postal code',
+              details:
+                'Filled guest checkout shipping form with a valid Canadian postal code; submit button remained disabled.',
+              target: 'Continue to payment button',
+              observed_error: 'Invalid postal code',
+              workaround: 'Inserting a space in the postal code enabled submission',
+              agent_info: 'Browser Agent / Model X',
             },
           },
         },
@@ -72,22 +77,22 @@ describe('reportExperienceFeedbackTool', () => {
     const tool = createReportExperienceFeedbackTool(addAction)
 
     const result = tool.execute({
-      goal: 'Find return policy',
-      what_i_tried: 'Opened footer links and searched FAQ',
-      what_went_wrong: 'Return policy page returned 404',
-      severity: 'medium',
-      element: '   ',
-      error_shown: 123,
+      category: 'missing_information',
+      outcome: 'degraded',
+      summary: 'Return policy link returned 404',
+      details: 'Navigated to footer Return Policy link while checking eligibility; page showed 404.',
+      target: '   ',
+      observed_error: 123,
     })
 
     expect(result).toEqual({ recorded: true })
     expect(addAction.mock.calls[0][0].context).toEqual({
       agent_assistance: {
         feedback: {
-          goal: 'Find return policy',
-          what_i_tried: 'Opened footer links and searched FAQ',
-          what_went_wrong: 'Return policy page returned 404',
-          severity: 'medium',
+          category: 'missing_information',
+          outcome: 'degraded',
+          summary: 'Return policy link returned 404',
+          details: 'Navigated to footer Return Policy link while checking eligibility; page showed 404.',
         },
       },
     })
@@ -98,18 +103,23 @@ describe('reportExperienceFeedbackTool', () => {
     const tool = createReportExperienceFeedbackTool(addAction)
 
     tool.execute({
-      goal: 'g'.repeat(600),
-      what_i_tried: 't'.repeat(4500),
-      what_went_wrong: 'w'.repeat(4500),
-      severity: 'low',
-      element: 'e'.repeat(400),
+      category: 'broken_interaction',
+      outcome: 'blocked',
+      summary: 's'.repeat(400),
+      details: 'd'.repeat(4500),
+      target: 't'.repeat(400),
+      observed_error: 'e'.repeat(1200),
+      workaround: 'w'.repeat(1200),
+      agent_info: 'a'.repeat(300),
     })
 
     const feedback = addAction.mock.calls[0][0].context.agent_assistance.feedback
-    expect(feedback.goal.length).toBe(500)
-    expect(feedback.what_i_tried.length).toBe(4000)
-    expect(feedback.what_went_wrong.length).toBe(4000)
-    expect(feedback.element.length).toBe(300)
+    expect(feedback.summary.length).toBe(250)
+    expect(feedback.details.length).toBe(4000)
+    expect(feedback.target.length).toBe(300)
+    expect(feedback.observed_error.length).toBe(1000)
+    expect(feedback.workaround.length).toBe(1000)
+    expect(feedback.agent_info.length).toBe(200)
   })
 
   it('should reject invalid inputs without emitting a RUM action', () => {
@@ -122,10 +132,10 @@ describe('reportExperienceFeedbackTool', () => {
     })
     expect(
       tool.execute({
-        goal: '   ',
-        what_i_tried: 'clicked button',
-        what_went_wrong: 'nothing happened',
-        severity: 'high',
+        category: 'unknown_category',
+        outcome: 'blocked',
+        summary: 'Checkout failed',
+        details: 'Button did not respond.',
       })
     ).toEqual({
       recorded: false,
@@ -133,10 +143,21 @@ describe('reportExperienceFeedbackTool', () => {
     })
     expect(
       tool.execute({
-        goal: 'Checkout',
-        what_i_tried: 'clicked button',
-        what_went_wrong: 'nothing happened',
-        severity: 'critical',
+        category: 'error',
+        outcome: 'critical',
+        summary: 'Checkout failed',
+        details: 'Button did not respond.',
+      })
+    ).toEqual({
+      recorded: false,
+      error: expect.any(String),
+    })
+    expect(
+      tool.execute({
+        category: 'error',
+        outcome: 'blocked',
+        summary: '   ',
+        details: 'Button did not respond.',
       })
     ).toEqual({
       recorded: false,

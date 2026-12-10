@@ -53,10 +53,10 @@ describe('startAgentAssistance', () => {
     expect(registeredSignal?.aborted).toBe(false)
 
     const result = registeredTools[0].execute({
-      goal: 'Apply promo code',
-      what_i_tried: 'Entered code SAVE10 and clicked Apply',
-      what_went_wrong: 'Discount was not reflected in order total',
-      severity: 'high',
+      category: 'broken_interaction',
+      outcome: 'blocked',
+      summary: 'Apply promo button did not update order total',
+      details: 'Entered promo code SAVE10 and clicked Apply; total remained unchanged.',
     })
 
     expect(result).toEqual({ recorded: true })
