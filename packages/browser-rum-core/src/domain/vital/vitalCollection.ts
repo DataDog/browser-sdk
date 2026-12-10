@@ -42,6 +42,7 @@ export interface OperationOptions extends VitalOptions {
   /**
    * Operation step time, expects a UNIX timestamp in milliseconds (the number of milliseconds since January 1, 1970).
    * Defaults to the time of the call.
+   * Must be after the navigation start of the current page, otherwise the step is not collected.
    */
   startTime?: number
 }
