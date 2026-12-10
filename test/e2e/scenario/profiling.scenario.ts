@@ -137,6 +137,36 @@ test.describe('profiling', () => {
       expect(profileRequest.trace.samples.length).toBeGreaterThan(0)
     })
 
+  createTest('should not link profiles to an operation when its start step is before the navigation start')
+    .withRum({ profilingSampleRate: 100 })
+    .withBasePath('/?js-profiling=true')
+    .run(async ({ intakeRegistry, flushEvents, page }) => {
+      await page.evaluate(() => {
+        window.DD_RUM!.startOperation('validOperation')
+        window.DD_RUM!.startOperation('preNavigationOperation', {
+          startTime: Math.round(performance.timeOrigin) - 1000,
+        })
+      })
+      await generateLongTask(page)
+      await page.evaluate(() => {
+        window.DD_RUM!.succeedOperation('validOperation')
+        window.DD_RUM!.succeedOperation('preNavigationOperation')
+      })
+
+      await flushEvents()
+
+      expect(intakeRegistry.profileRequests).toHaveLength(1)
+
+      const profileEvent = intakeRegistry.profileEvents[0]
+      expect(profileEvent.vital!.label).toContain('validOperation')
+      expect(profileEvent.vital!.label).not.toContain('preNavigationOperation')
+
+      const vitalIds = intakeRegistry.rumVitalEvents.map((event) => event.vital.id)
+      for (const profileVitalId of profileEvent.vital!.id) {
+        expect(vitalIds).toContain(profileVitalId)
+      }
+    })
+
   createTest('send compressed profile events when compressIntakeRequests is enabled')
     .withRum({ profilingSampleRate: 100, compressIntakeRequests: true })
     .withBasePath('/?js-profiling=true')
