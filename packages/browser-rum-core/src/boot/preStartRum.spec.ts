@@ -7,6 +7,7 @@ import {
   TrackingConsent,
   createTrackingConsentState,
   DefaultPrivacyLevel,
+  ExperimentalFeature,
   startTelemetry,
   startSessionManager,
   setCookie,
@@ -32,6 +33,8 @@ import { ActionType, VitalType } from '../rawRumEvent.types'
 import type { RumPlugin, RumPluginOnInitOptions } from '../domain/plugins'
 import type { AssembleHookParams } from '../domain/hooks'
 import type { ManualAction } from '../domain/action/trackManualActions'
+import type { EarlyWebSocketCollection } from '../domain/webSocket/webSocketCollection'
+import { noopEarlyWebSocketCollection } from '../../test'
 import type { RumPublicApi, RumPublicApiOptions, Strategy } from './rumPublicApi'
 import type { StartRumResult } from './startRum'
 import type { DoStartRum } from './preStartRum'
@@ -206,17 +209,29 @@ describe('preStartRum', () => {
 
   describe('init', () => {
     describe('skipInitIfSyntheticsWillInjectRum option', () => {
-      it('when true, ignores init() call if Synthetics will inject its own instance of RUM', () => {
-        mockSyntheticsWorkerValues({ injectsRum: true })
+      describe('when true', () => {
+        it('should ignore init() call if Synthetics will inject its own instance of RUM', () => {
+          mockSyntheticsWorkerValues({ injectsRum: true })
 
-        const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults({
-          rumPublicApiOptions: {
-            ignoreInitIfSyntheticsWillInjectRum: true,
-          },
+          const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults({
+            rumPublicApiOptions: {
+              ignoreInitIfSyntheticsWillInjectRum: true,
+            },
+          })
+          strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
+
+          expect(doStartRumSpy).not.toHaveBeenCalled()
         })
-        strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
 
-        expect(doStartRumSpy).not.toHaveBeenCalled()
+        it('it should stop WebSocket early collection if Synthetics will inject its own instance of RUM', () => {
+          mockSyntheticsWorkerValues({ injectsRum: true })
+          const earlyWebSocketCollection = { ...noopEarlyWebSocketCollection, stop: jasmine.createSpy('stop') }
+
+          const { strategy } = createPreStartStrategyWithDefaults({ earlyWebSocketCollection })
+          strategy.init({ ...DEFAULT_INIT_CONFIGURATION, betaTrackWebSockets: true }, PUBLIC_API)
+
+          expect(earlyWebSocketCollection.stop).toHaveBeenCalledTimes(1)
+        })
       })
 
       it('when undefined, ignores init() call if Synthetics will inject its own instance of RUM', () => {
@@ -313,6 +328,34 @@ describe('preStartRum', () => {
           await collectAsyncCalls(doStartRumSpy, 1)
           expect(startDeflateWorkerSpy).not.toHaveBeenCalled()
           expect(doStartRumSpy).toHaveBeenCalledTimes(1)
+        })
+      })
+    })
+
+    describe('early WebSocket collection', () => {
+      ;(
+        [
+          { trackResources: true, betaTrackWebSockets: true, experimentalFeature: false, stops: false },
+          { trackResources: true, betaTrackWebSockets: false, experimentalFeature: true, stops: false },
+          { trackResources: true, betaTrackWebSockets: false, experimentalFeature: false, stops: true },
+          { trackResources: false, betaTrackWebSockets: true, experimentalFeature: false, stops: true },
+        ] as const
+      ).forEach(({ trackResources, betaTrackWebSockets, experimentalFeature, stops }) => {
+        it(`${stops ? 'stops' : 'does not stop'} with trackResources=${trackResources}, betaTrackWebSockets=${betaTrackWebSockets}, TRACK_WEBSOCKETS=${experimentalFeature}`, () => {
+          const earlyWebSocketCollection = { ...noopEarlyWebSocketCollection, stop: jasmine.createSpy('stop') }
+          const { strategy } = createPreStartStrategyWithDefaults({ earlyWebSocketCollection })
+
+          strategy.init(
+            {
+              ...DEFAULT_INIT_CONFIGURATION,
+              trackResources,
+              betaTrackWebSockets,
+              enableExperimentalFeatures: experimentalFeature ? [ExperimentalFeature.TRACK_WEBSOCKETS] : [],
+            },
+            PUBLIC_API
+          )
+
+          expect(earlyWebSocketCollection.stop).toHaveBeenCalledTimes(stops ? 1 : 0)
         })
       })
     })
@@ -1746,16 +1789,23 @@ function createPreStartStrategyWithDefaults({
   rumPublicApiOptions = {},
   trackingConsentState = createTrackingConsentState(),
   startSessionManagerMock = createStartSessionManagerMock(),
+  earlyWebSocketCollection = noopEarlyWebSocketCollection,
 }: {
   rumPublicApiOptions?: RumPublicApiOptions
   trackingConsentState?: TrackingConsentState
   startSessionManagerMock?: typeof startSessionManager
+  earlyWebSocketCollection?: EarlyWebSocketCollection
 } = {}) {
   const doStartRumSpy = jasmine.createSpy<DoStartRum>()
   const startTelemetrySpy = replaceMockableWithSpy(startTelemetry).and.callFake(createFakeTelemetryObject)
   replaceMockable(startSessionManager, startSessionManagerMock)
   return {
-    strategy: createPreStartStrategy(rumPublicApiOptions, trackingConsentState, doStartRumSpy),
+    strategy: createPreStartStrategy(
+      rumPublicApiOptions,
+      trackingConsentState,
+      earlyWebSocketCollection,
+      doStartRumSpy
+    ),
     doStartRumSpy,
     startTelemetrySpy,
   }

@@ -52,6 +52,8 @@ import type { OperationOptions, FailureReason } from '../domain/vital/vitalColle
 import type { RumPlugin, RumPluginOnInitOptions } from '../domain/plugins'
 import { callPluginsOnInit, callPluginsOnRumStart } from '../domain/plugins'
 import { startTrackingConsentContext } from '../domain/contexts/trackingConsentContext'
+import type { EarlyWebSocketCollection } from '../domain/webSocket/webSocketCollection'
+import { isWebSocketCollectionEnabled } from '../domain/webSocket/webSocketCollection'
 import type { StartRumResult } from './startRum'
 import type { RumPublicApiOptions, Strategy } from './rumPublicApi'
 
@@ -69,6 +71,7 @@ export type DoStartRum = (
 export function createPreStartStrategy(
   { ignoreInitIfSyntheticsWillInjectRum = true, startDeflateWorker, sdkName, createSessionStore }: RumPublicApiOptions,
   trackingConsentState: TrackingConsentState,
+  earlyWebSocketCollection: EarlyWebSocketCollection,
   doStartRum: DoStartRum
 ): Strategy {
   const BUFFER_LIMIT = 500
@@ -110,8 +113,6 @@ export function createPreStartStrategy(
   const addedPluginsAwaitingRumStart: RumPlugin[] = []
   let startedRum: StartRumResult | undefined
 
-  const trackingConsentStateSubscription = trackingConsentState.observable.subscribe(tryStartRum)
-
   const emptyContext: Context = {}
 
   let started = false
@@ -143,8 +144,6 @@ export function createPreStartStrategy(
     ) {
       return
     }
-
-    trackingConsentStateSubscription.unsubscribe()
 
     let initialViewOptions: ViewOptions | undefined
 
@@ -227,6 +226,10 @@ export function createPreStartStrategy(
         // `startDeflateWorker` should have logged an error message explaining the issue
         return
       }
+    }
+
+    if (!isWebSocketCollectionEnabled(configuration)) {
+      earlyWebSocketCollection.stop()
     }
 
     cachedConfiguration = configuration
@@ -392,6 +395,7 @@ export function createPreStartStrategy(
       // But, we should not ignore the init() call from the Synthetics-injected RUM instance, so the
       // internal `ignoreInitIfSyntheticsWillInjectRum` option is here to bypass this condition.
       if (ignoreInitIfSyntheticsWillInjectRum && willSyntheticsInjectRum()) {
+        earlyWebSocketCollection.stop()
         return
       }
 
