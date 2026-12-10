@@ -38,8 +38,8 @@ interface ModelContextContainer {
 export function getModelContext(): ModelContext | undefined {
   try {
     const modelContext =
-      (globalObject.document as (Document & ModelContextContainer) | undefined)?.modelContext ??
-      (globalObject.navigator as (typeof globalObject.navigator & ModelContextContainer) | undefined)?.modelContext
+      (globalObject.document as ModelContextContainer | undefined)?.modelContext ??
+      (globalObject.navigator as ModelContextContainer | undefined)?.modelContext
 
     if (modelContext && typeof modelContext.registerTool === 'function') {
       return modelContext

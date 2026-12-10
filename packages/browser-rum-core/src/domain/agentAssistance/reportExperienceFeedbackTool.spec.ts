@@ -48,7 +48,7 @@ describe('reportExperienceFeedbackTool', () => {
       unexpected_field: 'should be ignored',
     })
 
-    expect(result).toEqual({ recorded: true })
+    expect(result).toEqual({ submitted: true })
     expect(addAction).toHaveBeenCalledTimes(1)
     expect(addAction).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -86,7 +86,7 @@ describe('reportExperienceFeedbackTool', () => {
       observed_error: 123,
     })
 
-    expect(result).toEqual({ recorded: true })
+    expect(result).toEqual({ submitted: true })
     expect(addAction.mock.calls[0][0].context).toEqual({
       agent_assistance: {
         feedback: {
@@ -99,15 +99,16 @@ describe('reportExperienceFeedbackTool', () => {
     })
   })
 
-  it('should truncate fields exceeding schema maxLength bounds', () => {
+  it('should truncate fields exceeding schema maxLength bounds by Unicode code points', () => {
     const addAction = vi.fn()
     const tool = createReportExperienceFeedbackTool(addAction)
+    const exactCodePointSummary = `${'a'.repeat(248)}😀z`
 
     tool.execute({
       category: 'broken_interaction',
       outcome: 'blocked',
-      summary: 's'.repeat(400),
-      details: 'd'.repeat(4500),
+      summary: exactCodePointSummary,
+      details: `${'d'.repeat(3999)}😀x`,
       target: 't'.repeat(400),
       observed_error: 'e'.repeat(1200),
       workaround: 'w'.repeat(1200),
@@ -115,8 +116,8 @@ describe('reportExperienceFeedbackTool', () => {
     })
 
     const feedback = addAction.mock.calls[0][0].context.agent_assistance.feedback
-    expect(feedback.summary.length).toBe(250)
-    expect(feedback.details.length).toBe(4000)
+    expect(feedback.summary).toBe(exactCodePointSummary)
+    expect(feedback.details).toBe(`${'d'.repeat(3999)}😀`)
     expect(feedback.target.length).toBe(300)
     expect(feedback.observed_error.length).toBe(1000)
     expect(feedback.workaround.length).toBe(1000)
@@ -128,7 +129,7 @@ describe('reportExperienceFeedbackTool', () => {
     const tool = createReportExperienceFeedbackTool(addAction)
 
     expect(tool.execute(null)).toEqual({
-      recorded: false,
+      submitted: false,
       error: expect.any(String),
     })
     expect(
@@ -139,7 +140,7 @@ describe('reportExperienceFeedbackTool', () => {
         details: 'Button did not respond.',
       })
     ).toEqual({
-      recorded: false,
+      submitted: false,
       error: expect.any(String),
     })
     expect(
@@ -150,7 +151,7 @@ describe('reportExperienceFeedbackTool', () => {
         details: 'Button did not respond.',
       })
     ).toEqual({
-      recorded: false,
+      submitted: false,
       error: expect.any(String),
     })
     expect(
@@ -161,7 +162,7 @@ describe('reportExperienceFeedbackTool', () => {
         details: 'Button did not respond.',
       })
     ).toEqual({
-      recorded: false,
+      submitted: false,
       error: expect.any(String),
     })
     expect(addAction).not.toHaveBeenCalled()
@@ -178,11 +179,11 @@ describe('reportExperienceFeedbackTool', () => {
     }
 
     for (let i = 0; i < MAX_FEEDBACK_PER_MINUTE; i += 1) {
-      expect(tool.execute(payload)).toEqual({ recorded: true })
+      expect(tool.execute(payload)).toEqual({ submitted: true })
     }
 
     expect(tool.execute(payload)).toEqual({
-      recorded: false,
+      submitted: false,
       error: 'Rate limit exceeded. Try again later.',
     })
     expect(addAction).toHaveBeenCalledTimes(MAX_FEEDBACK_PER_MINUTE)

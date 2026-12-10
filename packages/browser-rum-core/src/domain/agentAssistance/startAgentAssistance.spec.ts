@@ -59,7 +59,7 @@ describe('startAgentAssistance', () => {
       details: 'Entered promo code SAVE10 and clicked Apply; total remained unchanged.',
     })
 
-    expect(result).toEqual({ recorded: true })
+    expect(result).toEqual({ submitted: true })
     expect(addAction).toHaveBeenCalledWith(
       expect.objectContaining({
         name: REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,

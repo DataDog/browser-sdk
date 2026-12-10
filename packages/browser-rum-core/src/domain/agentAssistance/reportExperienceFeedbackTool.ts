@@ -1,4 +1,4 @@
-import { createEventRateLimiter, safeTruncate } from '@datadog/browser-core'
+import { createEventRateLimiter } from '@datadog/browser-core'
 import { clocksNow } from '@datadog/js-core/time'
 import { isIndexableObject, noop } from '@datadog/js-core/util'
 import type { WebMcpTool } from '../../browser/webMcp'
@@ -33,7 +33,7 @@ const MAX_AGENT_INFO_LENGTH = 200
 export type AddInstantAction = ReturnType<typeof trackManualActions>['addAction']
 
 export interface ReportExperienceFeedbackResult {
-  recorded: boolean
+  submitted: boolean
   error?: string
 }
 
@@ -107,7 +107,7 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
     },
     execute: (input): ReportExperienceFeedbackResult => {
       if (!isIndexableObject(input)) {
-        return { recorded: false, error: 'Expected an object with feedback fields.' }
+        return { submitted: false, error: 'Expected an object with feedback fields.' }
       }
 
       const category = isOneOf(FEEDBACK_CATEGORIES, input.category) ? input.category : undefined
@@ -117,13 +117,13 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
 
       if (!category || !outcome || !summary || !details) {
         return {
-          recorded: false,
+          submitted: false,
           error: 'Missing or invalid required fields: category, outcome, summary, and details are required.',
         }
       }
 
       if (rateLimiter.isLimitReached()) {
-        return { recorded: false, error: 'Rate limit exceeded. Try again later.' }
+        return { submitted: false, error: 'Rate limit exceeded. Try again later.' }
       }
 
       const target = readNonEmptyString(input.target, MAX_TARGET_LENGTH)
@@ -151,7 +151,7 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
         },
       })
 
-      return { recorded: true }
+      return { submitted: true }
     },
   }
 }
@@ -161,7 +161,10 @@ function readNonEmptyString(value: unknown, maxLength: number): string | undefin
     return undefined
   }
   const trimmed = value.trim()
-  return trimmed.length > 0 ? safeTruncate(trimmed, maxLength) : undefined
+  if (!trimmed) {
+    return undefined
+  }
+  return trimmed.length <= maxLength ? trimmed : Array.from(trimmed).slice(0, maxLength).join('')
 }
 
 function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
