@@ -48,6 +48,10 @@ A new package that uses the Browser SDK version must be listed in `extra-files` 
 A package that has its own version (like `@datadog/js-core`) must have its own component in
 `release-please-config.json` and an entry in `.release-please-manifest.json`.
 
+A new public package must exist on npm with a trusted publisher before its first release.
+Otherwise the `publish-npm.yml` workflow cannot publish it. Before the release, someone logged in
+as the `datadog` npm account runs `node scripts/release/setup-npm-packages.ts`.
+
 ### Backward compatibility
 
 Backward compatibility is a requirement — watch for unintentional breaking changes: public API
