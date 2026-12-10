@@ -1502,6 +1502,26 @@ describe('rum public api', () => {
         expect.any(Object)
       )
     })
+
+    it('should convert the startTime option to the start clocks of an operation started before init', async () => {
+      const addOperationStepVitalSpy = vi.fn()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: {
+          addOperationStepVital: addOperationStepVitalSpy,
+        },
+      })
+      const startTime = 1707755888000 as TimeStamp
+      rumPublicApi.startOperation('foo', { startTime })
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(addOperationStepVitalSpy, 1)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith(
+        'foo',
+        'start',
+        { handlingStack: expect.any(String) },
+        undefined,
+        timeStampToClocks(startTime)
+      )
+    })
   })
 
   describe('succeedOperation', () => {
@@ -1525,6 +1545,20 @@ describe('rum public api', () => {
         expect.any(Object)
       )
     })
+
+    it('should convert the startTime option to the start clocks of the end step', async () => {
+      const addOperationStepVitalSpy = vi.fn()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: {
+          addOperationStepVital: addOperationStepVitalSpy,
+        },
+      })
+      const startTime = 1707755888000 as TimeStamp
+      rumPublicApi.succeedOperation('foo', { startTime })
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(addOperationStepVitalSpy, 1)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, undefined, timeStampToClocks(startTime))
+    })
   })
 
   describe('failOperation', () => {
@@ -1545,6 +1579,20 @@ describe('rum public api', () => {
         'error',
         expect.any(Object)
       )
+    })
+
+    it('should convert the startTime option to the start clocks of the end step', async () => {
+      const addOperationStepVitalSpy = vi.fn()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: {
+          addOperationStepVital: addOperationStepVitalSpy,
+        },
+      })
+      const startTime = 1707755888000 as TimeStamp
+      rumPublicApi.failOperation('foo', 'error', { startTime })
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(addOperationStepVitalSpy, 1)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, 'error', timeStampToClocks(startTime))
     })
   })
 
@@ -1574,7 +1622,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.succeedFeatureOperation('foo')
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, undefined, expect.any(Object))
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, undefined, expect.any(Object))
     })
 
     it('failFeatureOperation should forward with end status and failure reason', async () => {
@@ -1585,7 +1633,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.failFeatureOperation('foo', 'error')
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, 'error', expect.any(Object))
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, 'error', expect.any(Object))
     })
   })
 
