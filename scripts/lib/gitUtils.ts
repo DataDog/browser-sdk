@@ -28,6 +28,17 @@ export interface GitHubRelease {
   draft: boolean
 }
 
+interface GitHubWorkflowDispatch {
+  workflow_run_id: number
+  html_url: string
+}
+
+export interface GitHubWorkflowRun {
+  status: string
+  conclusion: string | null
+  html_url: string
+}
+
 interface GitHubReleaseParams {
   version: string
   body: string
@@ -102,6 +113,25 @@ export async function publishGitHubRelease(
   })
 }
 
+/**
+ * Dispatch a workflow on the given ref, and return the created run. GitHub returns no run (204) when
+ * `return_run_details` is not supported.
+ */
+export function dispatchWorkflow(
+  workflow: string,
+  ref: string,
+  token: OctoStsToken
+): Promise<GitHubWorkflowDispatch | undefined> {
+  return callGitHubApi<GitHubWorkflowDispatch | undefined>('POST', `actions/workflows/${workflow}/dispatches`, token, {
+    ref,
+    return_run_details: true,
+  })
+}
+
+export function fetchWorkflowRun(runId: number, token: OctoStsToken): Promise<GitHubWorkflowRun> {
+  return callGitHubApi<GitHubWorkflowRun>('GET', `actions/runs/${runId}`, token)
+}
+
 export function createPullRequest(mainBranch: string, labels?: string[]) {
   using token = getGithubPullRequestToken()
   command`gh auth login --with-token`.withInput(token.value).run()
@@ -166,7 +196,9 @@ async function callGitHubApi<T>(method: string, path: string, token: OctoStsToke
       },
       body: body ? JSON.stringify(body) : undefined,
     })
-    return (await response.json()) as Promise<T>
+    // Some endpoints return no content (204)
+    const text = await response.text()
+    return (text ? JSON.parse(text) : undefined) as T
   } catch (error) {
     throw new Error(`Failed to call GitHub API: ${method} ${path}`, { cause: error })
   }
