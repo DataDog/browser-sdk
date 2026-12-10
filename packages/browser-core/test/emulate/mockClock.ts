@@ -37,8 +37,9 @@ export function mockClock() {
      */
     timeStamp: (duration: number) => (timeStampStart + duration) as TimeStamp,
     tick: (ms: number) => {
-      tickedDuration += ms
       vi.advanceTimersByTime(ms)
+      // after advancing, so timers run during the advance see the sub-millisecond part they were due at
+      tickedDuration += ms
     },
     setDate: (date: Date) => vi.setSystemTime(date),
     /**
