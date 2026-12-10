@@ -172,7 +172,7 @@ describe('forEachChildNodes', () => {
     expect(spy).toHaveBeenCalledTimes(3)
   })
 
-  it('should iterate over the the shadow root for a node that is a host', () => {
+  it('should iterate over the shadow root for a node that is a host', () => {
     const container = appendElement('<div></div>')
     const shadowRoot = container.attachShadow({ mode: 'open' })
 
@@ -182,7 +182,7 @@ describe('forEachChildNodes', () => {
     expect(spy.calls.argsFor(0)[0]).toBe(shadowRoot)
   })
 
-  it('should iterate over the the shadow root and direct children for a node that is a host', () => {
+  it('should iterate over the shadow root and direct children for a node that is a host', () => {
     const container = appendElement('<div><span></span></div>')
     const shadowRoot = container.attachShadow({ mode: 'open' })
 
