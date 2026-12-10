@@ -2,15 +2,32 @@ import { createInterface } from 'node:readline/promises'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { printError, printLog, printWarning, runMain } from '../lib/executionUtils.ts'
+import { printError, printLog, runMain } from '../lib/executionUtils.ts'
+import { fetchHandlingError } from '../lib/fetchUtils.ts'
 import { findPackageJsonFiles } from '../lib/filesUtils.ts'
 import { command } from '../lib/command.ts'
+
+const REGISTRY_URL = 'https://registry.npmjs.org'
 
 // Must match `.github/workflows/publish-npm.yml`
 export const TRUSTED_PUBLISHER = {
   repository: 'DataDog/browser-sdk',
   file: 'publish-npm.yml',
   environment: 'npm-publish',
+}
+
+/**
+ * A trust configuration of the npm registry API (`/-/package/<name>/trust`), the API behind
+ * `npm trust github` and `npm trust list`.
+ */
+export interface TrustConfig {
+  type: string
+  claims?: {
+    repository?: string
+    workflow_ref?: { file?: string }
+    environment?: string
+  }
+  permissions?: string[]
 }
 
 /**
@@ -23,7 +40,7 @@ export const TRUSTED_PUBLISHER = {
  * have it.
  *
  * Log in as the `datadog` npm account first (credentials in the `Shared-Robot-NPM-frontend`
- * 1Password vault).
+ * 1Password vault). The script asks for the one-time password once.
  * Usage:
  * node scripts/release/setup-npm-packages.ts
  */
@@ -36,74 +53,65 @@ async function main() {
     printError('You must be logged in as datadog. Run `npm login` and try again.')
     process.exit(1)
   }
-
-  const packageNames = findPublicPackageNames()
-  const otp = createOtpPrompt()
-
-  const missingPackages = await findMissingPackages(packageNames)
-  if (missingPackages.length > 0) {
-    printWarning("The following packages don't exist yet on the npm registry:")
-    for (const packageName of missingPackages) {
-      printWarning(`  - ${packageName}`)
-    }
-    const answer = await prompt('Publish placeholder packages now? [y/N] ')
-    if (answer.toLowerCase() !== 'y') {
-      printError('Aborting. Either publish the missing packages or mark them as private in their package.json.')
-      process.exit(1)
-    }
-    for (const packageName of missingPackages) {
-      await publishPlaceholderPackage(packageName, otp)
-    }
+  const accessToken = findAccessTokenFromNpmrc()
+  if (!accessToken) {
+    printError('Could not find the npm token in ~/.npmrc. Run `npm login` and try again.')
+    process.exit(1)
   }
 
-  for (const packageName of packageNames) {
-    const trustList = await runNpm(['trust', 'list', packageName], otp)
-    if (hasTrustedPublisher(trustList)) {
+  const packageNames = findPublicPackageNames()
+
+  for (const packageName of await findMissingPackages(packageNames)) {
+    publishPlaceholderPackage(packageName)
+  }
+
+  const otp = await prompt('npmjs.com OTP: ')
+  const callTrustApi = (packageName: string, init: { method?: string; body?: string } = {}) =>
+    fetchHandlingError(`${REGISTRY_URL}/-/package/${packageName.replace('/', '%2f')}/trust`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+        'npm-otp': otp,
+      },
+    })
+
+  const trustConfigs = await Promise.all(
+    packageNames.map(async (packageName) => (await callTrustApi(packageName)).json() as Promise<TrustConfig[]>)
+  )
+
+  for (const [index, packageName] of packageNames.entries()) {
+    if (hasTrustedPublisher(trustConfigs[index])) {
       printLog(`${packageName}: trusted publisher already set`)
       continue
     }
     printLog(`${packageName}: adding the trusted publisher`)
-    await runNpm(
-      [
-        'trust',
-        'github',
-        packageName,
-        '--repo',
-        TRUSTED_PUBLISHER.repository,
-        '--file',
-        TRUSTED_PUBLISHER.file,
-        '--env',
-        TRUSTED_PUBLISHER.environment,
-        '--allow-publish',
-        '--yes',
-      ],
-      otp
-    )
+    await callTrustApi(packageName, { method: 'POST', body: JSON.stringify([buildTrustConfig()]) })
   }
 
   printLog('All done!')
 }
 
-/**
- * Returns whether the output of `npm trust list` contains the trusted publisher of the
- * `publish-npm.yml` workflow.
- */
-export function hasTrustedPublisher(trustListOutput: string): boolean {
-  return trustListOutput.split(/\n\s*\n/).some((entry) => {
-    const fields = new Map(
-      entry
-        .split('\n')
-        .map((line) => line.match(/^\s*(\w+):\s*(.*?)\s*$/))
-        .filter((match) => match !== null)
-        .map((match) => [match[1], match[2]])
-    )
-    return (
-      fields.get('type') === 'github' &&
-      fields.get('repository') === TRUSTED_PUBLISHER.repository &&
-      fields.get('file') === TRUSTED_PUBLISHER.file &&
-      fields.get('environment') === TRUSTED_PUBLISHER.environment
-    )
-  })
+export function buildTrustConfig(): TrustConfig {
+  return {
+    type: 'github',
+    claims: {
+      repository: TRUSTED_PUBLISHER.repository,
+      workflow_ref: { file: TRUSTED_PUBLISHER.file },
+      environment: TRUSTED_PUBLISHER.environment,
+    },
+    permissions: ['createPackage'],
+  }
+}
+
+export function hasTrustedPublisher(trustConfigs: TrustConfig[]): boolean {
+  return trustConfigs.some(
+    ({ type, claims }) =>
+      type === 'github' &&
+      claims?.repository === TRUSTED_PUBLISHER.repository &&
+      claims.workflow_ref?.file === TRUSTED_PUBLISHER.file &&
+      claims.environment === TRUSTED_PUBLISHER.environment
+  )
 }
 
 function getLoggedInUser() {
@@ -111,6 +119,20 @@ function getLoggedInUser() {
     return command`npm whoami`.run().trim()
   } catch {
     return undefined
+  }
+}
+
+function findAccessTokenFromNpmrc() {
+  try {
+    return fs
+      .readFileSync(path.join(os.homedir(), '.npmrc'), 'utf-8')
+      .match(/\/\/registry\.npmjs\.org\/:_authToken=(.*)/)?.[1]
+      .trim()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined
+    }
+    throw error
   }
 }
 
@@ -123,15 +145,15 @@ function findPublicPackageNames() {
 async function findMissingPackages(packageNames: string[]): Promise<string[]> {
   const results = await Promise.all(
     packageNames.map(async (packageName) => {
-      const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(packageName)}`)
+      const response = await fetch(`${REGISTRY_URL}/${encodeURIComponent(packageName)}`)
       return response.status === 404 ? [packageName] : []
     })
   )
   return results.flat()
 }
 
-async function publishPlaceholderPackage(packageName: string, otp: OtpPrompt) {
-  printLog(`Publishing placeholder for ${packageName}...`)
+function publishPlaceholderPackage(packageName: string) {
+  printLog(`${packageName}: not on npm yet, publishing a 0.0.0 placeholder`)
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-sdk-placeholder-'))
   try {
     fs.writeFileSync(
@@ -139,38 +161,10 @@ async function publishPlaceholderPackage(packageName: string, otp: OtpPrompt) {
       JSON.stringify({ name: packageName, version: '0.0.0', publishConfig: { access: 'public' } }, null, 2)
     )
     fs.writeFileSync(path.join(tmpDir, 'README.md'), `Placeholder for package ${packageName}\n`)
-    await runNpm(['publish', tmpDir], otp)
-    printLog(`Published placeholder for ${packageName}`)
+    // Attached to the terminal, so npm can show its own login prompt
+    command`npm publish`.withCurrentWorkingDirectory(tmpDir).withLogs().run()
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
-  }
-}
-
-type OtpPrompt = (options?: { renew: boolean }) => Promise<string>
-
-/**
- * Ask for the one-time password once, and ask again only when npm refuses it (it expires after a
- * few seconds).
- */
-function createOtpPrompt(): OtpPrompt {
-  let otp: string | undefined
-  return async ({ renew } = { renew: false }) => {
-    if (otp === undefined || renew) {
-      otp = await prompt('npmjs.com OTP: ')
-    }
-    return otp
-  }
-}
-
-async function runNpm(args: string[], otp: OtpPrompt): Promise<string> {
-  try {
-    return command`npm ${args} --otp ${await otp()}`.run()
-  } catch (error) {
-    if (!(error as Error).message.includes('EOTP')) {
-      throw error
-    }
-    printWarning('The one-time password expired.')
-    return command`npm ${args} --otp ${await otp({ renew: true })}`.run()
   }
 }
 
