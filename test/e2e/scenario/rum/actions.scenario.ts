@@ -2,12 +2,6 @@ import { test, expect } from '@playwright/test'
 import { createTest, html, waitForServersIdle, waitForRequests } from '../../lib/framework'
 import { isLongAnimationFrameSupported } from '../../lib/helpers/browser'
 
-declare global {
-  interface Window {
-    manualResourceStopped?: Promise<void>
-  }
-}
-
 function hasActionId(event: { action?: { id?: string | string[] } }, actionId: string): boolean {
   return [event.action?.id].flat().includes(actionId)
 }
@@ -296,28 +290,21 @@ test.describe('action collection', () => {
     .withBody(html`
       <button>click me</button>
       <script>
-        const button = document.querySelector('button')
-        button.addEventListener('click', () => {
+        document.querySelector('button').addEventListener('click', () => {
           window.DD_RUM.startResource('app:save', { countAsPageActivity: true })
-          window.manualResourceStopped = new Promise((resolve) => {
-            setTimeout(() => {
-              window.DD_RUM.stopResource('app:save')
-              resolve()
-            }, 300)
-          })
         })
       </script>
     `)
     .run(async ({ intakeRegistry, flushEvents, page }) => {
-      const button = page.locator('button')
-      await button.click()
-      await page.evaluate(() => window.manualResourceStopped)
+      await page.locator('button').click()
+      await page.waitForTimeout(300)
+      await page.evaluate(() => window.DD_RUM!.stopResource('app:save'))
       await flushEvents()
       const actionEvents = intakeRegistry.rumActionEvents
 
       expect(actionEvents).toHaveLength(1)
       expect(actionEvents[0].action.frustration!.type).toEqual([])
-      expect(actionEvents[0].action.loading_time).toBeGreaterThanOrEqual(250 * 1e6)
+      expect(actionEvents[0].action.loading_time).toBeGreaterThanOrEqual(300 * 1e6)
     })
 
   createTest('do not consider a click on a checkbox as "dead_click"')
