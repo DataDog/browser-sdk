@@ -1,5 +1,7 @@
+import { describe, expect, it } from 'vitest'
 import { clocksNow } from '@datadog/js-core/time'
 import type { StackTrace } from '../../tools/stackTrace/computeStackTrace'
+import { computeStackTraceFromOnErrorMessage } from '../../tools/stackTrace/computeStackTrace'
 import { mockSourceCodeContext, registerCleanupTask } from '../../../test'
 import { computeRawError, getFileFromStackTraceString, isError, NO_ERROR_STACK_PRESENT_MESSAGE } from './error'
 import type { RawErrorCause, ErrorWithCause } from './error.types'
@@ -30,6 +32,192 @@ describe('computeRawError', () => {
     expect(formatted.stack).toEqual(`TypeError: oh snap!
   at foo @ http://path/to/file.js:52:15
   at <anonymous> @ <anonymous>:3:1`)
+  })
+
+  it('should format an error-like object like an Error instance', () => {
+    const error = new TypeError('oh snap!') as ErrorWithCause & { dd_fingerprint: string; dd_context: object }
+    error.stack = 'TypeError: oh snap!\n    at foo (http://path/to/file.js:52:15)'
+    const cause = new Error('root cause')
+    cause.stack = 'Error: root cause\n    at root (http://path/to/cause.js:10:2)'
+    mockSourceCodeContext({
+      [error.stack]: { ddDebugId: 'error-debug-id' },
+      [cause.stack]: { ddDebugId: 'cause-debug-id' },
+    })
+    error.cause = cause
+    error.dd_fingerprint = 'my-fingerprint'
+    error.dd_context = { foo: 'bar' }
+    const errorLike = {
+      name: error.name,
+      message: error.message,
+      stack: error.stack,
+      cause: {
+        name: cause.name,
+        message: cause.message,
+        stack: cause.stack,
+      },
+      dd_fingerprint: error.dd_fingerprint,
+      dd_context: error.dd_context,
+    }
+    const params = { ...DEFAULT_RAW_ERROR_PARAMS, handling: ErrorHandling.HANDLED }
+
+    const formatted = computeRawError({ ...params, originalError: errorLike })
+
+    expect(formatted).toEqual({ ...computeRawError({ ...params, originalError: error }), originalError: errorLike })
+    expect(formatted.originalError).toBe(errorLike)
+  })
+
+  it('should extract a fingerprint independently of Error fields', () => {
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError: { dd_fingerprint: 42 },
+      handling: ErrorHandling.HANDLED,
+    })
+
+    expect(formatted.fingerprint).toBe('42')
+  })
+
+  it('should format an error-like object without a stack', () => {
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError: { name: 'TypeError', message: 'oh snap!' },
+      handling: ErrorHandling.HANDLED,
+    })
+
+    expect(formatted.message).toBe('oh snap!')
+    expect(formatted.type).toBe('TypeError')
+    expect(formatted.stack).toBe(NO_ERROR_STACK_PRESENT_MESSAGE)
+  })
+
+  it.each([
+    {
+      stack: 'TypeError: request failed\n    at report (http://path/to/file.js:52:15)',
+      expectedFrame: 'report @ http://path/to/file.js:52:15',
+    },
+    { stack: undefined, expectedFrame: 'undefined @ http://path/to/fallback.js:12:3' },
+    { stack: 'not a stack trace', expectedFrame: 'undefined @ http://path/to/fallback.js:12:3' },
+  ])('should preserve error-like details with an onerror fallback: %j', ({ stack, expectedFrame }) => {
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError: { name: 'TypeError', message: 'request failed', stack },
+      stackTrace: computeStackTraceFromOnErrorMessage('Uncaught [object Object]', 'http://path/to/fallback.js', 12, 3),
+      handling: ErrorHandling.UNHANDLED,
+    })
+
+    expect(formatted.message).toBe('request failed')
+    expect(formatted.type).toBe('TypeError')
+    expect(formatted.stack).toBe(`TypeError: request failed\n  at ${expectedFrame}`)
+  })
+
+  it.each([
+    { testCase: 'null prototype', prototype: null },
+    { testCase: 'ordinary prototype', prototype: Object.prototype },
+    {
+      testCase: 'throwing toString',
+      prototype: {
+        toString() {
+          throw new Error('Do not coerce the error')
+        },
+      },
+    },
+  ])('should parse error-like records without coercion: $testCase', ({ prototype }) => {
+    const fields = {
+      name: 'Error',
+      message: 'request @http://path/to/header.js:1:2',
+      stack: 'Error: request @http://path/to/header.js:1:2\n    at report (http://path/to/file.js:52:15)',
+    }
+    const cause = Object.setPrototypeOf({ ...fields }, prototype)
+    const originalError = Object.setPrototypeOf({ ...fields, cause }, prototype)
+
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError,
+      handling: ErrorHandling.HANDLED,
+    })
+
+    const expectedStack = 'Error: request @http://path/to/header.js:1:2\n  at report @ http://path/to/file.js:52:15'
+    expect(formatted.message).toBe(fields.message)
+    expect(formatted.stack).toBe(expectedStack)
+    expect(formatted.causes?.[0].stack).toBe(expectedStack)
+    expect(formatted.originalError).toBe(originalError)
+  })
+
+  it.each([true, false])(
+    'should not duplicate a large stackless error message with useFallbackStack=%s',
+    (useFallbackStack) => {
+      const message = 'a'.repeat(150 * 1024)
+      const formatted = computeRawError({
+        ...DEFAULT_RAW_ERROR_PARAMS,
+        originalError: { name: 'Error', message },
+        handling: ErrorHandling.HANDLED,
+        useFallbackStack,
+      })
+
+      expect(formatted.message).toBe(message)
+      expect(formatted.stack).toBe(useFallbackStack ? NO_ERROR_STACK_PRESENT_MESSAGE : undefined)
+      expect(JSON.stringify({ message: formatted.message, stack: formatted.stack }).length).toBeLessThan(256 * 1024)
+    }
+  )
+
+  it('should preserve the message of an error-like object with an empty name', () => {
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError: { name: '', message: 'request failed' },
+      handling: ErrorHandling.HANDLED,
+    })
+
+    expect(formatted.message).toBe('request failed')
+  })
+
+  it.each(['getter', 'conversion'])('should omit an unreadable fingerprint: %s', (testCase) => {
+    const originalError = { name: 'Error', message: 'report me' }
+    Object.defineProperty(
+      originalError,
+      'dd_fingerprint',
+      testCase === 'getter'
+        ? {
+            get() {
+              throw new Error('Cannot read fingerprint')
+            },
+          }
+        : { value: { toString: null } }
+    )
+
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError,
+      handling: ErrorHandling.HANDLED,
+    })
+
+    expect(formatted.message).toBe('report me')
+    expect(formatted.fingerprint).toBeUndefined()
+  })
+
+  it('should format an error-like object with an empty message', () => {
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError: { name: 'Error', message: '', stack: '' },
+      handling: ErrorHandling.HANDLED,
+    })
+
+    expect(formatted.message).toBe('Empty message')
+  })
+
+  it.each([
+    { message: 'foo' },
+    { name: 'Error' },
+    { name: 42, message: 'foo' },
+    { name: 'Error', message: 42 },
+    { name: 'Error', message: 'foo', stack: 42 },
+  ])('should serialize objects with incomplete or invalid Error fields: %j', (originalError) => {
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError,
+      handling: ErrorHandling.HANDLED,
+    })
+
+    expect(formatted.message).toBe(`Uncaught ${JSON.stringify(originalError)}`)
+    expect(formatted.type).toBeUndefined()
+    expect(formatted.stack).toBe(NO_ERROR_STACK_PRESENT_MESSAGE)
   })
 
   it('should format an error instance with an empty message', () => {
@@ -352,17 +540,56 @@ describe('computeRawError', () => {
       })
     })
 
-    it('should stop chain after non-Error cause', () => {
+    it('should follow cause properties independently of Error fields', () => {
       const error = new Error('main') as ErrorWithCause
-      error.cause = { value: 'data', cause: new Error('ignored') }
+      error.cause = { value: 'data', cause: new Error('root cause') }
       const formatted = computeRawError({
         ...DEFAULT_RAW_ERROR_PARAMS,
         originalError: error,
         handling: ErrorHandling.HANDLED,
       })
-      expect(formatted.causes?.length).toBe(1)
+      expect(formatted.causes?.length).toBe(2)
       expect(formatted.causes?.[0].message).toContain('"value":"data"')
       expect(formatted.causes?.[0].type).toBeUndefined()
+      expect(formatted.causes?.[1].message).toBe('root cause')
+      expect(formatted.causes?.[1].type).toBe('Error')
+    })
+
+    it('should extract causes from an object without Error fields', () => {
+      const formatted = computeRawError({
+        ...DEFAULT_RAW_ERROR_PARAMS,
+        originalError: { cause: { name: 'Error', message: 'root cause' } },
+        handling: ErrorHandling.HANDLED,
+      })
+
+      expect(formatted.causes).toEqual([
+        { message: 'root cause', type: 'Error', stack: undefined, source: ErrorSource.CUSTOM },
+      ])
+    })
+
+    it.each([true, false])('should stop at an unreadable cause and preserve the report: root=%s', (atRoot) => {
+      const unreadable = Object.defineProperty({ name: 'Error', message: 'unreadable cause' }, 'cause', {
+        get() {
+          throw new Error('Cannot read cause')
+        },
+      })
+      const originalError = atRoot ? unreadable : { name: 'Error', message: 'outer error', cause: unreadable }
+
+      const formatted = computeRawError({
+        ...DEFAULT_RAW_ERROR_PARAMS,
+        originalError,
+        handling: ErrorHandling.HANDLED,
+      })
+
+      expect(formatted.message).toBe(originalError.message)
+      expect(formatted.originalError).toBe(originalError)
+      if (atRoot) {
+        expect(formatted.causes).toBeUndefined()
+      } else {
+        expect(formatted.causes).toEqual([
+          { message: 'unreadable cause', type: 'Error', stack: undefined, source: ErrorSource.CUSTOM },
+        ])
+      }
     })
 
     it('should handle null cause', () => {

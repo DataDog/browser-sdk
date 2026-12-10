@@ -293,8 +293,12 @@ export interface RumPublicApi extends PublicApi {
    * See [Send RUM Custom Actions](https://docs.datadoghq.com/real_user_monitoring/guide/send-rum-custom-actions) for further information.
    *
    * @category Data Collection
-   * @param error - Error. Favor sending a [Javascript Error](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error) to have a stack trace attached to the error event.
+   * @param error - Error instance or object with string `name` and `message` properties and an optional string `stack`. Other values are serialized as the error message.
    * @param context - Context of the error
+   * @example
+   * ```ts
+   * datadogRum.addError({ name: 'Error', message: 'Something went wrong', stack: errorStack })
+   * ```
    */
   addError: (error: unknown, context?: object) => void
 
