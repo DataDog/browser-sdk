@@ -111,7 +111,21 @@ function readNonEmptyString(value: unknown, maxLength: number): string | undefin
   if (!trimmed) {
     return undefined
   }
-  return trimmed.length <= maxLength ? trimmed : Array.from(trimmed).slice(0, maxLength).join('')
+  if (trimmed.length <= maxLength) {
+    return trimmed
+  }
+
+  let end = 0
+  let remaining = maxLength
+  for (const codePoint of trimmed) {
+    if (remaining === 0) {
+      break
+    }
+    end += codePoint.length
+    remaining -= 1
+  }
+
+  return trimmed.slice(0, end)
 }
 
 function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
