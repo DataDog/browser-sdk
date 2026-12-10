@@ -1615,7 +1615,7 @@ describe('preStartRum', () => {
 
       onInitOptions.addEvent(START_TIME, EVENT, DOMAIN_CONTEXT)
 
-      expect(addEventSpy).toHaveBeenCalledTimes(1)
+      expect(addEventSpy).toHaveBeenCalledExactlyOnceWith(START_TIME, EVENT, DOMAIN_CONTEXT)
     })
 
     it('keeps the order with public API calls made before RUM starts', async () => {
