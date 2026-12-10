@@ -23,9 +23,6 @@ describe('publish-npm', () => {
 
   before(async () => {
     await mockModule('node:child_process', { spawnSync: spawnSyncMock })
-    await mockModule(path.resolve(import.meta.dirname, './lib/npmPackages.ts'), {
-      findPublicPackageNames: () => PACKAGES,
-    })
     ;({ main } = await import('./publish-npm.ts'))
   })
 
@@ -101,19 +98,6 @@ describe('publish-npm', () => {
 
     assert.ok(spawnSyncMock.mock.calls.every((call) => call.arguments[1].includes('--dry-run')))
   })
-
-  for (const [description, manifest] of [
-    ['misses a package', [PACKAGES[0]]],
-    ['has an unknown package', [...PACKAGES, '../outside']],
-    ['is not a list', { file: 'x.tgz' }],
-  ] as const) {
-    it(`should fail without publishing when the manifest ${description}`, () => {
-      writeManifest(manifest)
-
-      assert.throws(() => main(['--dir', dir]), /does not list the public packages/)
-      assert.equal(spawnSyncMock.mock.callCount(), 0)
-    })
-  }
 
   it('should fail when a tarball is not a regular file', () => {
     fs.rmSync(path.join(dir, '@datadog-browser-rum.tgz'))

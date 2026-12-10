@@ -83,6 +83,16 @@ jobs:
       id-token: write
 
     steps:
+      # Also in this job: a re-run of this job alone does not run the check of the `pack` job
+      - name: Check caller
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          if [ "$TRIGGERING_ACTOR" != 'dd-octo-sts[bot]' ]; then
+            echo "Expected to be started by dd-octo-sts[bot] (GitLab step-6_publish-npm), got $TRIGGERING_ACTOR"
+            exit 1
+          fi
+
       - name: Check out code at tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
