@@ -31,8 +31,11 @@ const UNKNOWN_FUNCTION = '?'
 export function computeStackTrace(ex: unknown): StackTrace {
   const stack: StackFrame[] = []
 
+  const name = tryToGetString(ex, 'name')
+  const message = tryToGetString(ex, 'message')
   let stackProperty = tryToGetString(ex, 'stack')
-  const exString = String(ex)
+  const exString =
+    name !== undefined && message !== undefined ? Error.prototype.toString.call({ name, message }) : String(ex)
   if (stackProperty?.startsWith(exString)) {
     stackProperty = stackProperty.slice(exString.length)
   }
@@ -74,8 +77,8 @@ export function computeStackTrace(ex: unknown): StackTrace {
   }
 
   return {
-    message: tryToGetString(ex, 'message'),
-    name: tryToGetString(ex, 'name'),
+    message,
+    name,
     stack,
   }
 }

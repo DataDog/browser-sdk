@@ -40,7 +40,12 @@ function computeErrorBase({
     source,
     type: stackTrace ? stackTrace.name : undefined,
     message: computeMessage(stackTrace, isErrorLike(originalError), nonErrorPrefix, originalError),
-    stack: stackTrace ? toStackTraceString(stackTrace) : useFallbackStack ? NO_ERROR_STACK_PRESENT_MESSAGE : undefined,
+    stack:
+      stackTrace && (stackTrace.stack.length > 0 || isError(originalError))
+        ? toStackTraceString(stackTrace)
+        : useFallbackStack
+          ? NO_ERROR_STACK_PRESENT_MESSAGE
+          : undefined,
   }
 }
 
@@ -60,12 +65,21 @@ export function flattenErrorCauses(error: {
   cause: unknown
 }): Array<{ originalError: unknown; stackTrace: StackTrace | undefined }> {
   const chain: Array<{ originalError: unknown; stackTrace: StackTrace | undefined }> = []
-  let current: unknown = error.cause
+  let parent: unknown = error
 
-  while (current !== undefined && current !== null && chain.length < 10) {
+  while (chain.length < 10) {
+    let current: unknown
+    try {
+      current = hasCause(parent) ? parent.cause : undefined
+    } catch {
+      break
+    }
+    if (current === undefined || current === null) {
+      break
+    }
     const stackTrace = isErrorLike(current) ? computeStackTrace(current) : undefined
     chain.push({ originalError: current, stackTrace })
-    current = hasCause(current) ? current.cause : undefined
+    parent = current
   }
 
   return chain
@@ -82,7 +96,10 @@ export function computeRawError({
   source,
   handling,
 }: RawErrorParams): RawError {
-  const errorStackTrace = stackTrace ?? (isErrorLike(originalError) ? computeStackTrace(originalError) : undefined)
+  const errorStackTrace = isErrorLike(originalError) ? computeStackTrace(originalError) : stackTrace
+  if (errorStackTrace?.stack.length === 0 && stackTrace) {
+    errorStackTrace.stack = stackTrace.stack
+  }
 
   const errorCauses = hasCause(originalError) ? flattenErrorCauses(originalError) : []
 
@@ -118,9 +135,8 @@ function computeMessage(
   nonErrorPrefix: NonErrorPrefix | undefined,
   originalError: unknown
 ) {
-  // Favor stackTrace message only if tracekit has really been able to extract something meaningful (message + name)
-  // TODO rework tracekit integration to avoid scattering error building logic
-  return stackTrace?.message && stackTrace?.name
+  // Error-like inputs can have a meaningful message even when their name is empty.
+  return stackTrace?.message && (stackTrace.name || isErrorLike)
     ? stackTrace.message
     : !isErrorLike
       ? nonErrorPrefix
@@ -130,9 +146,13 @@ function computeMessage(
 }
 
 export function tryToGetFingerprint(originalError: unknown) {
-  return isIndexableObject(originalError) && 'dd_fingerprint' in originalError
-    ? String(originalError.dd_fingerprint)
-    : undefined
+  try {
+    return isIndexableObject(originalError) && 'dd_fingerprint' in originalError
+      ? String(originalError.dd_fingerprint)
+      : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export function tryToGetErrorContext(originalError: unknown) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { clocksNow } from '@datadog/js-core/time'
 import type { StackTrace } from '../../tools/stackTrace/computeStackTrace'
+import { computeStackTraceFromOnErrorMessage } from '../../tools/stackTrace/computeStackTrace'
 import { mockSourceCodeContext, registerCleanupTask } from '../../../test'
 import { computeRawError, getFileFromStackTraceString, isError, NO_ERROR_STACK_PRESENT_MESSAGE } from './error'
 import type { RawErrorCause, ErrorWithCause } from './error.types'
@@ -84,7 +85,111 @@ describe('computeRawError', () => {
 
     expect(formatted.message).toBe('oh snap!')
     expect(formatted.type).toBe('TypeError')
-    expect(formatted.stack).toBe('TypeError: oh snap!')
+    expect(formatted.stack).toBe(NO_ERROR_STACK_PRESENT_MESSAGE)
+  })
+
+  it.each([
+    {
+      stack: 'TypeError: request failed\n    at report (http://path/to/file.js:52:15)',
+      expectedFrame: 'report @ http://path/to/file.js:52:15',
+    },
+    { stack: undefined, expectedFrame: 'undefined @ http://path/to/fallback.js:12:3' },
+    { stack: 'not a stack trace', expectedFrame: 'undefined @ http://path/to/fallback.js:12:3' },
+  ])('should preserve error-like details with an onerror fallback: %j', ({ stack, expectedFrame }) => {
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError: { name: 'TypeError', message: 'request failed', stack },
+      stackTrace: computeStackTraceFromOnErrorMessage('Uncaught [object Object]', 'http://path/to/fallback.js', 12, 3),
+      handling: ErrorHandling.UNHANDLED,
+    })
+
+    expect(formatted.message).toBe('request failed')
+    expect(formatted.type).toBe('TypeError')
+    expect(formatted.stack).toBe(`TypeError: request failed\n  at ${expectedFrame}`)
+  })
+
+  it.each([
+    { testCase: 'null prototype', prototype: null },
+    { testCase: 'ordinary prototype', prototype: Object.prototype },
+    {
+      testCase: 'throwing toString',
+      prototype: {
+        toString() {
+          throw new Error('Do not coerce the error')
+        },
+      },
+    },
+  ])('should parse error-like records without coercion: $testCase', ({ prototype }) => {
+    const fields = {
+      name: 'Error',
+      message: 'request @http://path/to/header.js:1:2',
+      stack: 'Error: request @http://path/to/header.js:1:2\n    at report (http://path/to/file.js:52:15)',
+    }
+    const cause = Object.setPrototypeOf({ ...fields }, prototype)
+    const originalError = Object.setPrototypeOf({ ...fields, cause }, prototype)
+
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError,
+      handling: ErrorHandling.HANDLED,
+    })
+
+    const expectedStack = 'Error: request @http://path/to/header.js:1:2\n  at report @ http://path/to/file.js:52:15'
+    expect(formatted.message).toBe(fields.message)
+    expect(formatted.stack).toBe(expectedStack)
+    expect(formatted.causes?.[0].stack).toBe(expectedStack)
+    expect(formatted.originalError).toBe(originalError)
+  })
+
+  it.each([true, false])(
+    'should not duplicate a large stackless error message with useFallbackStack=%s',
+    (useFallbackStack) => {
+      const message = 'a'.repeat(150 * 1024)
+      const formatted = computeRawError({
+        ...DEFAULT_RAW_ERROR_PARAMS,
+        originalError: { name: 'Error', message },
+        handling: ErrorHandling.HANDLED,
+        useFallbackStack,
+      })
+
+      expect(formatted.message).toBe(message)
+      expect(formatted.stack).toBe(useFallbackStack ? NO_ERROR_STACK_PRESENT_MESSAGE : undefined)
+      expect(JSON.stringify({ message: formatted.message, stack: formatted.stack }).length).toBeLessThan(256 * 1024)
+    }
+  )
+
+  it('should preserve the message of an error-like object with an empty name', () => {
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError: { name: '', message: 'request failed' },
+      handling: ErrorHandling.HANDLED,
+    })
+
+    expect(formatted.message).toBe('request failed')
+  })
+
+  it.each(['getter', 'conversion'])('should omit an unreadable fingerprint: %s', (testCase) => {
+    const originalError = { name: 'Error', message: 'report me' }
+    Object.defineProperty(
+      originalError,
+      'dd_fingerprint',
+      testCase === 'getter'
+        ? {
+            get() {
+              throw new Error('Cannot read fingerprint')
+            },
+          }
+        : { value: { toString: null } }
+    )
+
+    const formatted = computeRawError({
+      ...DEFAULT_RAW_ERROR_PARAMS,
+      originalError,
+      handling: ErrorHandling.HANDLED,
+    })
+
+    expect(formatted.message).toBe('report me')
+    expect(formatted.fingerprint).toBeUndefined()
   })
 
   it('should format an error-like object with an empty message', () => {
@@ -458,8 +563,33 @@ describe('computeRawError', () => {
       })
 
       expect(formatted.causes).toEqual([
-        { message: 'root cause', type: 'Error', stack: 'Error: root cause', source: ErrorSource.CUSTOM },
+        { message: 'root cause', type: 'Error', stack: undefined, source: ErrorSource.CUSTOM },
       ])
+    })
+
+    it.each([true, false])('should stop at an unreadable cause and preserve the report: root=%s', (atRoot) => {
+      const unreadable = Object.defineProperty({ name: 'Error', message: 'unreadable cause' }, 'cause', {
+        get() {
+          throw new Error('Cannot read cause')
+        },
+      })
+      const originalError = atRoot ? unreadable : { name: 'Error', message: 'outer error', cause: unreadable }
+
+      const formatted = computeRawError({
+        ...DEFAULT_RAW_ERROR_PARAMS,
+        originalError,
+        handling: ErrorHandling.HANDLED,
+      })
+
+      expect(formatted.message).toBe(originalError.message)
+      expect(formatted.originalError).toBe(originalError)
+      if (atRoot) {
+        expect(formatted.causes).toBeUndefined()
+      } else {
+        expect(formatted.causes).toEqual([
+          { message: 'unreadable cause', type: 'Error', stack: undefined, source: ErrorSource.CUSTOM },
+        ])
+      }
     })
 
     it('should handle null cause', () => {
