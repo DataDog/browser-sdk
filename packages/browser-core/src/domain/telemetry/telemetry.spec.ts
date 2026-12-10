@@ -103,8 +103,8 @@ describe('telemetry', () => {
         )
 
         expect(await getTelemetryEvents()).toEqual([
-          jasmine.objectContaining({
-            telemetry: jasmine.objectContaining({
+          expect.objectContaining({
+            telemetry: expect.objectContaining({
               message: 'message',
               foo: 'bar',
               error: {

@@ -1,8 +1,6 @@
-import type { SessionManager } from '@datadog/browser-core'
+import type { SessionManager, addTelemetryDebug } from '@datadog/browser-core'
 import { isThenable } from '@datadog/browser-core'
-import type { BufferedObservable } from '@datadog/js-core/util'
-import type { addTelemetryDebug } from '@datadog/browser-core'
-import type { Context } from '@datadog/js-core/util'
+import type { BufferedObservable, Context } from '@datadog/js-core/util'
 import type { RumPublicApi } from '../boot/rumPublicApi'
 import type { StartRumResult } from '../boot/startRum'
 import type { RumInitConfiguration } from './configuration'
@@ -45,6 +43,20 @@ export interface RumPluginOnInitOptions {
    * @internal
    */
   registerCallQueue: (queue: BufferedObservable<() => void>) => void
+  /**
+   * Send a debug telemetry event. Calls are buffered until telemetry starts.
+   *
+   * @internal
+   */
+  addTelemetryDebug: typeof addTelemetryDebug
+  /**
+   * Send an error telemetry event. Accepts an Error instance or an error-like
+   * object with a string message and optional string name and stack.
+   * Stack frames are preserved without scrubbing. Calls are buffered until telemetry starts.
+   *
+   * @internal
+   */
+  addTelemetryError: (error: unknown, context?: Context) => void
 }
 
 /**
@@ -67,20 +79,6 @@ export interface OnRumStartOptions {
    * @internal
    */
   sessionManager: Pick<SessionManager, 'findSession' | 'findTrackedSession'>
-  /**
-   * Send a debug telemetry event.
-   *
-   * @internal
-   */
-  addTelemetryDebug?: typeof addTelemetryDebug
-  /**
-   * Send an error telemetry event. Accepts an Error instance or an error-like
-   * object with a string message and optional string name and stack.
-   * Stack frames are preserved without scrubbing.
-   *
-   * @internal
-   */
-  addTelemetryError?: (error: unknown, context?: Context) => void
 }
 
 /**

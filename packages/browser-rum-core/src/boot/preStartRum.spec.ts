@@ -13,6 +13,7 @@ import {
   startSessionManager,
   setCookie,
   deleteCookie,
+  addTelemetryDebug,
 } from '@datadog/browser-core'
 import type { Clock } from '@datadog/browser-core/test'
 import {
@@ -663,8 +664,41 @@ describe('preStartRum', () => {
             publicApi: PUBLIC_API,
             registerAssembleEventHook: expect.any(Function),
             registerEventCollectedHook: expect.any(Function),
+            addTelemetryDebug,
+            addTelemetryError: expect.any(Function),
           })
         )
+      })
+
+      it('buffers telemetry sent during onInit until telemetry starts', async () => {
+        const bridge = mockEventBridge()
+        const sendSpy = vi.spyOn(bridge, 'send')
+        const plugin: RumPlugin = {
+          name: 'a',
+          onInit: ({ addTelemetryDebug, addTelemetryError }) => {
+            addTelemetryDebug('plugin debug', { foo: 'bar' })
+            addTelemetryError(new Error('plugin error'), { foo: 'baz' })
+          },
+        }
+        const { strategy, doStartRumSpy, startTelemetrySpy } = createPreStartStrategyWithDefaults()
+        startTelemetrySpy.mockImplementation((...args) => {
+          const telemetry = startTelemetry(...args)
+          registerCleanupTask(() => telemetry.stop())
+          return telemetry
+        })
+
+        strategy.init(
+          { ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin], trackViewsManually: true, telemetrySampleRate: 100 },
+          PUBLIC_API
+        )
+
+        expect(doStartRumSpy).not.toHaveBeenCalled()
+        expect(sendSpy).not.toHaveBeenCalled()
+
+        await collectAsyncCalls(sendSpy, 2)
+
+        expect(sendSpy).toHaveBeenCalledWith(expect.stringMatching('plugin debug'))
+        expect(sendSpy).toHaveBeenCalledWith(expect.stringMatching('plugin error'))
       })
 
       it('plugins can edit the init configuration prior to validation', async () => {

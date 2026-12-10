@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest'
 import { isErrorLike } from './isError'
 
 describe('isErrorLike', () => {
