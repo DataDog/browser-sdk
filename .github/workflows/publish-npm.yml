@@ -12,9 +12,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: publish-npm
-  cancel-in-progress: false
+# No concurrency group: a run can replace a pending run of the same group, and the GitLab job would
+# then see a cancelled run. Two runs do not conflict: a version already on npm is skipped.
 
 # The total of the job timeouts is shorter than the wait of publish-npm-on-github.ts, so that the
 # GitLab job sees the conclusion.
@@ -24,6 +23,17 @@ jobs:
     timeout-minutes: 20
 
     steps:
+      # Only the GitLab deploy pipeline starts this workflow, with a dd-octo-sts token, after the CDN
+      # deployment and the cordon check.
+      - name: Check caller
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          if [ "$TRIGGERING_ACTOR" != 'dd-octo-sts[bot]' ]; then
+            echo "Expected to be started by dd-octo-sts[bot] (GitLab step-6_publish-npm), got $TRIGGERING_ACTOR"
+            exit 1
+          fi
+
       - name: Check out code at tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
