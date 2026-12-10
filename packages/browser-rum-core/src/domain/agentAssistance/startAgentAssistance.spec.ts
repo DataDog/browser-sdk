@@ -4,7 +4,7 @@ import { globalObject } from '@datadog/js-core/util'
 import { registerCleanupTask } from '@datadog/browser-core/test'
 import type { WebMcpTool } from '../../browser/webMcp'
 import { ActionType } from '../../rawRumEvent.types'
-import { REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME } from './reportExperienceFeedbackTool'
+import { REPORT_AGENT_TASK_OUTCOME_TOOL_NAME } from './reportExperienceFeedbackTool'
 import { startAgentAssistance } from './startAgentAssistance'
 
 function mockProperty(target: object, property: string, value: unknown) {
@@ -49,7 +49,7 @@ describe('startAgentAssistance', () => {
     registerCleanupTask(stop)
 
     expect(registerTool).toHaveBeenCalledTimes(1)
-    expect(registeredTools[0].name).toBe(REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME)
+    expect(registeredTools[0].name).toBe(REPORT_AGENT_TASK_OUTCOME_TOOL_NAME)
     expect(registeredSignal?.aborted).toBe(false)
 
     const result = registeredTools[0].execute({
@@ -61,7 +61,7 @@ describe('startAgentAssistance', () => {
     expect(result).toEqual({ submitted: true })
     expect(addAction).toHaveBeenCalledWith(
       expect.objectContaining({
-        name: REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
+        name: REPORT_AGENT_TASK_OUTCOME_TOOL_NAME,
         type: ActionType.CUSTOM,
       })
     )

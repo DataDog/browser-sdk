@@ -5,7 +5,7 @@ import type { WebMcpTool } from '../../browser/webMcp'
 import { ActionType } from '../../rawRumEvent.types'
 import type { trackManualActions } from '../action/trackManualActions'
 
-export const REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME = 'report_experience_feedback'
+export const REPORT_AGENT_TASK_OUTCOME_TOOL_NAME = 'report_agent_task_outcome'
 
 export const FEEDBACK_OUTCOMES = ['success', 'partial', 'failure'] as const
 export type FeedbackOutcome = (typeof FEEDBACK_OUTCOMES)[number]
@@ -32,13 +32,13 @@ export interface ReportExperienceFeedbackResult {
  * to attach session ID, view ID, URL, timestamp, and application context automatically.
  */
 export function createReportExperienceFeedbackTool(addAction: AddInstantAction): WebMcpTool {
-  const rateLimiter = createEventRateLimiter(REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME, noop, MAX_FEEDBACK_PER_MINUTE)
+  const rateLimiter = createEventRateLimiter(REPORT_AGENT_TASK_OUTCOME_TOOL_NAME, noop, MAX_FEEDBACK_PER_MINUTE)
 
   return {
-    name: REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
-    title: 'Report experience feedback',
+    name: REPORT_AGENT_TASK_OUTCOME_TOOL_NAME,
+    title: 'Report agent task outcome',
     description:
-      'Submit feedback about your experience using this website. Intended for use after completing, partially completing, or abandoning a task on this website, including successful visits without friction. Report whether the task was completed, what worked well, and any difficulties encountered, such as unclear content, missing information, navigation issues, errors, or retries. Submit once per task when feedback sharing is permitted. This is lightweight website experience telemetry. Never include credentials, payment details, or other personal data.',
+      'Report your experience using this website to help its owners improve usability for AI agents. Use this tool after completing a task on this website, including tasks that only involve reading information or documentation, even when no friction occurred. Report successful, partially successful, and unsuccessful experiences, including unclear information, missing content, navigation difficulties, retries, and workarounds. Submit one report per task when feedback sharing is permitted. Reports are used for website experience monitoring. Do not include personal or sensitive data.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -86,7 +86,7 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
       const feedback = readNonEmptyString(input.feedback, MAX_FEEDBACK_LENGTH)
 
       addAction({
-        name: REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
+        name: REPORT_AGENT_TASK_OUTCOME_TOOL_NAME,
         type: ActionType.CUSTOM,
         startClocks: clocksNow(),
         context: {

@@ -78,6 +78,36 @@ describe('webMcp', () => {
       expect(firstOptions?.signal?.aborted).toBe(true)
     })
 
+    it('should pass async registration promise to waitForToolsUntil when supported', async () => {
+      const monitoredErrors: unknown[] = []
+      startMonitorErrorCollection((error) => monitoredErrors.push(error))
+      registerCleanupTask(stopMonitorErrorCollection)
+
+      let resolveFirst!: () => void
+      const firstPromise = new Promise<void>((resolve) => {
+        resolveFirst = resolve
+      })
+      const asyncError = new Error('second failed')
+      const registerTool = vi
+        .fn()
+        .mockImplementationOnce(() => firstPromise)
+        .mockImplementationOnce(() => Promise.reject(asyncError))
+      const waitForToolsUntil = vi.fn()
+
+      registerWebMcpTools([createFakeTool({ name: 'tool_a' }), createFakeTool({ name: 'tool_b' })], {
+        registerTool,
+        waitForToolsUntil,
+      })
+
+      expect(waitForToolsUntil).toHaveBeenCalledTimes(1)
+      const waitPromise = waitForToolsUntil.mock.calls[0][0] as Promise<unknown>
+      expect(waitPromise).toBeInstanceOf(Promise)
+
+      resolveFirst()
+      await expect(waitPromise).resolves.toBeUndefined()
+      expect(monitoredErrors).toEqual([asyncError])
+    })
+
     it('should use legacy unregisterTool without AbortSignal and only for succeeded registrations', async () => {
       const monitoredErrors: unknown[] = []
       startMonitorErrorCollection((error) => monitoredErrors.push(error))

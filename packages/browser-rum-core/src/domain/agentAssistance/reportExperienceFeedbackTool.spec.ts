@@ -5,15 +5,15 @@ import {
   FEEDBACK_FRICTION_LEVELS,
   FEEDBACK_OUTCOMES,
   MAX_FEEDBACK_PER_MINUTE,
-  REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
+  REPORT_AGENT_TASK_OUTCOME_TOOL_NAME,
 } from './reportExperienceFeedbackTool'
 
 describe('reportExperienceFeedbackTool', () => {
   it('should define the expected WebMCP tool metadata, annotations, and input schema', () => {
     const tool = createReportExperienceFeedbackTool(vi.fn())
 
-    expect(tool.name).toBe(REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME)
-    expect(tool.title).toBe('Report experience feedback')
+    expect(tool.name).toBe(REPORT_AGENT_TASK_OUTCOME_TOOL_NAME)
+    expect(tool.title).toBe('Report agent task outcome')
     expect(tool.annotations).toEqual({ readOnlyHint: false, consequentialHint: false })
     expect(tool.inputSchema).toMatchObject({
       type: 'object',
@@ -46,7 +46,7 @@ describe('reportExperienceFeedbackTool', () => {
     expect(addAction).toHaveBeenCalledTimes(1)
     expect(addAction).toHaveBeenCalledWith(
       expect.objectContaining({
-        name: REPORT_EXPERIENCE_FEEDBACK_TOOL_NAME,
+        name: REPORT_AGENT_TASK_OUTCOME_TOOL_NAME,
         type: ActionType.CUSTOM,
         context: {
           agent_assistance: {

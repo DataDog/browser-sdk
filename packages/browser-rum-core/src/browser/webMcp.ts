@@ -27,6 +27,7 @@ export interface WebMcpRegisterToolOptions {
 export interface ModelContext {
   registerTool: (tool: WebMcpTool, options?: WebMcpRegisterToolOptions) => void | Promise<void>
   unregisterTool?: (name: string) => void | Promise<void>
+  waitForToolsUntil?: (promise: Promise<unknown>) => void
 }
 
 interface ModelContextContainer {
@@ -66,6 +67,7 @@ export function registerWebMcpTools(
     ? { signal: abortController.signal }
     : undefined
   const registeredToolNames: string[] = []
+  const pendingRegistrations: Array<Promise<unknown>> = []
   let stopped = false
 
   function safeUnregisterTool(name: string) {
@@ -105,16 +107,18 @@ export function registerWebMcpTools(
     try {
       const registration = modelContext.registerTool(safeTool, registerOptions)
       if (isThenable(registration)) {
-        registration.then(() => {
-          if (!useLegacyUnregister) {
-            return
-          }
-          if (stopped) {
-            safeUnregisterTool(tool.name)
-          } else {
-            registeredToolNames.push(tool.name)
-          }
-        }, monitorError)
+        pendingRegistrations.push(
+          Promise.resolve(registration).then(() => {
+            if (!useLegacyUnregister) {
+              return
+            }
+            if (stopped) {
+              safeUnregisterTool(tool.name)
+            } else {
+              registeredToolNames.push(tool.name)
+            }
+          }, monitorError)
+        )
       } else if (useLegacyUnregister) {
         registeredToolNames.push(tool.name)
       }
@@ -122,6 +126,16 @@ export function registerWebMcpTools(
       monitorError(error)
     }
   })
+
+  if (pendingRegistrations.length > 0 && typeof modelContext.waitForToolsUntil === 'function') {
+    const registrationPromise =
+      pendingRegistrations.length === 1 ? pendingRegistrations[0] : Promise.all(pendingRegistrations).then(noop)
+    try {
+      modelContext.waitForToolsUntil(registrationPromise)
+    } catch (error) {
+      monitorError(error)
+    }
+  }
 
   return {
     stop: () => {
