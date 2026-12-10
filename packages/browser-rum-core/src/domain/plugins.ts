@@ -34,13 +34,14 @@ export interface RumPluginOnInitOptions {
   /**
    * Add an event to the RUM browser SDK. Calls made before RUM starts are buffered and replayed,
    * in order with the RUM API calls made before start, once it starts. Calls made after that are
-   * forwarded directly.
+   * forwarded directly. The buffer is shared with the RUM API calls and keeps the last 500 calls.
    */
   addEvent: StartRumResult['addEvent']
   /**
    * Add a custom error to the RUM browser SDK. Calls made before RUM starts are buffered and
    * replayed, in order with the RUM API calls made before start, once it starts. Calls made after
-   * that are forwarded directly.
+   * that are forwarded directly. The buffer is shared with the RUM API calls and keeps the last 500
+   * calls.
    */
   addError: StartRumResult['addError']
   /**
