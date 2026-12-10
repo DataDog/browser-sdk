@@ -401,6 +401,8 @@ export function createPreStartStrategy(
         registerAssembleEventHook: hooks.assembleEvent.register,
         registerEventCollectedHook: hooks.eventCollected.register,
         isTrackingConsentGranted: trackingConsentState.isGranted,
+        addEvent: (...args) => bufferApiCalls.notify((startRumResult) => startRumResult.addEvent(...args)),
+        addError: (error) => bufferApiCalls.notify((startRumResult) => startRumResult.addError(error)),
         registerCallQueue,
       }
       const shouldContinue = callPluginsOnInit(initConfiguration.plugins, onInitOptions)

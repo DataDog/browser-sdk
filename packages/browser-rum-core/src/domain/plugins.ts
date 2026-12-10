@@ -32,6 +32,18 @@ export interface RumPluginOnInitOptions {
    */
   isTrackingConsentGranted: () => boolean
   /**
+   * Add an event to the RUM browser SDK. Calls made before RUM starts are buffered and replayed,
+   * in order with the RUM API calls made before start, once it starts. Calls made after that are
+   * forwarded directly.
+   */
+  addEvent: StartRumResult['addEvent']
+  /**
+   * Add a custom error to the RUM browser SDK. Calls made before RUM starts are buffered and
+   * replayed, in order with the RUM API calls made before start, once it starts. Calls made after
+   * that are forwarded directly.
+   */
+  addError: StartRumResult['addError']
+  /**
    * Register a queue of calls the plugin made before RUM started. RUM runs the queued calls once it
    * has started, in a microtask right after the API calls made before start. Calls notified after
    * that run synchronously. Registering the same queue again does nothing. The plugin creates and
