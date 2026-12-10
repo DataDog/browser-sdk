@@ -1,5 +1,5 @@
 import { getCurrentJasmineSpec } from './getCurrentJasmineSpec'
-import { failTestOnceEnded } from './registerCleanupTask'
+import { getTestFailureReporter } from './registerCleanupTask'
 
 interface Spy<Args extends unknown[]> {
   mock: { calls: Args[] }
@@ -13,6 +13,7 @@ export function collectAsyncCalls<Args extends unknown[]>(spy: Spy<Args>, expect
       return
     }
 
+    const failTestOnceEnded = getTestFailureReporter()
     let extraCallError: Error | undefined
 
     const checkCalls = () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mockClock } from './mockClock'
 
 describe('mockClock', () => {
@@ -53,5 +53,18 @@ describe('mockClock', () => {
 
     expect(elapsedInTimer).toBeCloseTo(0.9)
     expect(performance.now() - start).toBeCloseTo(1.1)
+  })
+
+  it('runs timers once decimal ticks add up to their delay', () => {
+    const clock = mockClock()
+    const callback = vi.fn()
+    setTimeout(callback, 2)
+
+    clock.tick(1)
+    clock.tick(0.3)
+    clock.tick(0.6)
+    clock.tick(0.1)
+
+    expect(callback).toHaveBeenCalledTimes(1)
   })
 })

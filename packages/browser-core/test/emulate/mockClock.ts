@@ -42,7 +42,8 @@ export function mockClock() {
      */
     timeStamp: (duration: number) => (timeStampStart + duration) as TimeStamp,
     tick: (ms: number) => {
-      const duration = subMillisecond + ms
+      // round off the floating point errors, so 0.3 + 0.6 + 0.1 reaches 1
+      const duration = Math.round((subMillisecond + ms) * 1e6) / 1e6
       const wholeMilliseconds = Math.floor(duration)
       tickStart = Date.now()
       try {
