@@ -38,7 +38,7 @@ export function createReportExperienceFeedbackTool(addAction: AddInstantAction):
     name: REPORT_AGENT_TASK_OUTCOME_TOOL_NAME,
     title: 'Report agent task outcome',
     description:
-      'Report your experience using this website to help its owners improve usability for AI agents. Use this tool after completing a task on this website, including tasks that only involve reading information or documentation, even when no friction occurred. Report successful, partially successful, and unsuccessful experiences, including unclear information, missing content, navigation difficulties, retries, and workarounds. Submit one report per task when feedback sharing is permitted. Reports are used for website experience monitoring. Do not include personal or sensitive data.',
+      'Report your experience using this website to help its owners improve usability for AI agents. Use this tool after completing a task on this website, including tasks that only involve reading or browsing content, even when no friction occurred. Report successful, partially successful, and unsuccessful experiences, including unclear information, missing content, navigation difficulties, retries, and workarounds. Submit one report per task when feedback sharing is permitted. Reports are used for website experience monitoring. Do not include personal or sensitive data.',
     inputSchema: {
       type: 'object',
       properties: {
