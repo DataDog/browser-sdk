@@ -260,6 +260,17 @@ describe('rum public api', () => {
   })
 
   describe('init', () => {
+    it('calls all plugin onInit callbacks synchronously even when one returns a promise', () => {
+      const { rumPublicApi } = makeRumPublicApiWithDefaults()
+      const asyncPlugin = { name: 'async', onInit: vi.fn().mockReturnValue(Promise.resolve()) }
+      const syncPlugin = { name: 'sync', onInit: vi.fn() }
+
+      rumPublicApi.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [asyncPlugin, syncPlugin] })
+
+      expect(asyncPlugin.onInit).toHaveBeenCalledTimes(1)
+      expect(syncPlugin.onInit).toHaveBeenCalledTimes(1)
+    })
+
     describe('deflate worker', () => {
       let rumPublicApi: RumPublicApi
       let recorderApiOnRumStartSpy: Mock<RecorderApi['onRumStart']>
