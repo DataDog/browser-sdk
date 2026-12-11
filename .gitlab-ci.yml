@@ -242,8 +242,6 @@ unit:
   script:
     - yarn
     - node ./scripts/test/run-with-test-optimization.ts unit yarn test:unit
-  after_script:
-    - node ./scripts/test/export-test-result.ts unit --skip-junit
 
 e2e:
   extends:

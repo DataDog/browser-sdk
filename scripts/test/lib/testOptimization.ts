@@ -20,5 +20,8 @@ export function getTestOptimizationEnvironment(sessionName: string): Record<stri
     // The e2e test apps send their RUM events to a local intake, so linking them to the tests is
     // useless: don't wait for RUM to flush its events after each test
     DD_CIVISIBILITY_RUM_FLUSH_WAIT_MILLIS: '0',
+    // dd-trace uploads the coverage report when the Code Coverage setting is on. Keep the flags the
+    // `datadog-ci coverage upload` command used, so the coverage history stays grouped the same way.
+    DD_CODE_COVERAGE_FLAGS: `service:browser-sdk,env:ci,test.type:${sessionName}`,
   }
 }
