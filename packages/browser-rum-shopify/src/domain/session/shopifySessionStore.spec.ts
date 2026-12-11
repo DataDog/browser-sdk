@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import {
   createTrackingConsentState,
   SESSION_STORE_KEY,
@@ -6,7 +6,13 @@ import {
   stopSessionManager,
   TrackingConsent,
 } from '@datadog/browser-core'
-import { LOW_HASH_UUID, mockBaseConfiguration, mockClock, registerCleanupTask } from '@datadog/browser-core/test'
+import {
+  LOW_HASH_UUID,
+  mockBaseConfiguration,
+  mockClock,
+  mockCookies,
+  registerCleanupTask,
+} from '@datadog/browser-core/test'
 import { createFakeShopifyCookie } from '../../../test/mockShopifyCookie'
 import { mockShopifyGlobal } from '../../../test/mockShopifyGlobal'
 import { createShopifyAppPixelSessionStore } from './shopifySessionStore'
@@ -28,11 +34,10 @@ describe('Shopify session store', () => {
   }
 
   function spyOnDocumentCookie() {
-    const getDocumentCookie = vi.spyOn(document, 'cookie', 'get').mockReturnValue('')
-    const setDocumentCookie = vi.spyOn(document, 'cookie', 'set').mockReturnValue(undefined)
+    const { getter, setter } = mockCookies()
     return () => {
-      expect(getDocumentCookie).not.toHaveBeenCalled()
-      expect(setDocumentCookie).not.toHaveBeenCalled()
+      expect(getter).not.toHaveBeenCalled()
+      expect(setter).not.toHaveBeenCalled()
     }
   }
 
