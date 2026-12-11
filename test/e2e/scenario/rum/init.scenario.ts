@@ -414,6 +414,20 @@ test.describe('Service workers Rum', () => {
     })
 })
 
+test.describe('Web workers Rum', () => {
+  // Only checks that the app pixel SDK starts in a worker without using an unguarded browser API.
+  createTest('dedicated web worker with worker rum')
+    .withWorker(createWorker({ dedicated: true, importScripts: true }).withShopifyAppPixel())
+    .run(async ({ flushEvents, intakeRegistry, evaluateInWorker }) => {
+      await evaluateInWorker(() => {
+        self.DD_RUM!.startView()
+      })
+      await flushEvents()
+
+      expect(intakeRegistry.rumViewEvents.length).toBeGreaterThan(0)
+    })
+})
+
 const NO_SESSION_WARNING = 'Datadog Browser SDK: The RUM SDK is not supported in a web or service worker environment.'
 
 function expectNoSessionWarning(browserName: string, logs: BrowserLog[]) {
