@@ -65,7 +65,7 @@ export async function main(...args: string[]): Promise<{ skippedDatacenters: str
     if (skippedDatacenters.length > 0) {
       printLog(`Deploying ${openDatacenters.join(',')}, skipping cordoned ${skippedDatacenters.join(',')}`)
     }
-    await deploy(version, openDatacenters, checkTelemetryErrorsFlag)
+    await deploy(version, datacenterGroup, openDatacenters, checkTelemetryErrorsFlag)
   }
 
   if (skippedDatacenters.length > 0) {
@@ -75,7 +75,12 @@ export async function main(...args: string[]): Promise<{ skippedDatacenters: str
   return { skippedDatacenters }
 }
 
-async function deploy(version: string, datacenters: string[], checkTelemetryErrorsFlag: boolean): Promise<void> {
+async function deploy(
+  version: string,
+  datacenterGroup: string,
+  datacenters: string[],
+  checkTelemetryErrorsFlag: boolean
+): Promise<void> {
   // Skip all telemetry error checks for gov datacenter deployments
   const isGovOnly = datacenters.every((dc) => dc === 'gov')
   const shouldCheckTelemetryErrors = checkTelemetryErrorsFlag && !isGovOnly
@@ -89,9 +94,7 @@ async function deploy(version: string, datacenters: string[], checkTelemetryErro
   const uploadPathTypes = toDatacenterUploadPathType(datacenters).join(',')
 
   // Mark the job before deploying, so a failed deployment or telemetry gate is a failed deployment in CD Visibility
-  command`node ./scripts/deploy/mark-deployment.ts --env prod ${datacenters.flatMap((datacenter) => ['--datacenter', datacenter])}`
-    .withLogs()
-    .run()
+  command`node ./scripts/deploy/mark-deployment.ts --env prod --datacenter ${datacenterGroup}`.withLogs().run()
   command`node ./scripts/deploy/deploy.ts prod ${version} ${uploadPathTypes}`.withLogs().run()
   command`node ./scripts/deploy/upload-source-maps.ts ${version} ${uploadPathTypes}`.withLogs().run()
 
