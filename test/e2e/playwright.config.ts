@@ -137,10 +137,10 @@ const pinnedWebServers = [
   },
 ]
 
-// In CI, dd-trace reports the tests to Datadog (scripts/test/run-with-test-optimization.ts). The
-// web servers inherit its NODE_OPTIONS: don't let it trace the test apps too.
+// In CI, dd-trace reports the tests to Datadog (scripts/test/run-with-test-optimization.ts) with
+// NODE_OPTIONS. Clear it for the web servers, so dd-trace doesn't load in the test apps.
 function withoutTestOptimization(webServer: WebServerConfig): WebServerConfig {
-  return { ...webServer, env: { ...webServer.env, DD_CIVISIBILITY_ENABLED: 'false' } }
+  return { ...webServer, env: { ...webServer.env, NODE_OPTIONS: '' } }
 }
 
 // eslint-disable-next-line import-x/no-default-export
