@@ -545,6 +545,22 @@ describe('formatError', () => {
     })
   })
 
+  it.each([false, true])(
+    'should preserve native error messages and kinds when the stack is not a string (skipScrubbing=%s)',
+    (skipScrubbing) => {
+      const error = new TypeError('message')
+      Object.defineProperty(error, 'stack', { value: [] })
+
+      expect(formatError(error, skipScrubbing)).toEqual({
+        message: 'message',
+        error: {
+          kind: 'TypeError',
+          stack: 'TypeError: message',
+        },
+      })
+    }
+  )
+
   it('formats strings', () => {
     expect(formatError('message')).toEqual({
       message: 'Uncaught "message"',

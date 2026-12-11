@@ -19,6 +19,10 @@ export function isErrorLike(error: unknown): error is {
   name?: string
   stack?: string
 } {
+  if (isError(error)) {
+    return true
+  }
+
   return (
     isIndexableObject(error) &&
     typeof error.message === 'string' &&
