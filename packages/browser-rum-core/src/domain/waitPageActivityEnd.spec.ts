@@ -230,12 +230,59 @@ describe('createPageActivityObservable', () => {
       })
     })
 
+    ;[
+      {
+        condition: 'a request completes while a manual resource is pending',
+        endFirst: () => lifeCycle.notify(LifeCycleEventType.REQUEST_COMPLETED, makeFakeRequestCompleteEvent(10)),
+        endLast: () => lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id: 'resource-1' }),
+      },
+      {
+        condition: 'a manual resource ends while a request is pending',
+        endFirst: () => lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id: 'resource-1' }),
+        endLast: () => lifeCycle.notify(LifeCycleEventType.REQUEST_COMPLETED, makeFakeRequestCompleteEvent(10)),
+      },
+    ].forEach(({ condition, endFirst, endLast }) => {
+      it(`should stay busy when ${condition}`, () => {
+        startListeningToPageActivities()
+        lifeCycle.notify(LifeCycleEventType.REQUEST_STARTED, makeFakeRequestStartEvent(10))
+        lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
+        endFirst()
+        endLast()
+        expect(events).toEqual([{ isBusy: true }, { isBusy: true }, { isBusy: true }, { isBusy: false }])
+      })
+    })
+
     function makeFakeRequestCompleteEvent(requestIndex: number, url = FAKE_URL) {
       return { requestIndex, url } as RequestCompleteEvent
     }
     function makeFakeRequestStartEvent(requestIndex: number, url = FAKE_URL): RequestStartEvent {
       return { requestIndex, url }
     }
+  })
+
+  describe('manual resources', () => {
+    it('should emit a busy event when a manual resource starts', () => {
+      startListeningToPageActivities()
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
+      expect(events).toEqual([{ isBusy: true }])
+    })
+
+    it('should stay busy until every manual resource ends', () => {
+      startListeningToPageActivities()
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-2' })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id: 'resource-1' })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id: 'resource-2' })
+      expect(events).toEqual([{ isBusy: true }, { isBusy: true }, { isBusy: true }, { isBusy: false }])
+    })
+
+    it('should ignore the end of a manual resource when it started before the tracking start', () => {
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
+      startListeningToPageActivities()
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-2' })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id: 'resource-1' })
+      expect(events).toEqual([{ isBusy: true }])
+    })
   })
 })
 

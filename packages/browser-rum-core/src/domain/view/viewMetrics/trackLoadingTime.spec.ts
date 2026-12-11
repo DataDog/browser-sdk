@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import type { RelativeTime, Duration } from '@datadog/js-core/time'
-import { clocksNow, clocksOrigin } from '@datadog/js-core/time'
+import { clocksNow, clocksOrigin, ONE_SECOND } from '@datadog/js-core/time'
 import { Observable, noop } from '@datadog/js-core/util'
 import type { Clock } from '@datadog/browser-core/test'
 import { mockClock, setPageVisibility, restorePageVisibility } from '@datadog/browser-core/test'
@@ -16,7 +16,7 @@ import {
 } from '../../../../test'
 import { PAGE_ACTIVITY_END_DELAY, PAGE_ACTIVITY_VALIDATION_DELAY } from '../../waitPageActivityEnd'
 import { RumPerformanceEntryType, supportPerformanceTimingEvent } from '../../../browser/performanceObservable'
-import { LifeCycle } from '../../lifeCycle'
+import { LifeCycle, LifeCycleEventType } from '../../lifeCycle'
 import { trackLoadingTime } from './trackLoadingTime'
 
 const BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY = (PAGE_ACTIVITY_VALIDATION_DELAY * 0.8) as Duration
@@ -89,6 +89,30 @@ describe('trackLoadingTime', () => {
     emulatePageActivityDuringViewLoading()
 
     expect(loadingTimeCallback).toHaveBeenCalledExactlyOnceWith(clock.relative(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY))
+  })
+
+  it('should include a manual resource counting as page activity when it starts during the view loading', () => {
+    startLoadingTimeTracking()
+
+    clock.tick(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY)
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
+    clock.tick(1000)
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id: 'resource-1' })
+    clock.tick(AFTER_PAGE_ACTIVITY_END_DELAY)
+
+    expect(loadingTimeCallback).toHaveBeenCalledOnceWith(clock.relative(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY + 1000))
+  })
+
+  it('should not have a loading time when a manual resource counting as page activity does not stop before the view ends', () => {
+    startLoadingTimeTracking()
+
+    clock.tick(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY)
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
+    domMutationObservable.notify([createMutationRecord()])
+    clock.tick(10 * ONE_SECOND)
+    stopLoadingTimeTracking()
+
+    expect(loadingTimeCallback).not.toHaveBeenCalled()
   })
 
   it('should use loadEventEnd for initial view when having no activity', () => {

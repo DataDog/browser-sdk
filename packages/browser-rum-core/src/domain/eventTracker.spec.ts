@@ -176,4 +176,25 @@ describe('eventTracker', () => {
       expect(tracker.findId()).toEqual([])
     })
   })
+
+  describe('onEnd', () => {
+    ;[
+      { exit: 'stopped', endEvent: () => tracker.stop('key1', clocksNow()) },
+      { exit: 'discarded', endEvent: () => tracker.discard('key1') },
+      { exit: 'replaced by a new event with the same key', endEvent: () => tracker.start('key1', clocksNow(), {}) },
+      { exit: 'dropped on session renewal', endEvent: () => lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED) },
+      { exit: 'dropped by stopAll', endEvent: () => tracker.stopAll() },
+    ].forEach(({ exit, endEvent }) => {
+      it(`should call onEnd once with the event id when the event is ${exit}`, () => {
+        const onEnd = jasmine.createSpy()
+        const { id } = tracker.start('key1', clocksNow(), { value: 'data' }, { onEnd })
+
+        endEvent()
+        expect(onEnd).toHaveBeenCalledOnceWith(id)
+
+        tracker.stopAll()
+        expect(onEnd).toHaveBeenCalledTimes(1)
+      })
+    })
+  })
 })

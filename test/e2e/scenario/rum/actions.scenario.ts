@@ -285,6 +285,28 @@ test.describe('action collection', () => {
       expect(intakeRegistry.rumViewEvents[0].view.frustration!.count).toBe(1)
     })
 
+  createTest('do not consider a click that starts a manual resource with countAsPageActivity as "dead_click"')
+    .withRum({ trackUserInteractions: true })
+    .withBody(html`
+      <button>click me</button>
+      <script>
+        document.querySelector('button').addEventListener('click', () => {
+          window.DD_RUM.startResource('app:save', { countAsPageActivity: true })
+        })
+      </script>
+    `)
+    .run(async ({ intakeRegistry, flushEvents, page }) => {
+      await page.locator('button').click()
+      await page.waitForTimeout(300)
+      await page.evaluate(() => window.DD_RUM!.stopResource('app:save'))
+      await flushEvents()
+      const actionEvents = intakeRegistry.rumActionEvents
+
+      expect(actionEvents).toHaveLength(1)
+      expect(actionEvents[0].action.frustration!.type).toEqual([])
+      expect(actionEvents[0].action.loading_time).toBeGreaterThanOrEqual(300 * 1e6)
+    })
+
   createTest('do not consider a click on a checkbox as "dead_click"')
     .withRum()
     .withBody(html` <input type="checkbox" /> `)
