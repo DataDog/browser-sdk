@@ -350,14 +350,11 @@ unit-bs:
   parallel:
     matrix:
       - BS_BROWSER: [edge, firefox, safari-desktop, chrome-desktop, chrome-mobile]
-  artifacts:
-    reports:
-      junit: test-report/unit-bs/*.xml
   script:
     - yarn
     - node scripts/test/ci-bs.ts test:unit
   after_script:
-    - node ./scripts/test/export-test-result.ts unit-bs
+    - node ./scripts/test/export-test-result.ts unit-bs --skip-junit
 
 script-tests:
   extends:
