@@ -91,7 +91,7 @@ step-6_publish-npm:
   script:
     - yarn
     - BUILD_MODE=release node ./scripts/deploy/mark-deployment.ts --env prod --datacenter npm
-    - node ./scripts/deploy/publish-npm.ts
+    - node ./scripts/deploy/publish-npm-on-github.ts
 
 step-7_publish-developer-extension:
   needs:

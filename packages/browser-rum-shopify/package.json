@@ -1,6 +1,6 @@
 {
   "name": "@datadog/browser-rum-shopify",
-  "version": "7.20.0",
+  "version": "7.21.0",
   "license": "Apache-2.0",
   "main": "cjs/entries/main.js",
   "module": "esm/entries/main.mjs",
@@ -22,7 +22,11 @@
     "@datadog/browser-core": "workspace:*",
     "@datadog/browser-rum": "workspace:*",
     "@datadog/browser-rum-core": "workspace:*",
-    "@datadog/js-core": "workspace:*"
+    "@datadog/js-core": "workspace:*",
+    "@shopify/web-pixels-extension": "2.18.0"
+  },
+  "devDependencies": {
+    "vitest": "5.1.1"
   },
   "repository": {
     "type": "git",
@@ -34,8 +38,5 @@
   },
   "publishConfig": {
     "access": "public"
-  },
-  "devDependencies": {
-    "vitest": "5.1.1"
   }
 }

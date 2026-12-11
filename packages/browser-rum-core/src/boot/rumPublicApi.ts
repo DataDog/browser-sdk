@@ -313,7 +313,7 @@ export interface RumPublicApi extends PublicApi {
   addTiming: (name: string, time?: number) => void
 
   /**
-   * [Experimental] Manually set the current view's loading time.
+   * Manually set the current view's loading time.
    *
    * Call this method when the view has finished loading. The loading time is computed as the
    * elapsed time since the view started. Each call replaces any previously set value (last-call-wins).
