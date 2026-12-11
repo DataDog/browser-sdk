@@ -32,6 +32,10 @@ describe('setup-npm-packages', () => {
       assert.equal(hasTrustedPublisher([]), false)
     })
 
+    it('should not find it when it does not allow npm publish', () => {
+      assert.equal(hasTrustedPublisher([{ ...PUBLISH_NPM_CONFIG, permissions: ['createStagedPackage'] }]), false)
+    })
+
     for (const [field, claims] of [
       ['file', { workflow_ref: { file: 'other.yml' } }],
       ['repository', { repository: 'DataDog/other' }],
