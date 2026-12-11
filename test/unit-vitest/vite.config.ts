@@ -126,6 +126,10 @@ const config: ViteUserConfig = {
     // empty object as the "global", causing the mock clock to patch {} instead of window.
     global: 'globalThis',
 
+    // vue-router reads this Vue bundler feature flag. Vue only sets it in `createApp`, which the router
+    // specs never call.
+    __VUE_OPTIONS_API__: 'true',
+
     ...getBuildEnvDefines({ setup: 'cdn', version: 'test', workerString: true }),
   },
 }
