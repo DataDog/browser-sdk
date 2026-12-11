@@ -45,7 +45,10 @@ describe('getPageOutlineTool', () => {
           <h1 id="intro">  Welcome   to Docs </h1>
           <h2>Setup</h2>
           <div role="heading" aria-level="3" id="aria-section">ARIA Section</div>
-          <div role="heading">Default ARIA Level</div>
+          <div role=" heading ">Trimmed ARIA Heading</div>
+          <div role="heading presentation" aria-level="4">Fallback Token Heading</div>
+          <h2 role="presentation">Presentational Heading</h2>
+          <div role="button heading">Non-heading Primary Role</div>
           <details>
             <summary><h4>Visible Summary Heading</h4></summary>
             <h4>Collapsed Details Heading</h4>
@@ -80,7 +83,8 @@ describe('getPageOutlineTool', () => {
         { level: 1, text: 'Welcome to Docs', id: 'intro' },
         { level: 2, text: 'Setup' },
         { level: 3, text: 'ARIA Section', id: 'aria-section' },
-        { level: 2, text: 'Default ARIA Level' },
+        { level: 2, text: 'Trimmed ARIA Heading' },
+        { level: 4, text: 'Fallback Token Heading' },
         { level: 4, text: 'Visible Summary Heading' },
         { level: 4, text: 'Expanded Details Heading' },
       ],
@@ -93,7 +97,7 @@ describe('getPageOutlineTool', () => {
         type: ActionType.CUSTOM,
         context: {
           agent_assistance: {
-            headings_count: 6,
+            headings_count: 7,
           },
         },
       })

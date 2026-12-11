@@ -89,11 +89,11 @@ function extractPageOutline(): PageOutlineResult {
 
 function collectHeadings(doc: Document): PageHeading[] {
   const headings: PageHeading[] = []
-  const nodes = doc.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')
+  const nodes = doc.querySelectorAll('h1, h2, h3, h4, h5, h6, [role~="heading"]')
 
   for (let i = 0; i < nodes.length && headings.length < MAX_HEADINGS; i += 1) {
     const element = nodes[i]
-    if (isHidden(element)) {
+    if (!isHeadingElement(element) || isHidden(element)) {
       continue
     }
     const rawText =
@@ -112,6 +112,15 @@ function collectHeadings(doc: Document): PageHeading[] {
   }
 
   return headings
+}
+
+function isHeadingElement(element: Element): boolean {
+  const trimmedRole = element.getAttribute('role')?.trim()
+  if (!trimmedRole) {
+    return /^h[1-6]$/i.test(element.tagName)
+  }
+  // Check the primary role token without bundling the full WAI-ARIA role registry.
+  return trimmedRole.split(/\s+/)[0] === 'heading'
 }
 
 function getHeadingLevel(element: Element): number {
