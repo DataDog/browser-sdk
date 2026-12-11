@@ -1302,8 +1302,8 @@ describe('rum public api', () => {
       const error = new Error('Request failed')
       const resource = { url: '/api/save', method: 'POST', statusCode: 503 }
       const context = { attempt: 2 }
-      const stopResourceSpy = jasmine.createSpy().and.returnValue(resource)
-      const addErrorSpy = jasmine.createSpy()
+      const stopResourceSpy = vi.fn().mockReturnValue(resource)
+      const addErrorSpy = vi.fn<ReturnType<StartRum>['addError']>()
       const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults({
         startRumResult: {
           stopResource: stopResourceSpy,
@@ -1316,12 +1316,31 @@ describe('rum public api', () => {
 
       expect(rumPublicApi.stopResource(resource.url, { statusCode: 503, error, context })).toBeUndefined()
 
-      expect(stopResourceSpy).toHaveBeenCalledOnceWith(
+      expect(stopResourceSpy).toHaveBeenCalledExactlyOnceWith(
         resource.url,
-        jasmine.objectContaining({ statusCode: 503, context }),
-        jasmine.any(Object)
+        expect.objectContaining({ statusCode: 503, context }),
+        expect.any(Object)
       )
-      expect(addErrorSpy).toHaveBeenCalledOnceWith(jasmine.objectContaining({ error, resource, context }))
+      expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error, resource, context }))
+    })
+
+    it('should capture the resource error handling stack at the call site', async () => {
+      const addErrorSpy = vi.fn<ReturnType<StartRum>['addError']>()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: { addError: addErrorSpy },
+      })
+
+      function triggerResourceError() {
+        rumPublicApi.stopResource('/api/save', { error: new Error('Request failed') })
+      }
+
+      triggerResourceError()
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(addErrorSpy, 1)
+
+      expect(addErrorSpy.mock.calls[0][0].handlingStack).toMatch(
+        /^HandlingStack: error\s+at triggerResourceError (.|\n)*$/
+      )
     })
 
     it('should sanitize startResource and stopResource inputs', async () => {

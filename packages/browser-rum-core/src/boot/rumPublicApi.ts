@@ -920,27 +920,30 @@ export function makeRumPublicApi(
       })
     }),
 
-    stopResource: monitor((url, options) => {
-      addTelemetryUsage({ feature: 'stop-resource' })
-      const context = sanitize(options?.context) as Context
-      const resource = strategy.stopResource(sanitize(url)!, {
-        type: sanitize(options?.type) as ResourceType | undefined,
-        statusCode: options?.statusCode,
-        size: options?.size,
-        context,
-        resourceKey: options?.resourceKey,
-        tracing: options?.tracing,
-      })
-      if (options?.error) {
-        strategy.addError({
-          error: options.error,
-          handlingStack: createHandlingStack('error'),
+    stopResource: (url, options) => {
+      const handlingStack = options?.error ? createHandlingStack('error') : undefined
+      callMonitored(() => {
+        addTelemetryUsage({ feature: 'stop-resource' })
+        const context = sanitize(options?.context) as Context
+        const resource = strategy.stopResource(sanitize(url)!, {
+          type: sanitize(options?.type) as ResourceType | undefined,
+          statusCode: options?.statusCode,
+          size: options?.size,
           context,
-          startClocks: clocksNow(),
-          resource,
+          resourceKey: options?.resourceKey,
+          tracing: options?.tracing,
         })
-      }
-    }),
+        if (options?.error) {
+          strategy.addError({
+            error: options.error,
+            handlingStack,
+            context,
+            startClocks: clocksNow(),
+            resource,
+          })
+        }
+      })
+    },
 
     addError: (error, context) => {
       const handlingStack = createHandlingStack('error')
@@ -1157,6 +1160,7 @@ function createPostStartStrategy(preStartStrategy: Strategy, startRumResult: Sta
     getInternalContext: startRumResult.getInternalContext,
     attachElementStack: startRumResult.attachElementStack,
     stopSession: startRumResult.stopSession,
+    stopResource: (url, options) => startRumResult.stopResource(url, options, clocksNow()),
     getViewContext: startRumResult.getViewContext,
     globalContext: startRumResult.globalContext,
     userContext: startRumResult.userContext,

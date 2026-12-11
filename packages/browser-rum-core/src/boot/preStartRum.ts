@@ -550,11 +550,7 @@ export function createPreStartStrategy(
 
     stopResource(url, options) {
       const stopClocks = clocksNow()
-      let resource: ReturnType<StartRumResult['stopResource']>
-      bufferApiCalls.notify((startRumResult) => {
-        resource = startRumResult.stopResource(url, options, stopClocks)
-      })
-      return resource
+      bufferApiCalls.notify((startRumResult) => startRumResult.stopResource(url, options, stopClocks))
     },
 
     addError(providedError) {
