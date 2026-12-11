@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createTrackingConsentState,
   SESSION_STORE_KEY,
@@ -27,8 +28,8 @@ describe('Shopify session store', () => {
   }
 
   function spyOnDocumentCookie() {
-    const getDocumentCookie = spyOnProperty(document, 'cookie', 'get').and.returnValue('')
-    const setDocumentCookie = spyOnProperty(document, 'cookie', 'set')
+    const getDocumentCookie = vi.spyOn(document, 'cookie', 'get').mockReturnValue('')
+    const setDocumentCookie = vi.spyOn(document, 'cookie', 'set').mockReturnValue(undefined)
     return () => {
       expect(getDocumentCookie).not.toHaveBeenCalled()
       expect(setDocumentCookie).not.toHaveBeenCalled()
@@ -45,21 +46,21 @@ describe('Shopify session store', () => {
 
     expect(manager!.findTrackedSession()!.id).toBe(LOW_HASH_UUID)
     expect(cookies.get(SESSION_STORE_KEY)).toContain(`id=${LOW_HASH_UUID}`)
-    expect(cookieStore.set).toHaveBeenCalledWith(jasmine.stringMatching(/^_dd_s_v2=/))
+    expect(cookieStore.set).toHaveBeenCalledWith(expect.stringMatching(/^_dd_s_v2=/))
     // The methods must be called on `browser.cookie`, as Shopify requires
-    expect(cookieStore.get.calls.first().object).toBe(cookieStore)
-    expect(cookieStore.set.calls.first().object).toBe(cookieStore)
+    expect(cookieStore.get.mock.contexts[0]).toBe(cookieStore)
+    expect(cookieStore.set.mock.contexts[0]).toBe(cookieStore)
     expectDocumentCookieNotUsed()
   })
 
   it('falls back to an isolated in-memory session when Shopify cannot persist cookies', async () => {
     const { cookieStore } = createFakeShopifyCookie()
-    cookieStore.get.and.returnValue(Promise.resolve(''))
+    cookieStore.get.mockReturnValue(Promise.resolve(''))
 
     mockShopifyGlobal({ browser: { cookie: cookieStore } })
     const manager = await startManager()
 
     expect(manager!.findTrackedSession()!.id).toBeDefined()
-    expect(cookieStore.set).not.toHaveBeenCalledWith(jasmine.stringMatching(/^_dd_s_v2=/))
+    expect(cookieStore.set).not.toHaveBeenCalledWith(expect.stringMatching(/^_dd_s_v2=/))
   })
 })

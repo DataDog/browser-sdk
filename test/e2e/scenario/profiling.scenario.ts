@@ -10,7 +10,7 @@ test.describe('profiling', () => {
   })
 
   createTest('send profile events when profiling is enabled')
-    .withRum({ profilingSampleRate: 100, trackUserInteractions: true })
+    .withRum({ profilingSampleRate: 100 })
     .withBasePath('/?js-profiling=true')
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       await generateLongTask(page)
@@ -105,6 +105,8 @@ test.describe('profiling', () => {
           },
         })),
         actions: actionIds.map((actionId) => ({
+          // The only action of this scenario is an instant action (addAction): its duration is 0
+          duration: 0,
           id: actionId,
           label: expect.any(String),
           startClocks: {

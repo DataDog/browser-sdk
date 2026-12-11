@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import type { ExtensionApi, ShopifyGlobal } from '@shopify/web-pixels-extension'
 import { registerCleanupTask } from '@datadog/browser-core/test'
 import { resetShopifyApi } from '../src/domain/shopifyApi'
@@ -7,9 +8,7 @@ import { resetShopifyApi } from '../src/domain/shopifyApi'
  */
 export function mockShopifyGlobal(api: object) {
   const shopify: ShopifyGlobal = {
-    extend: jasmine
-      .createSpy('extend')
-      .and.callFake((_target: string, callback: (api: ExtensionApi) => void) => callback(api as ExtensionApi)),
+    extend: vi.fn((_target: string, callback: (api: ExtensionApi) => void) => callback(api as ExtensionApi)),
   }
   ;(window as { shopify?: ShopifyGlobal }).shopify = shopify
   registerCleanupTask(() => {

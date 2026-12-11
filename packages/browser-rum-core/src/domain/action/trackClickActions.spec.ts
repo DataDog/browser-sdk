@@ -1,3 +1,4 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { timeStampNow, addDuration, clocksNow, relativeNow } from '@datadog/js-core/time'
 import type { Duration, RelativeTime } from '@datadog/js-core/time'
 import { DefaultPrivacyLevel, PageExitReason } from '@datadog/browser-core'
@@ -40,6 +41,7 @@ function eventsCollector<T>() {
 }
 
 describe('trackClickActions', () => {
+  let elementStacks: WeakMap<Element, string>
   let lifeCycle: LifeCycle
   let domMutationObservable: Observable<MutationRecord[]>
   let windowOpenObservable: Observable<void>
@@ -59,7 +61,8 @@ describe('trackClickActions', () => {
       lifeCycle,
       domMutationObservable,
       windowOpenObservable,
-      mockRumConfiguration(partialConfig)
+      mockRumConfiguration(partialConfig),
+      elementStacks
     )
 
     findActionId = trackClickActionsResult.findActionId
@@ -70,6 +73,7 @@ describe('trackClickActions', () => {
   }
 
   beforeEach(() => {
+    elementStacks = new WeakMap()
     lifeCycle = new LifeCycle()
     clock = mockClock()
     domMutationObservable = new Observable<MutationRecord[]>()
@@ -98,6 +102,61 @@ describe('trackClickActions', () => {
     input.parentNode!.removeChild(input)
   })
 
+  describe('element stack attribution', () => {
+    it('captures the nearest registered boundary at pointerdown', () => {
+      startClickActionsTracking()
+      elementStacks.set(document.body, 'shell-stack')
+      elementStacks.set(button, 'first-stack')
+      emulateClick({ activity: {}, afterPointerDown: () => elementStacks.set(button, 'second-stack') })
+      clock.tick(EXPIRE_DELAY)
+      expect(events[0].elementStack).toBe('first-stack')
+      emulateClick({ activity: {} })
+      clock.tick(EXPIRE_DELAY)
+      expect(events[1].elementStack).toBe('second-stack')
+    })
+
+    it('preserves the boundary when the target moves after pointerdown', () => {
+      startClickActionsTracking()
+      elementStacks.set(document.body, 'shell-stack')
+      elementStacks.set(emptyElement, 'other-stack')
+      emulateClick({ activity: {}, afterPointerDown: () => emptyElement.appendChild(button) })
+      document.body.appendChild(button)
+      clock.tick(EXPIRE_DELAY)
+      expect(events[0].elementStack).toBe('shell-stack')
+    })
+
+    it('preserves the stack when the target is removed after the click', () => {
+      startClickActionsTracking()
+      elementStacks.set(button, 'first-stack')
+      emulateClick({ activity: {} })
+      button.remove()
+      elementStacks.set(button, 'second-stack')
+      clock.tick(EXPIRE_DELAY)
+      document.body.appendChild(button)
+      expect(events[0].elementStack).toBe('first-stack')
+    })
+
+    it('keeps the first stack for a rage click group', () => {
+      startClickActionsTracking()
+      elementStacks.set(button, 'first-stack')
+      emulateClick({ activity: { delay: 5 } })
+      elementStacks.set(button, 'second-stack')
+      emulateClick({ activity: { delay: 5 } })
+      emulateClick({ activity: { delay: 5 } })
+      clock.tick(EXPIRE_DELAY)
+      expect(events.length).toBe(1)
+      expect(events[0].frustrationTypes).toEqual([FrustrationType.RAGE_CLICK])
+      expect(events[0].elementStack).toBe('first-stack')
+    })
+
+    it('leaves an unregistered click without an element stack', () => {
+      startClickActionsTracking()
+      emulateClick({ activity: {} })
+      clock.tick(EXPIRE_DELAY)
+      expect(events[0].elementStack).toBeUndefined()
+    })
+  })
+
   it('starts a click action when clicking on an element', () => {
     startClickActionsTracking()
     const pointerDownClocks = clocksNow()
@@ -106,14 +165,14 @@ describe('trackClickActions', () => {
     clock.tick(EXPIRE_DELAY)
     const domEvent = createNewEvent('pointerup', { target: document.createElement('button') })
     expect(events).toEqual([
-      jasmine.objectContaining({
-        counts: jasmine.objectContaining({
+      expect.objectContaining({
+        counts: expect.objectContaining({
           errorCount: 0,
           longTaskCount: 0,
           resourceCount: 0,
         }),
         duration: BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY as Duration,
-        id: jasmine.any(String),
+        id: expect.any(String),
         name: 'Click me',
         nameSource: ActionNameSource.TEXT_CONTENT,
         startClocks: {
@@ -127,7 +186,7 @@ describe('trackClickActions', () => {
           selector: '#button',
           width: 100,
           height: 100,
-          composedPathSelector: jasmine.any(String),
+          composedPathSelector: expect.any(String),
         },
         position: { x: 50, y: 50 },
         events: [domEvent],
@@ -159,7 +218,7 @@ describe('trackClickActions', () => {
     expect(events.length).toBe(1)
     const clickAction = events[0]
     expect(clickAction.counts).toEqual(
-      jasmine.objectContaining({
+      expect.objectContaining({
         errorCount: 2,
         longTaskCount: 0,
         resourceCount: 0,
@@ -376,12 +435,8 @@ describe('trackClickActions', () => {
 
       clock.tick(EXPIRE_DELAY)
       expect(events.length).toBe(1)
-      expect(events[0].frustrationTypes).toEqual(
-        jasmine.arrayWithExactContents([
-          FrustrationType.DEAD_CLICK,
-          FrustrationType.ERROR_CLICK,
-          FrustrationType.RAGE_CLICK,
-        ])
+      expect([...events[0].frustrationTypes].sort()).toEqual(
+        [FrustrationType.DEAD_CLICK, FrustrationType.ERROR_CLICK, FrustrationType.RAGE_CLICK].sort()
       )
     })
 
@@ -395,7 +450,7 @@ describe('trackClickActions', () => {
       button.removeAttribute('data-dd-ignore-frustration')
 
       clock.tick(EXPIRE_DELAY)
-      expect(events).toHaveSize(3)
+      expect(events).toHaveLength(3)
       events.forEach((event) => expect(event.frustrationTypes).not.toContain(FrustrationType.RAGE_CLICK))
     })
 
@@ -409,8 +464,8 @@ describe('trackClickActions', () => {
 
       clock.tick(EXPIRE_DELAY)
       const rageActions = events.filter((event) => event.frustrationTypes.includes(FrustrationType.RAGE_CLICK))
-      expect(rageActions).toHaveSize(1)
-      expect(rageActions[0].events).toHaveSize(3)
+      expect(rageActions).toHaveLength(1)
+      expect(rageActions[0].events).toHaveLength(3)
     })
   })
 
@@ -434,7 +489,7 @@ describe('trackClickActions', () => {
       lifeCycle.notify(LifeCycleEventType.RUM_EVENT_COLLECTED, createFakeErrorEvent())
 
       clock.tick(EXPIRE_DELAY)
-      expect(events).toHaveSize(1)
+      expect(events).toHaveLength(1)
       expect(events[0].frustrationTypes).not.toContain(FrustrationType.ERROR_CLICK)
     })
 
@@ -449,7 +504,7 @@ describe('trackClickActions', () => {
       lifeCycle.notify(LifeCycleEventType.RUM_EVENT_COLLECTED, createFakeErrorEvent())
 
       clock.tick(EXPIRE_DELAY)
-      expect(events).toHaveSize(1)
+      expect(events).toHaveLength(1)
       expect(events[0].frustrationTypes).not.toContain(FrustrationType.ERROR_CLICK)
     })
 
@@ -461,8 +516,8 @@ describe('trackClickActions', () => {
 
       clock.tick(EXPIRE_DELAY)
       expect(events.length).toBe(1)
-      expect(events[0].frustrationTypes).toEqual(
-        jasmine.arrayWithExactContents([FrustrationType.ERROR_CLICK, FrustrationType.DEAD_CLICK])
+      expect([...events[0].frustrationTypes].sort()).toEqual(
+        [FrustrationType.ERROR_CLICK, FrustrationType.DEAD_CLICK].sort()
       )
     })
   })
@@ -751,11 +806,11 @@ describe('trackClickActions', () => {
       emulateShadowClick(contributingButton)
 
       clock.tick(EXPIRE_DELAY)
-      expect(events).toHaveSize(2)
+      expect(events).toHaveLength(2)
       expect(events[0].frustrationTypes).not.toContain(FrustrationType.RAGE_CLICK)
       expect(events[1].frustrationTypes).toContain(FrustrationType.RAGE_CLICK)
       expect(events[1].name).toBe('Contributing Button')
-      expect(events[1].events).toHaveSize(3)
+      expect(events[1].events).toHaveLength(3)
 
       function emulateShadowClick(target: HTMLButtonElement) {
         emulateClick({

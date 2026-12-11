@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it } from 'vitest'
 import { noop } from '@datadog/js-core/util'
 import { type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
 import { LifeCycle, LifeCycleEventType, RumEventType } from '@datadog/browser-rum-core'
@@ -43,6 +44,31 @@ describe('actionHistory', () => {
           label: '',
           startClocks,
           duration: 20 as Duration,
+        },
+      ])
+    })
+
+    it('should store a duration of 0 for instant actions that have no duration', () => {
+      const history = createActionHistory(lifeCycle)
+      const startClocks = relativeToClocks(10 as RelativeTime)
+
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+        rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
+          action: {
+            id: 'instant-action',
+          },
+        }),
+        startClocks,
+        duration: undefined,
+        domainContext: fakeDomainContext,
+      })
+
+      expect(history.findAll(5 as RelativeTime, 30 as RelativeTime)).toEqual([
+        {
+          id: 'instant-action',
+          label: '',
+          startClocks,
+          duration: 0 as Duration,
         },
       ])
     })

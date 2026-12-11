@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clocksNow } from '@datadog/js-core/time'
 import { ConsoleApiName, Observable, noop } from '@datadog/js-core/util'
 import type { MockFetch } from '../../test'
@@ -7,6 +8,7 @@ import {
   mockXhr,
   registerCleanupTask,
   replaceMockable,
+  startMockTelemetry,
   waitNextMicrotask,
   withXhr,
 } from '../../test'
@@ -19,33 +21,34 @@ import { ErrorHandling, ErrorSource, type RawError } from './error/error.types'
 import { trackRuntimeError } from './error/trackRuntimeError'
 
 describe('startBufferingData', () => {
-  it('collects runtime errors', (done) => {
-    const runtimeErrorObservable = new Observable<RawError>()
-    replaceMockable(trackRuntimeError, () => runtimeErrorObservable)
-    const { observable, stop } = startBufferingData()
-    registerCleanupTask(stop)
+  it('collects runtime errors', () =>
+    new Promise<void>((done) => {
+      const runtimeErrorObservable = new Observable<RawError>()
+      replaceMockable(trackRuntimeError, () => runtimeErrorObservable)
+      const { observable, stop } = startBufferingData()
+      registerCleanupTask(stop)
 
-    const rawError = {
-      startClocks: clocksNow(),
-      source: ErrorSource.SOURCE,
-      type: 'Error',
-      stack: 'Error: error!',
-      handling: ErrorHandling.UNHANDLED,
-      causes: undefined,
-      fingerprint: undefined,
-      message: 'error!',
-    }
+      const rawError = {
+        startClocks: clocksNow(),
+        source: ErrorSource.SOURCE,
+        type: 'Error',
+        stack: 'Error: error!',
+        handling: ErrorHandling.UNHANDLED,
+        causes: undefined,
+        fingerprint: undefined,
+        message: 'error!',
+      }
 
-    runtimeErrorObservable.notify(rawError)
+      runtimeErrorObservable.notify(rawError)
 
-    observable.subscribe((data) => {
-      expect(data).toEqual({
-        type: BufferedDataType.RUNTIME_ERROR,
-        data: rawError,
+      observable.subscribe((data) => {
+        expect(data).toEqual({
+          type: BufferedDataType.RUNTIME_ERROR,
+          data: rawError,
+        })
+        done()
       })
-      done()
-    })
-  })
+    }))
 
   it('collects fetch requests', async () => {
     mockFetch()
@@ -53,7 +56,7 @@ describe('startBufferingData', () => {
     // eslint-disable-next-line @typescript-eslint/unbound-method
     const fetch = window.fetch as MockFetch
     const collected: BufferedData[] = []
-    const bufferedDataCollectedSpy = jasmine.createSpy()
+    const bufferedDataCollectedSpy = vi.fn()
 
     registerCleanupTask(() => {
       stop()
@@ -74,7 +77,7 @@ describe('startBufferingData', () => {
     expect(collected).toEqual([
       {
         type: BufferedDataType.FETCH,
-        data: jasmine.objectContaining({
+        data: expect.objectContaining({
           state: 'start',
           url: 'http://fake-url/',
           method: 'GET',
@@ -82,7 +85,7 @@ describe('startBufferingData', () => {
       },
       {
         type: BufferedDataType.FETCH,
-        data: jasmine.objectContaining({
+        data: expect.objectContaining({
           state: 'resolve',
           url: 'http://fake-url/',
           method: 'GET',
@@ -96,7 +99,7 @@ describe('startBufferingData', () => {
     mockXhr()
     const { observable, stop } = startBufferingData()
     const collected: BufferedData[] = []
-    const bufferedDataCollectedSpy = jasmine.createSpy()
+    const bufferedDataCollectedSpy = vi.fn()
 
     registerCleanupTask(() => {
       stop()
@@ -124,7 +127,7 @@ describe('startBufferingData', () => {
     expect(collected).toEqual([
       {
         type: BufferedDataType.XHR,
-        data: jasmine.objectContaining({
+        data: expect.objectContaining({
           state: 'start',
           url: 'http://fake-url/',
           method: 'GET',
@@ -132,7 +135,7 @@ describe('startBufferingData', () => {
       },
       {
         type: BufferedDataType.XHR,
-        data: jasmine.objectContaining({
+        data: expect.objectContaining({
           state: 'complete',
           url: 'http://fake-url/',
           method: 'GET',
@@ -142,26 +145,27 @@ describe('startBufferingData', () => {
     ])
   })
 
-  it('collects console logs', (done) => {
-    spyOn(console, 'error').and.callFake(noop)
-    const { observable, stop } = startBufferingData()
+  it('collects console logs', () =>
+    new Promise<void>((done) => {
+      vi.spyOn(console, 'error').mockImplementation(noop)
+      const { observable, stop } = startBufferingData()
 
-    registerCleanupTask(() => {
-      stop()
-      resetConsoleObservable()
-    })
+      registerCleanupTask(() => {
+        stop()
+        resetConsoleObservable()
+      })
 
-    observable.subscribe((data) => {
-      if (data.type === BufferedDataType.CONSOLE && data.data.api === ConsoleApiName.error) {
-        expect(data.data.message).toContain('buffered data test error')
-        done()
-      }
-    })
+      observable.subscribe((data) => {
+        if (data.type === BufferedDataType.CONSOLE && data.data.api === ConsoleApiName.error) {
+          expect(data.data.message).toContain('buffered data test error')
+          done()
+        }
+      })
 
-    /* eslint-disable no-console */
-    console.error('buffered data test error')
-    /* eslint-enable no-console */
-  })
+      /* eslint-disable no-console */
+      console.error('buffered data test error')
+      /* eslint-enable no-console */
+    }))
 
   describe('console APIs', () => {
     /* eslint-disable no-console */
@@ -169,8 +173,8 @@ describe('startBufferingData', () => {
     let originalConsoleError: typeof console.error
 
     beforeEach(() => {
-      spyOn(console, 'log')
-      spyOn(console, 'error')
+      vi.spyOn(console, 'log').mockReturnValue(undefined)
+      vi.spyOn(console, 'error').mockReturnValue(undefined)
       originalConsoleLog = console.log
       originalConsoleError = console.error
     })
@@ -245,5 +249,93 @@ describe('startBufferingData', () => {
       expect(await collectConsoleMessages(first.observable)).toEqual(['collected'])
     })
     /* eslint-enable no-console */
+  })
+
+  describe('dropped data telemetry', () => {
+    it('reports the number of dropped values, and the number of dropped and notified values per type', async () => {
+      const telemetry = startMockTelemetry()
+      mockFetch()
+      mockXhr()
+      vi.spyOn(console, 'log').mockReturnValue(undefined)
+      const runtimeErrorObservable = new Observable<RawError>()
+      replaceMockable(trackRuntimeError, () => runtimeErrorObservable)
+      const { observable, stop } = startBufferingData([ConsoleApiName.log])
+      registerCleanupTask(() => {
+        stop()
+        resetFetchObservable()
+        resetXhrObservable()
+        resetConsoleObservable()
+      })
+
+      // Use a different number of values per type, notified oldest first, so that the values of
+      // each type are counted under the right name: 1 fetch, 2 XHR, 3 errors are dropped.
+      void window.fetch('http://fake-url/')
+      withXhr({
+        setup(xhr) {
+          xhr.open('GET', 'http://fake-url/')
+          xhr.send()
+          xhr.complete(200, 'ok')
+        },
+        onComplete: noop,
+      })
+      await waitNextMicrotask()
+      for (let i = 0; i < 3; i++) {
+        runtimeErrorObservable.notify({} as RawError)
+      }
+      for (let i = 0; i < 500; i++) {
+        /* eslint-disable-next-line no-console */
+        console.log('buffered data test log')
+      }
+      observable.unbuffer()
+      await waitNextMicrotask()
+
+      expect(await telemetry.getEvents()).toEqual([
+        expect.objectContaining({
+          message: 'Early data collection dropped data on unbuffer',
+          count: 6,
+          dropped: { runtimeError: 3, fetch: 1, xhr: 2, console: 0 },
+          notified: { runtimeError: 3, fetch: 1, xhr: 2, console: 500 },
+        }),
+      ])
+    })
+
+    it('counts the values notified between unbuffer and the drop report', async () => {
+      const telemetry = startMockTelemetry()
+      vi.spyOn(console, 'log').mockReturnValue(undefined)
+      const runtimeErrorObservable = new Observable<RawError>()
+      replaceMockable(trackRuntimeError, () => runtimeErrorObservable)
+      const { observable, stop } = startBufferingData([ConsoleApiName.log])
+      registerCleanupTask(() => {
+        stop()
+        resetConsoleObservable()
+      })
+
+      for (let i = 0; i < 501; i++) {
+        /* eslint-disable-next-line no-console */
+        console.log('buffered data test log')
+      }
+      observable.unbuffer()
+      runtimeErrorObservable.notify({} as RawError)
+      await waitNextMicrotask()
+
+      expect(await telemetry.getEvents()).toEqual([
+        expect.objectContaining({
+          count: 2,
+          dropped: { runtimeError: 0, fetch: 0, xhr: 0, console: 2 },
+          notified: { runtimeError: 1, fetch: 0, xhr: 0, console: 501 },
+        }),
+      ])
+    })
+
+    it('does not report anything when no value is dropped', async () => {
+      const telemetry = startMockTelemetry()
+      const { observable, stop } = startBufferingData([])
+      registerCleanupTask(stop)
+
+      observable.unbuffer()
+      await waitNextMicrotask()
+
+      expect(await telemetry.hasEvents()).toBe(false)
+    })
   })
 })

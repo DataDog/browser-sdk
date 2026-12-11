@@ -1,0 +1,115 @@
+name: Publish npm packages
+
+# Dispatched by the GitLab deploy pipeline (step-6_publish-npm) on the release tag, so that packages
+# are published with npm trusted publishing (OIDC) instead of a long-lived token.
+#
+# The `pack` job installs the dependencies and builds the packages without access to the OIDC token.
+# The `publish` job gets the token, and only runs npm and scripts/deploy/publish-npm.ts (no
+# dependencies), so that no third-party code can publish with the token.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# No concurrency group: a run can replace a pending run of the same group, and the GitLab job would
+# then see a cancelled run. Two runs do not conflict: a version already on npm is skipped.
+
+# The total of the job timeouts is shorter than the wait of publish-npm-on-github.ts, so that the
+# GitLab job sees the conclusion.
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      # Only the GitLab deploy pipeline starts this workflow, with a dd-octo-sts token, after the CDN
+      # deployment and the cordon check.
+      - name: Check caller
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          if [ "$TRIGGERING_ACTOR" != 'dd-octo-sts[bot]' ]; then
+            echo "Expected to be started by dd-octo-sts[bot] (GitLab step-6_publish-npm), got $TRIGGERING_ACTOR"
+            exit 1
+          fi
+
+      - name: Check out code at tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          # No dependency cache in a publishing workflow: a poisoned cache could end up in the packages
+          package-manager-cache: false
+
+      - name: Check version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          EXPECTED_TAG="v$(node -p "require('./package.json').version")"
+          if [ "$REF_TYPE" != tag ] || [ "$REF_NAME" != "$EXPECTED_TAG" ]; then
+            echo "Expected to run on tag $EXPECTED_TAG, got $REF_TYPE $REF_NAME"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Pack
+        run: node ./scripts/deploy/pack-npm.ts --out npm-packages
+
+      - name: Upload packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: npm-packages
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: pack
+    # Restricted to `v*` tags in the repository settings, and registered as the trusted publisher of
+    # each package on npmjs.com.
+    environment: npm-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      # Also in this job: a re-run of this job alone does not run the check of the `pack` job
+      - name: Check caller
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          if [ "$TRIGGERING_ACTOR" != 'dd-octo-sts[bot]' ]; then
+            echo "Expected to be started by dd-octo-sts[bot] (GitLab step-6_publish-npm), got $TRIGGERING_ACTOR"
+            exit 1
+          fi
+
+      - name: Check out code at tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Download packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: npm-packages
+
+      # Do not install the dependencies in this job: see the comment at the top of this file
+      - name: Publish
+        run: node ./scripts/deploy/publish-npm.ts --dir npm-packages
