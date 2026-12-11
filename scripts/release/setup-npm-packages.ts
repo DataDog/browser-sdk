@@ -106,8 +106,9 @@ export function buildTrustConfig(): TrustConfig {
 
 export function hasTrustedPublisher(trustConfigs: TrustConfig[]): boolean {
   return trustConfigs.some(
-    ({ type, claims }) =>
+    ({ type, claims, permissions }) =>
       type === 'github' &&
+      permissions?.includes('createPackage') &&
       claims?.repository === TRUSTED_PUBLISHER.repository &&
       claims.workflow_ref?.file === TRUSTED_PUBLISHER.file &&
       claims.environment === TRUSTED_PUBLISHER.environment
