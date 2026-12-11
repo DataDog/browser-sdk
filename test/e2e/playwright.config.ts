@@ -151,7 +151,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCi,
   maxFailures: 0,
-  retries: isCi ? 2 : 0,
+  // In CI, dd-trace retries the failed tests (Auto Test Retries). It does it only when Playwright
+  // retries are disabled.
+  retries: 0,
   workers: 5,
   reporter: reporters,
   use: {

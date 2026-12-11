@@ -628,10 +628,6 @@ async function tearDownTest({ page, flushEvents, deleteAllCookies }: TestContext
   }
   await deleteAllCookies()
 
-  if (test.info().status === 'passed' && test.info().retry > 0) {
-    addTag('test.flaky', 'true')
-  }
-
   const skipReason = test.info().annotations.find((annotation) => annotation.type === 'skip')?.description
   if (skipReason) {
     addTag('test.skip', skipReason)
