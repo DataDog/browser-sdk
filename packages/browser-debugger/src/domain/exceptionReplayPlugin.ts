@@ -41,7 +41,7 @@ export interface ExceptionReplayPlugin {
   name: string
   onInit(options: ExceptionReplayPluginOnInitOptions): void
   onStart(): void
-  // Called by RUM Browser SDK versions without onStart (v7.19 and v7.20)
+  // Called by RUM Browser SDK versions without onStart (v7.19 to v7.21)
   onRumStart(): void
 }
 

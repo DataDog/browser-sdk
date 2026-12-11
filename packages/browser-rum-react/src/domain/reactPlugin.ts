@@ -70,7 +70,7 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
         initConfiguration.trackViewsManually = true
       }
     },
-    // Keep onRumStart until the next major: RUM Browser SDK v7.20 and older don't call onStart
+    // Keep onRumStart until the next major: RUM Browser SDK v7.21 and older don't call onStart
     onRumStart({ addError }) {
       globalAddError = addError
       for (const subscriber of onRumStartSubscribers) {
