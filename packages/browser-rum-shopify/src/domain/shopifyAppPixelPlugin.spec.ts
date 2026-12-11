@@ -13,16 +13,13 @@ function setup(settings: Record<string, unknown> = {}) {
     settings: { rumConfig: JSON.stringify({ clientToken: 'token', applicationId: 'app-id' }), ...settings },
   }
   const shopify = mockShopifyGlobal(api)
-  const publicApi = { startView: vi.fn<RumPublicApi['startView']>() }
-  const initConfiguration = {
-    plugins: [{ name: 'some-plugin' }],
-    trackUserInteractions: true,
-  } as unknown as RumInitConfiguration
+  const publicApi: Partial<RumPublicApi> = { startView: vi.fn() }
+  const initConfiguration = { plugins: [{ name: 'some-plugin' }] } as RumInitConfiguration
 
   const onInitResult = shopifyAppPixelPlugin().onInit!({
     initConfiguration,
     publicApi,
-  } as unknown as RumPluginOnInitOptions)
+  } as RumPluginOnInitOptions)
 
   return { api, shopify, emit, publicApi, initConfiguration, onInitResult }
 }

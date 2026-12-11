@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { WATCH_COOKIE_INTERVAL_DELAY } from '@datadog/browser-core'
+import { buildCookieString, WATCH_COOKIE_INTERVAL_DELAY } from '@datadog/browser-core'
 import { mockClock, waitNextMicrotask } from '@datadog/browser-core/test'
 import { createFakeShopifyCookie } from '../../../test/mockShopifyCookie'
 import { createShopifyCookieAccess } from './shopifyCookieAccess'
@@ -37,9 +37,7 @@ describe('createShopifyCookieAccess', () => {
     await cookieAccess.getAllAndSet((values) => ({ value: `${values[0]}&expire=1`, expireDelay: 1000 }))
 
     expect(cookies.get('_dd_s_v2')).toBe('id=abc&expire=1')
-    expect(cookieStore.set).toHaveBeenCalledExactlyOnceWith(
-      expect.stringMatching(/^_dd_s_v2=id=abc&expire=1;expires=[^;]+;path=\/;samesite=strict$/)
-    )
+    expect(cookieStore.set).toHaveBeenCalledExactlyOnceWith(buildCookieString('_dd_s_v2', 'id=abc&expire=1', 1000))
   })
 
   it('deletes the cookie', async () => {
