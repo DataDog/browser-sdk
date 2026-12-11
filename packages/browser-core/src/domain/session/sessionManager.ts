@@ -3,7 +3,6 @@ import {
   ONE_MINUTE,
   ONE_SECOND,
   dateNow,
-  elapsed,
   timeStampNow,
   clocksOrigin,
   relativeNow,
@@ -28,7 +27,6 @@ import type { Configuration } from '../configuration'
 import type { TrackingConsentState } from '../trackingConsent'
 import { display } from '../../tools/display'
 import { isSampled } from '../sampler'
-import { TelemetryMetrics, addTelemetryMetrics } from '../telemetry'
 import type { SessionState } from './sessionState'
 import {
   expandOnly,
@@ -49,7 +47,15 @@ export interface SessionManager {
   findSession: (startTime?: RelativeTime, options?: { returnInactive: boolean }) => SessionContext | undefined
   findTrackedSession: (
     startTime?: RelativeTime,
-    options?: { returnInactive?: boolean; maxAge?: number }
+    options?: {
+      returnInactive?: boolean
+      maxAge?: number
+      /**
+       * Sampling percentage (0 to 100). Replaces `configuration.sessionSampleRate` when passed, `0` included.
+       * `startSessionManagerStub` ignores it.
+       */
+      sampleRate?: number
+    }
   ) => SessionContext | undefined
   renewObservable: Observable<void>
   expireObservable: Observable<void>
@@ -90,7 +96,6 @@ export async function startSessionManager(
   createSessionStore?: SessionStoreFactory,
   trackSessionActivity?: (expandOrRenewSession: () => void) => void
 ): Promise<SessionManager | undefined> {
-  const startTime = relativeNow()
   const renewObservable = new Observable<void>()
   const expireObservable = new Observable<void>()
 
@@ -160,11 +165,6 @@ export async function startSessionManager(
   scheduleExpirationTimeout(initialState)
   subscribeToSessionChanges()
   setupSessionTracking()
-
-  // monitor-until: 2026-10-15
-  addTelemetryMetrics(TelemetryMetrics.SESSION_MANAGER_INIT_METRICS_TELEMETRY_NAME, {
-    metrics: { duration: elapsed(startTime, relativeNow()) },
-  })
 
   return buildSessionManager()
 
@@ -246,10 +246,13 @@ export async function startSessionManager(
   function buildSessionManager(): SessionManager {
     return {
       findSession: (startTime, options) => sessionContextHistory.find(startTime, options),
-      findTrackedSession: (startTime, { returnInactive = false, maxAge = TRACKED_SESSION_MAX_AGE } = {}) => {
+      findTrackedSession: (
+        startTime,
+        { returnInactive = false, maxAge = TRACKED_SESSION_MAX_AGE, sampleRate = configuration.sessionSampleRate } = {}
+      ) => {
         const session = sessionContextHistory.find(startTime, { returnInactive })
 
-        if (!session || session.id === 'invalid' || !isSampled(session.id, configuration.sessionSampleRate)) {
+        if (!session || session.id === 'invalid' || !isSampled(session.id, sampleRate)) {
           return
         }
 

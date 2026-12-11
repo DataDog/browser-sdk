@@ -17,7 +17,7 @@ test.describe('telemetry', () => {
   }
 
   createTest('send errors for logs')
-    .withLogs({ trackingConsent: 'granted' })
+    .withLogs()
     .run(async ({ intakeRegistry, page, flushEvents }) => {
       await page.evaluate(() => {
         const context = {

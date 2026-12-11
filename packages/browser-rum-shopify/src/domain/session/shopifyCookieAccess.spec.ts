@@ -1,4 +1,5 @@
-import { WATCH_COOKIE_INTERVAL_DELAY } from '@datadog/browser-core'
+import { describe, expect, it, vi } from 'vitest'
+import { buildCookieString, WATCH_COOKIE_INTERVAL_DELAY } from '@datadog/browser-core'
 import { mockClock, waitNextMicrotask } from '@datadog/browser-core/test'
 import { createFakeShopifyCookie } from '../../../test/mockShopifyCookie'
 import { createShopifyCookieAccess } from './shopifyCookieAccess'
@@ -36,9 +37,7 @@ describe('createShopifyCookieAccess', () => {
     await cookieAccess.getAllAndSet((values) => ({ value: `${values[0]}&expire=1`, expireDelay: 1000 }))
 
     expect(cookies.get('_dd_s_v2')).toBe('id=abc&expire=1')
-    expect(cookieStore.set).toHaveBeenCalledOnceWith(
-      jasmine.stringMatching(/^_dd_s_v2=id=abc&expire=1;expires=[^;]+;path=\/;samesite=strict$/)
-    )
+    expect(cookieStore.set).toHaveBeenCalledExactlyOnceWith(buildCookieString('_dd_s_v2', 'id=abc&expire=1', 1000))
   })
 
   it('deletes the cookie', async () => {
@@ -46,12 +45,12 @@ describe('createShopifyCookieAccess', () => {
 
     await cookieAccess.delete()
 
-    expect(cookies.has('_dd_s_v2')).toBeFalse()
+    expect(cookies.has('_dd_s_v2')).toBe(false)
   })
 
   it('notifies when the cookie is changed from another context', async () => {
     const { cookies, cookieAccess, pollCookie } = setup('id=abc')
-    const spy = jasmine.createSpy('change')
+    const spy = vi.fn()
     cookieAccess.observable.subscribe(spy)
 
     await pollCookie()
@@ -64,7 +63,7 @@ describe('createShopifyCookieAccess', () => {
 
   it('notifies after writing a new value', async () => {
     const { cookieAccess } = setup('id=abc')
-    const spy = jasmine.createSpy('change')
+    const spy = vi.fn()
     cookieAccess.observable.subscribe(spy)
 
     await cookieAccess.getAllAndSet(() => ({ value: 'id=abc', expireDelay: 1000 }))

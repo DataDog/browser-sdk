@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest'
 import { display } from '@datadog/browser-core'
 import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
 import { createFakeAnalytics, pageViewedEvent } from '../../test/mockShopifyAnalytics'
@@ -15,16 +16,13 @@ function setup(settings: Record<string, unknown> = {}, pageUrl = CHECKOUT_URL) {
     settings: { rumConfig: JSON.stringify({ clientToken: 'token', applicationId: 'app-id' }), ...settings },
   }
   const shopify = mockShopifyGlobal(api)
-  const publicApi = jasmine.createSpyObj<RumPublicApi>('publicApi', ['startView'])
-  const initConfiguration = {
-    plugins: [{ name: 'some-plugin' }],
-    trackUserInteractions: true,
-  } as unknown as RumInitConfiguration
+  const publicApi: Partial<RumPublicApi> = { startView: vi.fn() }
+  const initConfiguration = { plugins: [{ name: 'some-plugin' }] } as RumInitConfiguration
 
   const onInitResult = shopifyAppPixelPlugin().onInit!({
     initConfiguration,
     publicApi,
-  } as unknown as RumPluginOnInitOptions)
+  } as RumPluginOnInitOptions)
 
   return { api, shopify, emit, publicApi, initConfiguration, onInitResult }
 }
@@ -33,18 +31,18 @@ describe('shopifyAppPixelPlugin', () => {
   it('aborts initialization outside of checkout pages', async () => {
     const { initConfiguration, onInitResult } = setup({}, 'https://shop.example/products/shirt')
 
-    expect(await onInitResult).toBeFalse()
+    expect(await onInitResult).toBe(false)
     expect(initConfiguration.applicationId).toBeUndefined()
   })
 
   for (const rumConfig of [undefined, 'not json', 'null', '[]', '"token"']) {
     it(`aborts initialization when rumConfig is ${String(rumConfig)}`, async () => {
-      const displaySpy = spyOn(display, 'error')
+      const displaySpy = vi.spyOn(display, 'error').mockReturnValue(undefined)
 
       const { onInitResult } = setup({ rumConfig })
 
-      expect(await onInitResult).toBeFalse()
-      expect(displaySpy).toHaveBeenCalledOnceWith('Shopify settings.rumConfig must contain a JSON object')
+      expect(await onInitResult).toBe(false)
+      expect(displaySpy).toHaveBeenCalledExactlyOnceWith('Shopify settings.rumConfig must contain a JSON object')
     })
   }
 
@@ -53,7 +51,7 @@ describe('shopifyAppPixelPlugin', () => {
 
     expect(await onInitResult).toBeUndefined()
     expect(initConfiguration).toEqual(
-      jasmine.objectContaining({
+      expect.objectContaining({
         clientToken: 'token',
         applicationId: 'app-id',
         trackViewsManually: true,
@@ -80,7 +78,7 @@ describe('shopifyAppPixelPlugin', () => {
     expect(await onInitResult).toBeUndefined()
     expect((await getShopifyApi()).settings).toBe(api.settings)
     // eslint-disable-next-line @typescript-eslint/unbound-method
-    expect(shopify.extend).toHaveBeenCalledOnceWith('WebPixel::Render', jasmine.any(Function))
+    expect(shopify.extend).toHaveBeenCalledExactlyOnceWith('WebPixel::Render', expect.any(Function))
   })
 
   it('starts a view with the page URL on page_viewed', async () => {
@@ -89,7 +87,6 @@ describe('shopifyAppPixelPlugin', () => {
     expect(await onInitResult).toBeUndefined()
     emit('page_viewed', pageViewedEvent('https://shop.example/checkouts/cn/abc'))
 
-    // eslint-disable-next-line @typescript-eslint/unbound-method
-    expect(publicApi.startView).toHaveBeenCalledOnceWith({ url: 'https://shop.example/checkouts/cn/abc' })
+    expect(publicApi.startView).toHaveBeenCalledExactlyOnceWith({ url: 'https://shop.example/checkouts/cn/abc' })
   })
 })

@@ -2,7 +2,7 @@
   "name": "tanstack-router-app",
   "private": true,
   "scripts": {
-    "build": "webpack"
+    "build": "webpack && tsc -p tsconfig.nodenext.json"
   },
   "dependencies": {
     "@tanstack/react-router": "1.170.46",
@@ -33,7 +33,7 @@
   "devDependencies": {
     "ts-loader": "9.6.2",
     "typescript": "6.0.3",
-    "webpack": "5.112.2",
+    "webpack": "5.113.0",
     "webpack-cli": "7.3.1"
   },
   "volta": {

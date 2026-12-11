@@ -1,6 +1,6 @@
 {
   "name": "@datadog/browser-worker",
-  "version": "7.19.0",
+  "version": "7.21.0",
   "license": "Apache-2.0",
   "main": "bundle/worker.js",
   "files": [
@@ -31,6 +31,6 @@
   },
   "devDependencies": {
     "vitest": "5.1.1",
-    "webpack": "5.112.2"
+    "webpack": "5.113.0"
   }
 }

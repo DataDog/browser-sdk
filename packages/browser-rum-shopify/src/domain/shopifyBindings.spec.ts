@@ -1,13 +1,14 @@
+import { describe, expect, it, vi } from 'vitest'
 import type { RumPublicApi } from '@datadog/browser-rum-core'
 import { createFakeAnalytics } from '../../test/mockShopifyAnalytics'
 import { initShopifyBindings } from './shopifyBindings'
 
 function createFakeRumPublicApi() {
-  const startView = jasmine.createSpy('startView')
-  const addAction = jasmine.createSpy('addAction')
-  const addError = jasmine.createSpy('addError')
-  const startAction = jasmine.createSpy('startAction')
-  const stopAction = jasmine.createSpy('stopAction')
+  const startView = vi.fn()
+  const addAction = vi.fn()
+  const addError = vi.fn()
+  const startAction = vi.fn()
+  const stopAction = vi.fn()
   const rumPublicApi = { startView, addAction, addError, startAction, stopAction } as unknown as RumPublicApi
   return { rumPublicApi, startView, addAction, addError, startAction, stopAction }
 }
@@ -56,6 +57,7 @@ describe('initShopifyBindings', () => {
         'https://shop.example/checkout',
         'https://shop.example/checkouts/abc123',
         'https://shop.example/en-us/checkout',
+        'https://shop.example/checkout?locale=en',
       ]
 
       for (const url of urls) {
@@ -68,6 +70,7 @@ describe('initShopifyBindings', () => {
         'https://shop.example/products/foo',
         'https://shop.example/orders/abc123',
         'https://shop.example/account/orders',
+        'https://shop.example/customer_authentication/login?return_to=/checkout',
         undefined,
       ]
 
@@ -154,7 +157,7 @@ describe('initShopifyBindings', () => {
       },
     })
 
-    expect(addError).toHaveBeenCalledWith(jasmine.objectContaining({ message: 'Boom', stack: 'stack trace' }), {
+    expect(addError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Boom', stack: 'stack trace' }), {
       extensionName: 'my-extension',
       extensionTarget: 'purchase.checkout.block.render',
       extensionErrorType: 'RUNTIME',

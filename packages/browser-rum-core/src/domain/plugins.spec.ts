@@ -1,3 +1,5 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createSessionManagerMock } from '@datadog/browser-core/test'
 import type { RumInitConfiguration } from './configuration'
 import type { RumPluginOnInitOptions, RumPlugin } from './plugins'
 import { callPluginsOnInit, callPluginsOnRumStart } from './plugins'
@@ -6,8 +8,8 @@ describe('callPluginsOnInit', () => {
   const PARAMETER = { initConfiguration: {}, publicApi: {} } as RumPluginOnInitOptions
 
   it('calls onInit on each plugin', () => {
-    const plugin1 = { name: 'a', onInit: jasmine.createSpy() } satisfies RumPlugin
-    const plugin2 = { name: 'b', onInit: jasmine.createSpy() } satisfies RumPlugin
+    const plugin1 = { name: 'a', onInit: vi.fn() } satisfies RumPlugin
+    const plugin2 = { name: 'b', onInit: vi.fn() } satisfies RumPlugin
 
     void callPluginsOnInit([plugin1, plugin2], PARAMETER)
 
@@ -16,7 +18,7 @@ describe('callPluginsOnInit', () => {
   })
 
   it('does not call onInit if the plugin does not have it', () => {
-    const plugin1 = { name: 'a', onInit: jasmine.createSpy() } satisfies RumPlugin
+    const plugin1 = { name: 'a', onInit: vi.fn() } satisfies RumPlugin
     const plugin2 = { name: 'b' } satisfies RumPlugin
 
     expect(() => callPluginsOnInit([plugin1, plugin2], PARAMETER)).not.toThrow()
@@ -28,8 +30,8 @@ describe('callPluginsOnInit', () => {
   })
 
   it('returns true synchronously when every plugin returns void or true', () => {
-    const plugin1 = { name: 'a', onInit: jasmine.createSpy().and.returnValue(undefined) } satisfies RumPlugin
-    const plugin2 = { name: 'b', onInit: jasmine.createSpy().and.returnValue(true) } satisfies RumPlugin
+    const plugin1 = { name: 'a', onInit: vi.fn().mockReturnValue(undefined) } satisfies RumPlugin
+    const plugin2 = { name: 'b', onInit: vi.fn().mockReturnValue(true) } satisfies RumPlugin
 
     const result = callPluginsOnInit([plugin1, plugin2], PARAMETER)
 
@@ -39,8 +41,8 @@ describe('callPluginsOnInit', () => {
   })
 
   it('returns false synchronously as soon as a sync plugin returns false, but still calls the other plugins', () => {
-    const plugin1 = { name: 'a', onInit: jasmine.createSpy().and.returnValue(false) } satisfies RumPlugin
-    const plugin2 = { name: 'b', onInit: jasmine.createSpy() } satisfies RumPlugin
+    const plugin1 = { name: 'a', onInit: vi.fn().mockReturnValue(false) } satisfies RumPlugin
+    const plugin2 = { name: 'b', onInit: vi.fn() } satisfies RumPlugin
 
     const result = callPluginsOnInit([plugin1, plugin2], PARAMETER)
 
@@ -50,7 +52,7 @@ describe('callPluginsOnInit', () => {
 
   it('returns a Promise once a plugin returns a thenable, and resolves to true if nothing aborts', async () => {
     const plugin1 = { name: 'a', onInit: () => Promise.resolve() } satisfies RumPlugin
-    const plugin2 = { name: 'b', onInit: jasmine.createSpy().and.returnValue(true) } satisfies RumPlugin
+    const plugin2 = { name: 'b', onInit: vi.fn().mockReturnValue(true) } satisfies RumPlugin
 
     const result = callPluginsOnInit([plugin1, plugin2], PARAMETER)
 
@@ -61,7 +63,7 @@ describe('callPluginsOnInit', () => {
 
   it('resolves to false once an async plugin resolves to false, without waiting for it before calling other plugins', async () => {
     const plugin1 = { name: 'a', onInit: () => Promise.resolve(false) } satisfies RumPlugin
-    const plugin2 = { name: 'b', onInit: jasmine.createSpy() } satisfies RumPlugin
+    const plugin2 = { name: 'b', onInit: vi.fn() } satisfies RumPlugin
 
     const result = callPluginsOnInit([plugin1, plugin2], PARAMETER)
 
@@ -93,29 +95,49 @@ describe('callPluginsOnInit', () => {
 })
 
 describe('callPluginsOnRumStart', () => {
+  function createStartRumResult() {
+    return { addEvent: vi.fn(), addError: vi.fn(), sessionManager: createSessionManagerMock() }
+  }
+
   it('calls onRumStart on each plugin', () => {
-    const plugin1 = { name: 'a', onRumStart: jasmine.createSpy() } satisfies RumPlugin
-    const plugin2 = { name: 'b', onRumStart: jasmine.createSpy() } satisfies RumPlugin
-    const options = { addEvent: jasmine.createSpy(), addError: jasmine.createSpy() }
+    const plugin1 = { name: 'a', onRumStart: vi.fn() } satisfies RumPlugin
+    const plugin2 = { name: 'b', onRumStart: vi.fn() } satisfies RumPlugin
+    const startRumResult = createStartRumResult()
 
-    callPluginsOnRumStart([plugin1, plugin2], options)
+    callPluginsOnRumStart([plugin1, plugin2], startRumResult)
 
-    expect(plugin1.onRumStart).toHaveBeenCalledWith(options)
-    expect(plugin2.onRumStart).toHaveBeenCalledWith(options)
+    const expectedOptions = expect.objectContaining({
+      addEvent: startRumResult.addEvent,
+      addError: startRumResult.addError,
+    })
+    expect(plugin1.onRumStart).toHaveBeenCalledWith(expectedOptions)
+    expect(plugin2.onRumStart).toHaveBeenCalledWith(expectedOptions)
+  })
+
+  it('gives plugins only the read-only methods of the session manager', () => {
+    const plugin = { name: 'a', onRumStart: vi.fn() } satisfies RumPlugin
+    const startRumResult = createStartRumResult()
+
+    callPluginsOnRumStart([plugin], startRumResult)
+
+    expect(plugin.onRumStart.mock.lastCall![0].sessionManager).toEqual({
+      findSession: startRumResult.sessionManager.findSession,
+      findTrackedSession: startRumResult.sessionManager.findTrackedSession,
+    })
   })
 
   it('does not call onRumStart if the plugin does not have it', () => {
-    const plugin1 = { name: 'a', onRumStart: jasmine.createSpy() } satisfies RumPlugin
+    const plugin1 = { name: 'a', onRumStart: vi.fn() } satisfies RumPlugin
     const plugin2 = { name: 'b' } satisfies RumPlugin
-    const options = { addEvent: jasmine.createSpy(), addError: jasmine.createSpy() }
+    const startRumResult = createStartRumResult()
 
-    expect(() => callPluginsOnRumStart([plugin1, plugin2], options)).not.toThrow()
-    expect(plugin1.onRumStart).toHaveBeenCalledWith(options)
+    expect(() => callPluginsOnRumStart([plugin1, plugin2], startRumResult)).not.toThrow()
+    expect(plugin1.onRumStart).toHaveBeenCalledWith(
+      expect.objectContaining({ addEvent: startRumResult.addEvent, addError: startRumResult.addError })
+    )
   })
 
   it('does nothing when there are no plugins', () => {
-    expect(() =>
-      callPluginsOnRumStart(undefined, { addEvent: jasmine.createSpy(), addError: jasmine.createSpy() })
-    ).not.toThrow()
+    expect(() => callPluginsOnRumStart(undefined, createStartRumResult())).not.toThrow()
   })
 })

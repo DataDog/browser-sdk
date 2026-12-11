@@ -1,8 +1,13 @@
+import { vi } from 'vitest'
+import type { ExtensionApi } from '@shopify/web-pixels-extension'
+
+type ShopifyCookie = ExtensionApi['browser']['cookie']
+
 export function createFakeShopifyCookie() {
   const cookies = new Map<string, string>()
   const cookieStore = {
-    get: jasmine.createSpy('get').and.callFake((name: string) => Promise.resolve(cookies.get(name) ?? '')),
-    set: jasmine.createSpy('set').and.callFake((cookieString: string) => {
+    get: vi.fn<ShopifyCookie['get']>((name) => Promise.resolve(cookies.get(name!) ?? '')),
+    set: vi.fn<ShopifyCookie['set']>((cookieString) => {
       const nameValue = cookieString.split(';')[0]
       const separatorIndex = nameValue.indexOf('=')
       const name = nameValue.slice(0, separatorIndex)
