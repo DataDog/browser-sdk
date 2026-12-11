@@ -1318,8 +1318,7 @@ describe('rum public api', () => {
 
       expect(stopResourceSpy).toHaveBeenCalledExactlyOnceWith(
         resource.url,
-        expect.objectContaining({ statusCode: 503, context }),
-        expect.any(Object)
+        expect.objectContaining({ statusCode: 503, context })
       )
       expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error, resource, context }))
     })

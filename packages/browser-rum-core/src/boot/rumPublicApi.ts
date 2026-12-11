@@ -1160,7 +1160,7 @@ function createPostStartStrategy(preStartStrategy: Strategy, startRumResult: Sta
     getInternalContext: startRumResult.getInternalContext,
     attachElementStack: startRumResult.attachElementStack,
     stopSession: startRumResult.stopSession,
-    stopResource: (url, options) => startRumResult.stopResource(url, options, clocksNow()),
+    stopResource: startRumResult.stopResource,
     getViewContext: startRumResult.getViewContext,
     globalContext: startRumResult.globalContext,
     userContext: startRumResult.userContext,
