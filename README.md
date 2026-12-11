@@ -42,8 +42,6 @@ Datadog provides one CDN bundle per [site][70]:
 | AP1     | https://www.datadoghq-browser-agent.com/ap1/v7/datadog-logs.js | https://www.datadoghq-browser-agent.com/ap1/v7/datadog-rum.js | https://www.datadoghq-browser-agent.com/ap1/v7/datadog-rum-slim.js | https://www.datadoghq-browser-agent.com/ap1/v7/datadog-early-collection.js |
 | US1-FED | https://www.datadoghq-browser-agent.com/datadog-logs-v7.js     | https://www.datadoghq-browser-agent.com/datadog-rum-v7.js     | https://www.datadoghq-browser-agent.com/datadog-rum-slim-v7.js     | https://www.datadoghq-browser-agent.com/datadog-early-collection-v7.js     |
 
-The `early-collection` bundle is not loaded like the others: it is a tiny script (309 B minified) meant to be inlined or loaded as the very first script of the page. It starts a JS Self-Profiling Profiler session at HTML parse time, which the RUM SDK adopts when it evaluates, so the first collected profile covers the page load instead of starting at SDK evaluation. It requires the same prerequisites as browser profiling (Chrome/Edge, served with the `Document-Policy: js-profiling` response header) and fails silently otherwise.
-
 [1]: https://github.githubassets.com/favicons/favicon.png
 [2]: https://imgix.datadoghq.com/img/favicons/favicon-32x32.png
 [01]: https://badge.fury.io/js/%40datadog%2Fbrowser-logs.svg
