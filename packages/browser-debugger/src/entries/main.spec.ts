@@ -4,8 +4,10 @@ import { registerCleanupTask, replaceMockableWithSpy } from '@datadog/browser-co
 import { initDebuggerTransport } from '../domain/api'
 import { startDeliveryApiPolling } from '../domain/deliveryApi'
 import { display } from '../domain/display'
-import { onCatch, resetExceptionReplay } from '../domain/exceptionReplay'
+import { resetExceptionReplay } from '../domain/exceptionReplay'
 import { addExceptionReplayPluginToRum } from '../domain/exceptionReplayPlugin'
+import { addProbe, clearProbes, removeProbe, resetProbeRegistry } from '../domain/probes'
+import { createProbe } from '../domain/probe.specHelper'
 import { startDebuggerBatch } from '../transport/startDebuggerBatch'
 import type { BrowserWindow, DebuggerBuildMetadata, DebuggerInitConfiguration } from './main'
 import { datadogDebugger } from './main'
@@ -26,19 +28,17 @@ describe('datadogDebugger', () => {
 
   beforeEach(() => {
     delete browserWindow.__DD_LIVE_DEBUGGER_BUILD__
-    delete browserWindow.$dd_entry
-    delete browserWindow.$dd_return
-    delete browserWindow.$dd_throw
-    delete browserWindow.$dd_catch
-    delete browserWindow.$dd_probes
+    delete browserWindow.$dd
+    delete browserWindow.$dc
+    resetProbeRegistry()
+    clearProbes()
 
     registerCleanupTask(() => {
       delete browserWindow.__DD_LIVE_DEBUGGER_BUILD__
-      delete browserWindow.$dd_entry
-      delete browserWindow.$dd_return
-      delete browserWindow.$dd_throw
-      delete browserWindow.$dd_catch
-      delete browserWindow.$dd_probes
+      delete browserWindow.$dd
+      delete browserWindow.$dc
+      resetProbeRegistry()
+      clearProbes()
       resetExceptionReplay()
     })
   })
@@ -60,13 +60,14 @@ describe('datadogDebugger', () => {
     expect(addExceptionReplayPluginToRumSpy).toHaveBeenCalled()
   })
 
-  // Builds with Exception Replay report exceptions to probes through the catch hook
-  it('should define the catch hook on init, even without the Exception Replay plugin', () => {
+  // Builds with Exception Replay report exceptions to probes through the catch proxy
+  it('should define the catch proxy on init, even without the Exception Replay plugin', () => {
     mockInitDependencies()
 
     datadogDebugger.init(INIT_CONFIGURATION)
 
-    expect(browserWindow.$dd_catch).toBe(onCatch)
+    expect(browserWindow.$dc).toBeDefined()
+    expect(typeof browserWindow.$dc?.testFnId0001).toBe('function')
   })
 
   it('should pass the init version to the transport and the Delivery API polling', () => {
@@ -79,10 +80,17 @@ describe('datadogDebugger', () => {
       expect.anything()
     )
     expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(expect.objectContaining({ version: 'runtime-version' }))
-    expect(browserWindow.$dd_entry).toBeDefined()
-    expect(browserWindow.$dd_return).toBeDefined()
-    expect(browserWindow.$dd_throw).toBeDefined()
-    expect(browserWindow.$dd_probes).toBeDefined()
+    expect(browserWindow.$dc).toBeDefined()
+    // `$dd` stays `undefined` while no probes are active and toggles to an entry registry when probes are added
+    expect(browserWindow.$dd).toBeUndefined()
+    expect('$dd' in browserWindow).toBe(true)
+
+    const probe = createProbe({ where: { functionId: 'AaBbCcDdEeF1' } })
+    addProbe(probe)
+    expect(typeof browserWindow.$dd?.AaBbCcDdEeF1).toBe('function')
+
+    removeProbe(probe.id)
+    expect(browserWindow.$dd).toBeUndefined()
   })
 
   it('should ignore a version in the build-plugin metadata of older builds', () => {
@@ -118,7 +126,8 @@ describe('datadogDebugger', () => {
       expect(startDebuggerBatchSpy).not.toHaveBeenCalled()
       expect(initTransportSpy).not.toHaveBeenCalled()
       expect(startDeliveryApiPollingSpy).not.toHaveBeenCalled()
-      expect(browserWindow.$dd_entry).toBeUndefined()
+      expect(browserWindow.$dc).toBeUndefined()
+      expect(browserWindow.$dd).toBeUndefined()
     })
   })
 
@@ -186,7 +195,8 @@ describe('datadogDebugger', () => {
       expect(startDebuggerBatchSpy).not.toHaveBeenCalled()
       expect(initTransportSpy).not.toHaveBeenCalled()
       expect(startDeliveryApiPollingSpy).not.toHaveBeenCalled()
-      expect(browserWindow.$dd_entry).toBeUndefined()
+      expect(browserWindow.$dc).toBeUndefined()
+      expect(browserWindow.$dd).toBeUndefined()
     })
   })
 

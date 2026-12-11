@@ -45,10 +45,31 @@ export interface ActiveEntry {
   rumAction?: ProbeRumAction
 }
 
+export type EntryArgs = Record<string, any> | 0
+export type ExitFrame = Record<string, any> | 0
+
 /**
- * Opaque handle identifying one invocation of an instrumented function. Instrumented code stores
- * what `onEntry` returns and hands it back to the exit hooks, pairing each exit with its own
- * invocation.
+ * Callable per-invocation handle returned by `globalThis.$dd.<functionId>(args?, self?)`.
+ *
+ * Calling `handle(value?, frame?, self?)` reports a normal return and passes `value` through.
+ * Calling `handle.$ddt(error, args?, self?)` reports an exception leaving the function.
+ * Both close only over the mutable `InvocationHandle` state so `releaseInvocationContext` can
+ * drop references to `self` and `args` once the invocation finishes.
+ */
+export interface CallableInvocationHandle {
+  <T = undefined>(value?: T, frame?: ExitFrame, self?: any): T
+  $ddt: (error: unknown, args?: EntryArgs, self?: any) => void
+}
+
+export type ProbeEntryFn = (args?: EntryArgs, self?: unknown) => CallableInvocationHandle | undefined
+export type ProbeRegistry = Record<string, ProbeEntryFn | undefined>
+export type CatchProxy = Record<
+  string,
+  (error: unknown, handle?: CallableInvocationHandle, args?: EntryArgs, self?: unknown) => void
+>
+
+/**
+ * Internal state for one invocation of an instrumented function.
  */
 export interface InvocationHandle {
   /**
