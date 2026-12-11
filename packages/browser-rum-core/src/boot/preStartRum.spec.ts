@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import type { Duration, TimeStamp } from '@datadog/js-core/time'
+import type { Duration, RelativeTime, TimeStamp } from '@datadog/js-core/time'
 import type { DeflateWorker, TrackingConsentState, SessionStoreFactory } from '@datadog/browser-core'
 import { BufferedObservable, noop } from '@datadog/js-core/util'
 import { toTimeStamp, relativeToClocks, clocksNow, ONE_MINUTE } from '@datadog/js-core/time'
@@ -30,7 +30,8 @@ import {
 } from '@datadog/browser-core/test'
 import type { RumInitConfiguration } from '../domain/configuration'
 import type { ViewOptions } from '../domain/view/trackViews'
-import { ActionType, VitalType } from '../rawRumEvent.types'
+import { ActionType, RumEventType, VitalType } from '../rawRumEvent.types'
+import type { AllowedRawRumEvent } from '../domain/event/eventCollection'
 import type { RumPlugin, RumPluginOnInitOptions } from '../domain/plugins'
 import type { AssembleHookParams } from '../domain/hooks'
 import type { ManualAction } from '../domain/action/trackManualActions'
@@ -1548,6 +1549,114 @@ describe('preStartRum', () => {
       queue.notify(laterCallSpy)
 
       expect(laterCallSpy).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('plugin onInit addEvent and addError', () => {
+    const START_TIME = 10 as RelativeTime
+    const EVENT = {
+      type: RumEventType.ACTION,
+      date: 0 as TimeStamp,
+      action: { id: 'id', type: ActionType.CUSTOM, target: { name: 'foo' } },
+    } as AllowedRawRumEvent
+    const DOMAIN_CONTEXT = {}
+    let onInitOptions: RumPluginOnInitOptions
+    let plugin: RumPlugin
+    let strategy: Strategy
+    let doStartRumSpy: Mock<DoStartRum>
+    let addEventSpy: Mock
+    let addErrorSpy: Mock
+    let addActionSpy: Mock
+
+    beforeEach(() => {
+      plugin = {
+        name: 'a',
+        onInit: (options) => {
+          onInitOptions = options
+        },
+      }
+      ;({ strategy, doStartRumSpy } = createPreStartStrategyWithDefaults())
+      addEventSpy = vi.fn()
+      addErrorSpy = vi.fn()
+      addActionSpy = vi.fn()
+      doStartRumSpy.mockReturnValue({
+        addEvent: addEventSpy,
+        addError: addErrorSpy,
+        addAction: addActionSpy,
+      } as unknown as StartRumResult)
+    })
+
+    it('replays addEvent calls made before RUM starts', async () => {
+      strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
+      onInitOptions.addEvent(START_TIME, EVENT, DOMAIN_CONTEXT)
+      await collectAsyncCalls(addEventSpy, 1)
+
+      expect(addEventSpy).toHaveBeenCalledExactlyOnceWith(START_TIME, EVENT, DOMAIN_CONTEXT)
+    })
+
+    it('replays addError calls made before RUM starts', async () => {
+      const error = {
+        error: new Error('foo'),
+        handlingStack: '',
+        context: {},
+        startClocks: clocksNow(),
+      }
+      strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
+      onInitOptions.addError(error)
+      await collectAsyncCalls(addErrorSpy, 1)
+
+      expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(error)
+    })
+
+    it('forwards addEvent calls made after RUM has started', async () => {
+      strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
+      await collectAsyncCalls(doStartRumSpy, 1)
+      await new Promise((resolve) => setTimeout(resolve))
+
+      onInitOptions.addEvent(START_TIME, EVENT, DOMAIN_CONTEXT)
+
+      expect(addEventSpy).toHaveBeenCalledExactlyOnceWith(START_TIME, EVENT, DOMAIN_CONTEXT)
+    })
+
+    it('keeps the order with public API calls made before RUM starts', async () => {
+      strategy.addAction({
+        name: 'foo',
+        type: ActionType.CUSTOM,
+        startClocks: clocksNow(),
+      })
+      strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
+      onInitOptions.addEvent(START_TIME, EVENT, DOMAIN_CONTEXT)
+      await collectAsyncCalls(addEventSpy, 1)
+
+      expect(addActionSpy.mock.invocationCallOrder[0]).toBeLessThan(addEventSpy.mock.invocationCallOrder[0])
+    })
+
+    it('keeps replaying the buffered calls when a plugin call throws', async () => {
+      addEventSpy.mockImplementation(() => {
+        throw new Error('bad event')
+      })
+      strategy.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] }, PUBLIC_API)
+      onInitOptions.addEvent(START_TIME, EVENT, DOMAIN_CONTEXT)
+      strategy.addAction({
+        name: 'foo',
+        type: ActionType.CUSTOM,
+        startClocks: clocksNow(),
+      })
+      await collectAsyncCalls(addActionSpy, 1)
+
+      expect(addActionSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not forward calls when RUM does not start', async () => {
+      strategy.init(
+        { ...DEFAULT_INIT_CONFIGURATION, trackingConsent: TrackingConsent.NOT_GRANTED, plugins: [plugin] },
+        PUBLIC_API
+      )
+      onInitOptions.addEvent(START_TIME, EVENT, DOMAIN_CONTEXT)
+      await new Promise((resolve) => setTimeout(resolve))
+
+      expect(doStartRumSpy).not.toHaveBeenCalled()
+      expect(addEventSpy).not.toHaveBeenCalled()
     })
   })
 
