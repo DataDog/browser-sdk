@@ -93,7 +93,8 @@ let stopCallbacks: Array<() => void> = []
 export async function startSessionManager(
   configuration: Configuration,
   trackingConsentState: TrackingConsentState,
-  createSessionStore?: SessionStoreFactory
+  createSessionStore?: SessionStoreFactory,
+  trackSessionActivity?: (expandOrRenewSession: () => void) => void
 ): Promise<SessionManager | undefined> {
   const renewObservable = new Observable<void>()
   const expireObservable = new Observable<void>()
@@ -220,12 +221,15 @@ export async function startSessionManager(
       }
     })
 
+    const expandOrRenewOnActivity = () => {
+      if (trackingConsentState.isGranted()) {
+        throttledExpandOrRenew()
+      }
+    }
+    trackSessionActivity?.(expandOrRenewOnActivity)
+
     if (!isWorkerEnvironment) {
-      trackActivity(() => {
-        if (trackingConsentState.isGranted()) {
-          throttledExpandOrRenew()
-        }
-      })
+      trackBrowserSessionActivity(expandOrRenewOnActivity)
       trackVisibility(() => {
         if (!sessionExpired) {
           strategy.setSessionState((state) => expandOnly(state), 'expandOnVisibility').catch(monitorError)
@@ -364,7 +368,7 @@ export function stopSessionManager() {
   stopCallbacks = []
 }
 
-function trackActivity(expandOrRenewSession: () => void) {
+function trackBrowserSessionActivity(expandOrRenewSession: () => void) {
   const { stop } = addEventListeners(
     window,
     [DOM_EVENT.CLICK, DOM_EVENT.TOUCH_START, DOM_EVENT.KEY_DOWN, DOM_EVENT.SCROLL],

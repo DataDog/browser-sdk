@@ -121,6 +121,14 @@ export function trackViews(
 
   startViewLifeCycle()
 
+  // A view renewed by the session keeps the url given to startView(): the Shopify app pixel runs in
+  // a worker, where `location` is the pixel script and not the checkout page. Once the location
+  // changes, it is more up to date than that url (e.g. a router plugin started the view, then the
+  // query changed without a new view), so renewed views use the page url again.
+  const clearViewUrlSubscription = locationChangeObservable.subscribe(() => {
+    currentView.url = undefined
+  })
+
   let locationChangeSubscription: Subscription
   if (areViewsTrackedAutomatically) {
     locationChangeSubscription = renewViewOnLocationChange(locationChangeObservable)
@@ -156,6 +164,7 @@ export function trackViews(
         service: currentView.service,
         version: currentView.version,
         context: currentView.contextManager.getContext(),
+        url: currentView.url,
       })
     })
 
@@ -194,6 +203,7 @@ export function trackViews(
     getViewContext: () => currentView.contextManager.getContext(),
 
     stop: () => {
+      clearViewUrlSubscription.unsubscribe()
       if (locationChangeSubscription) {
         locationChangeSubscription.unsubscribe()
       }
@@ -369,6 +379,7 @@ function newView(
     },
     service,
     version,
+    url: viewOptions?.url,
     contextManager,
     stopObservable,
     end(options: { endClocks?: ClocksState; sessionIsActive?: boolean } = {}) {

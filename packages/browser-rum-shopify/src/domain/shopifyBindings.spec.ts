@@ -57,6 +57,7 @@ describe('initShopifyBindings', () => {
         'https://shop.example/checkout',
         'https://shop.example/checkouts/abc123',
         'https://shop.example/en-us/checkout',
+        'https://shop.example/checkout?locale=en',
       ]
 
       for (const url of urls) {
@@ -69,6 +70,7 @@ describe('initShopifyBindings', () => {
         'https://shop.example/products/foo',
         'https://shop.example/orders/abc123',
         'https://shop.example/account/orders',
+        'https://shop.example/customer_authentication/login?return_to=/checkout',
         undefined,
       ]
 

@@ -1,3 +1,4 @@
+import { buildUrl } from '@datadog/js-core/util'
 import type { RumPublicApi } from '@datadog/browser-rum-core'
 import type { ShopifyAnalyticsApi, ShopifyPixelEvent } from './shopifyAnalytics'
 import { getPageUrl } from './shopifyAnalytics'
@@ -22,7 +23,8 @@ export const CHECKOUT_PATH_PATTERN = /\/(([a-z]{2}(-[a-z0-9]+)?)\/)?(checkouts?)
 
 export function isCheckoutPage(event: ShopifyPixelEvent): boolean {
   const url = getPageUrl(event)
-  return !!(url && CHECKOUT_PATH_PATTERN.test(url))
+  // Test the pathname only: the query can contain a checkout path, e.g. `?return_to=/checkout`
+  return !!(url && CHECKOUT_PATH_PATTERN.test(buildUrl(url).pathname))
 }
 
 /**
