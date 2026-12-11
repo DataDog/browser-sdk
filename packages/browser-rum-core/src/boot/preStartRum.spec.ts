@@ -207,7 +207,8 @@ describe('preStartRum', () => {
     expect(startSessionManagerSpy).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       expect.anything(),
-      createSessionStore
+      createSessionStore,
+      undefined
     )
   })
 
