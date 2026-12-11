@@ -1,6 +1,6 @@
 {
   "name": "browser-sdk",
-  "version": "7.19.0",
+  "version": "7.20.0",
   "description": "browser SDK",
   "private": true,
   "workspaces": [
@@ -83,7 +83,7 @@
     "http-server": "14.1.1",
     "jasmine-core": "3.99.1",
     "json-schema-to-typescript": "bcaudan/json-schema-to-typescript#bcaudan/add-readonly-support",
-    "minimatch": "11.0.9",
+    "minimatch": "11.0.10",
     "node-forge": "1.4.4",
     "prettier": "3.10.1",
     "puppeteer": "25.18.1",

@@ -1,10 +1,70 @@
 {
   "name": "@datadog/browser-rum-react",
-  "version": "7.19.0",
+  "version": "7.20.0",
   "license": "Apache-2.0",
   "main": "cjs/entries/main.js",
   "module": "esm/entries/main.mjs",
   "types": "cjs/entries/main.d.ts",
+  "exports": {
+    ".": {
+      "types": {
+        "import": "./esm/entries/main.d.mts",
+        "default": "./cjs/entries/main.d.ts"
+      },
+      "module": "./esm/entries/main.mjs",
+      "default": "./cjs/entries/main.js"
+    },
+    "./internal": {
+      "types": {
+        "import": "./esm/entries/internal.d.mts",
+        "default": "./cjs/entries/internal.d.ts"
+      },
+      "module": "./esm/entries/internal.mjs",
+      "default": "./cjs/entries/internal.js"
+    },
+    "./react-router": {
+      "types": {
+        "import": "./esm/entries/reactRouterV8.d.mts",
+        "default": "./cjs/entries/reactRouterV8.d.ts"
+      },
+      "module": "./esm/entries/reactRouterV8.mjs",
+      "default": "./cjs/entries/reactRouterV8.js"
+    },
+    "./react-router-v6": {
+      "types": {
+        "import": "./esm/entries/reactRouterV6.d.mts",
+        "default": "./cjs/entries/reactRouterV6.d.ts"
+      },
+      "module": "./esm/entries/reactRouterV6.mjs",
+      "default": "./cjs/entries/reactRouterV6.js"
+    },
+    "./react-router-v7": {
+      "types": {
+        "import": "./esm/entries/reactRouterV7.d.mts",
+        "default": "./cjs/entries/reactRouterV7.d.ts"
+      },
+      "module": "./esm/entries/reactRouterV7.mjs",
+      "default": "./cjs/entries/reactRouterV7.js"
+    },
+    "./react-router-v8": {
+      "types": {
+        "import": "./esm/entries/reactRouterV8.d.mts",
+        "default": "./cjs/entries/reactRouterV8.d.ts"
+      },
+      "module": "./esm/entries/reactRouterV8.mjs",
+      "default": "./cjs/entries/reactRouterV8.js"
+    },
+    "./tanstack-router": {
+      "types": {
+        "import": "./esm/entries/tanstackRouter.d.mts",
+        "default": "./cjs/entries/tanstackRouter.d.ts"
+      },
+      "module": "./esm/entries/tanstackRouter.mjs",
+      "default": "./cjs/entries/tanstackRouter.js"
+    },
+    "./package.json": "./package.json",
+    "./*": "./*"
+  },
   "files": [
     "cjs",
     "esm",
@@ -19,7 +79,7 @@
     "!src/**/*.specHelper.*"
   ],
   "scripts": {
-    "build": "node ../../scripts/build/build-package.ts --modules",
+    "build": "node ../../scripts/build/build-package.ts --modules --esm-declarations",
     "prepack": "yarn build"
   },
   "dependencies": {
