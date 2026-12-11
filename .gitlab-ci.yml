@@ -239,14 +239,11 @@ unit:
     - .base-configuration
     - .test-allowed-branches
   interruptible: true
-  artifacts:
-    reports:
-      junit: test-report/unit/*.xml
   script:
     - yarn
-    - yarn test:unit
+    - node ./scripts/test/ci-unit.ts
   after_script:
-    - node ./scripts/test/export-test-result.ts unit
+    - node ./scripts/test/export-test-result.ts unit --skip-junit
 
 e2e:
   extends:
