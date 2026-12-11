@@ -2,7 +2,6 @@ import { printLog, runMain } from '../lib/executionUtils.ts'
 import { command } from '../lib/command.ts'
 import { fetchPR, getLastCommonCommit, LOCAL_BRANCH } from '../lib/gitUtils.ts'
 import { getBrowserStackUsername, getBrowserStackAccessKey } from '../lib/secrets.ts'
-import { getTestOptimizationEnvironment } from './lib/testOptimization.ts'
 
 // Patterns that should trigger BrowserStack tests (git pathspecs)
 const RELEVANT_FILE_PATTERNS = [
@@ -41,7 +40,6 @@ runMain(async () => {
 
   command`yarn ${testCommand}:bs`
     .withEnvironment({
-      ...getTestOptimizationEnvironment(`${testCommand.replace(/^test:/, '')}-bs`),
       BS_USERNAME: getBrowserStackUsername(),
       BS_ACCESS_KEY: getBrowserStackAccessKey(),
     })

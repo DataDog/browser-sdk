@@ -10,7 +10,7 @@ import { transformWithOxc, type Plugin } from 'vite'
 import { configDefaults, defineConfig, mergeConfig } from 'vitest/config'
 import { webdriverio, type WebdriverBrowserProvider } from '@vitest/browser-webdriverio'
 import { browserConfigurations } from '../unit/browsers.conf.ts'
-import { getBuildInfos } from '../envUtils.ts'
+import { getBuildInfos, getTestReportDirectory } from '../envUtils.ts'
 import baseConfig from './vite.config.ts'
 
 const selectedBrowser = process.env.BS_BROWSER
@@ -226,10 +226,14 @@ function webdriverioWithKeepalive(options: Parameters<typeof webdriverio>[0]) {
   }
 }
 
-// mergeConfig concatenates arrays: replace the base exclusions, provider and instance instead
+// mergeConfig concatenates arrays: replace the base reporters, exclusions, provider and instance
+// instead
 
 // Print every test so the BrowserStack wrapper doesn't kill the run for lack of output
-config.test.reporters = ['verbose']
+const testReportDirectory = getTestReportDirectory()
+config.test.reporters = testReportDirectory
+  ? ['verbose', ['junit', { outputFile: `${testReportDirectory}/results-${selectedBrowser ?? 'all'}.xml` }]]
+  : ['verbose']
 
 config.test.exclude = [
   ...configDefaults.exclude,
