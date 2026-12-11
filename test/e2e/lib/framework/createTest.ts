@@ -127,7 +127,7 @@ class TestBuilder {
   } = {}
   private worker: Worker | undefined
   private salesforceApp: SalesforceApp | undefined = undefined
-  private shopifyApp = false
+  private shopifyApp: { password?: string } | undefined = undefined
 
   constructor(
     private title: string,
@@ -309,11 +309,11 @@ class TestBuilder {
     return this
   }
 
-  withShopifyApp() {
-    this.shopifyApp = true
+  withShopifyApp({ storeUrl = SHOPIFY_STORE_URL, password }: { storeUrl?: string; password?: string } = {}) {
+    this.shopifyApp = { password }
     this.setups = [{ factory: shopifySetup }]
     this.baseUrlHooks.push((baseUrl) => {
-      baseUrl.href = SHOPIFY_STORE_URL
+      baseUrl.href = storeUrl
     })
     return this
   }
@@ -608,7 +608,7 @@ async function setUpTest(
   await page.goto(baseUrl)
 
   if (shopifyApp) {
-    await unlockShopifyStorePassword(page)
+    await unlockShopifyStorePassword(page, shopifyApp.password)
   }
 
   await waitForServersIdle()

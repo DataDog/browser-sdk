@@ -38,7 +38,8 @@ export interface SetupOptions {
   mockClock: boolean
   allowWasmUnsafeEval: boolean
   salesforceApp: SalesforceApp | undefined
-  shopifyApp: boolean
+  // The store password, when it isn't the `custom-pixel-e2e` store's
+  shopifyApp: { password?: string } | undefined
 }
 
 export interface CallerLocation {
@@ -411,11 +412,17 @@ export async function salesforceSetup(options: SetupOptions, servers: Servers, p
   return ''
 }
 
-// Matches the CDN URL used by the store's Theme Liquid snippet and Custom Pixel for the main
-// bundle and its dynamically-imported chunks (e.g. the session replay recorder), served from
-// `https://www.datadoghq-browser-agent.com/<site>/v<major>/[chunks/]<name->]datadog-rum-shopify.js`
+// Matches the SDK bundle loaded by the Shopify stores and its dynamically-imported chunks (e.g. the
+// session replay recorder):
+// * Theme Liquid snippet and Custom Pixel, from the production CDN:
+//   `https://www.datadoghq-browser-agent.com/<site>/v<major>/[chunks/]<name->]datadog-rum-shopify.js`
+// * Shopify app (theme app embed and app Web Pixel), from a `deploy-feature` build on the staging CDN:
+//   `https://www.datad0g-browser-agent.com/[chunks/<name->]datadog-rum-shopify[-<suffix>].js`
 const SHOPIFY_ASSET_URL_PATTERN =
-  /datadoghq-browser-agent\.com\/[^/]+\/v\d+\/(chunks\/)?([\w-]*datadog-rum-shopify\.js)(?:[?#].*)?$/
+  /datad(?:oghq|0g)-browser-agent\.com\/(?:[^/]+\/v\d+\/)?(chunks\/)?([\w-]*?datadog-rum-shopify)(?:-[\w-]+)?\.js(?:[?#].*)?$/
+
+// The Shopify app initializes RUM with its own settings, so it sends events to the real intake
+const DATADOG_INTAKE_URL_PATTERN = /^https:\/\/browser-intake-[^/]+\/api\/v2\//
 
 export async function shopifySetup(options: SetupOptions, servers: Servers, page: Page): Promise<string> {
   const shopifyBundleDir = resolve(__dirname, '../../../../packages/browser-rum-shopify/bundle')
@@ -425,7 +432,7 @@ export async function shopifySetup(options: SetupOptions, servers: Servers, page
     SHOPIFY_ASSET_URL_PATTERN,
     (url) => {
       const [, chunksSegment, fileName] = SHOPIFY_ASSET_URL_PATTERN.exec(url) || []
-      return resolve(shopifyBundleDir, chunksSegment || '', fileName)
+      return resolve(shopifyBundleDir, chunksSegment || '', `${fileName}.js`)
     },
     options,
     servers,
@@ -433,6 +440,22 @@ export async function shopifySetup(options: SetupOptions, servers: Servers, page
     // CORS on this response even though it never leaves the machine.
     { 'access-control-allow-origin': '*' }
   )
+
+  // Forward them to the test intake. Routed on the browser context, so the requests of the app Web
+  // Pixel worker are routed too.
+  await page.context().route(DATADOG_INTAKE_URL_PATTERN, async (route) => {
+    const request = route.request()
+    const { pathname, search } = new URL(request.url())
+    const response = await fetch(
+      `${servers.datadogHttpApi.origin}/?ddforward=${encodeURIComponent(pathname + search)}`,
+      {
+        method: 'POST',
+        headers: request.headers(),
+        body: new Uint8Array(request.postDataBuffer() ?? []),
+      }
+    )
+    await route.fulfill({ status: response.status, headers: { 'access-control-allow-origin': '*' } })
+  })
   return ''
 }
 

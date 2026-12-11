@@ -6,10 +6,13 @@ import { mockShopifyGlobal } from '../../test/mockShopifyGlobal'
 import { shopifyAppPixelPlugin } from './shopifyAppPixelPlugin'
 import { getShopifyApi } from './shopifyApi'
 
-function setup(settings: Record<string, unknown> = {}) {
+const CHECKOUT_URL = 'https://shop.example/checkouts/cn/abc'
+
+function setup(settings: Record<string, unknown> = {}, pageUrl = CHECKOUT_URL) {
   const { analytics, emit } = createFakeAnalytics()
   const api = {
     analytics,
+    init: { context: { document: { location: { href: pageUrl } } } },
     settings: { rumConfig: JSON.stringify({ clientToken: 'token', applicationId: 'app-id' }), ...settings },
   }
   const shopify = mockShopifyGlobal(api)
@@ -25,6 +28,13 @@ function setup(settings: Record<string, unknown> = {}) {
 }
 
 describe('shopifyAppPixelPlugin', () => {
+  it('aborts initialization outside of checkout pages', async () => {
+    const { initConfiguration, onInitResult } = setup({}, 'https://shop.example/products/shirt')
+
+    expect(await onInitResult).toBe(false)
+    expect(initConfiguration.applicationId).toBeUndefined()
+  })
+
   for (const rumConfig of [undefined, 'not json', 'null', '[]', '"token"']) {
     it(`aborts initialization when rumConfig is ${String(rumConfig)}`, async () => {
       const displaySpy = vi.spyOn(display, 'error').mockReturnValue(undefined)
