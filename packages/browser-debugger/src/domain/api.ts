@@ -76,8 +76,8 @@ export function createProbeEntry(probes: InitializedProbe[]): ProbeEntryFn {
  * retains the entry receiver and arguments so exit hooks only receive reassigned parameters or an
  * updated receiver when they may have changed.
  *
- * Never throws: instrumented code runs this before `try` so an error here cannot leave an
- * uninitialized handle.
+ * Never throws (load-bearing): instrumented code runs this before `try` so an error here would
+ * escape the user's function directly without reaching the injected `catch`.
  *
  * @param probes - Array of probes for this function
  * @param rawArgs - Function arguments object, or `0` / `undefined` when the function has no parameters
@@ -274,12 +274,15 @@ function partitionExitFrame(
  * @returns The return value (passed through)
  */
 function onReturn(invocation: InvocationHandle, value?: any, frame?: ExitFrame, self?: any): any {
+  const entries = invocation.entries
+  if (!entries.some(Boolean)) {
+    return value
+  }
   const entryArgs = invocation.args ?? {}
   const { args, locals } = partitionExitFrame(entryArgs, frame)
   const effectiveSelf = self === undefined ? invocation.self : self
   const end = performance.now()
   const captureCtx: CaptureContext = { deadline: performance.now() + SNAPSHOT_TIMEOUT_MS, timedOut: false }
-  const entries = invocation.entries
 
   // TODO: A lot of repeated work performed for each probe that could be shared between probes
   for (let i = 0; i < entries.length; i++) {
@@ -368,13 +371,16 @@ function onReturn(invocation: InvocationHandle, value?: any, frame?: ExitFrame, 
  * @param self - Updated 'this' context (derived class constructors), or `undefined` to reuse entry `self`
  */
 function onThrow(invocation: InvocationHandle, error: unknown, exitArgs?: EntryArgs, self?: any): void {
+  const entries = invocation.entries
+  if (!entries.some(Boolean)) {
+    return
+  }
   const entryArgs = invocation.args ?? {}
   const args = exitArgs && typeof exitArgs === 'object' ? { ...entryArgs, ...exitArgs } : entryArgs
   const effectiveSelf = self === undefined ? invocation.self : self
   releaseInvocationContext(invocation)
   const end = performance.now()
   const captureCtx: CaptureContext = { deadline: performance.now() + SNAPSHOT_TIMEOUT_MS, timedOut: false }
-  const entries = invocation.entries
 
   // TODO: A lot of repeated work performed for each probe that could be shared between probes
   for (let i = 0; i < entries.length; i++) {

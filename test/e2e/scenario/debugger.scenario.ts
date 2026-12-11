@@ -11,7 +11,7 @@ const DEBUG_ID_URL_PATH_PATTERN = /^\/microfrontend\/(?:chunks\/)?[^/]+\.m?js$/
 // backend only accepts UUID probe IDs.
 const TEST_PROBE_ID = '691a8396-9575-41e8-8821-1d16f3c1afcf'
 // Function IDs of EXCEPTION_REPLAY_BODY, opaque 12-char JS identifier hashes like the build plugin's
-const THROWING_FUNCTION_ID = 'm1pJX$uI2AIf'
+const THROWING_FUNCTION_ID = 'm1pJXaUI2AIf'
 const CALLING_FUNCTION_ID = 'Qc4vT9_wLs0e'
 
 function makeProbe({
@@ -171,7 +171,7 @@ const EXCEPTION_REPLAY_BODY = html`
       try {
         throw new Error('boom ' + count)
       } catch ($dd_e) {
-        throw (globalThis.$dc?.${THROWING_FUNCTION_ID}($dd_e, $dd_p0, { token, count }, this), $dd_e)
+        throw (globalThis.$dc?.${THROWING_FUNCTION_ID}?.($dd_e, $dd_p0, { token, count }, this), $dd_e)
       }
     }
     function callingFunction(count) {
@@ -180,7 +180,7 @@ const EXCEPTION_REPLAY_BODY = html`
       try {
         return (($dd_rv1 = throwingFunction('secret-token', count + 1)), $dd_p1 ? $dd_p1($dd_rv1) : $dd_rv1)
       } catch ($dd_e) {
-        throw (globalThis.$dc?.${CALLING_FUNCTION_ID}($dd_e, $dd_p1, { count }, this), $dd_e)
+        throw (globalThis.$dc?.${CALLING_FUNCTION_ID}?.($dd_e, $dd_p1, { count }, this), $dd_e)
       }
     }
   </script>

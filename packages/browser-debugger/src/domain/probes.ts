@@ -109,34 +109,28 @@ const probeIdToFunctionId: Record<string, string> = {
   // @ts-expect-error - Pre-populate with a placeholder key to help V8 optimize property lookups.
   __placeholder__: undefined,
 }
-// Fast-mode entry registry exposed on `globalThis.$dd` whenever at least one probe is active,
-// and set back to `undefined` when dormant so V8 can constant-fold the check away.
+// Entry registry exposed on `globalThis.$dd` whenever at least one probe is active, and set back
+// to `undefined` when dormant so instrumented functions short-circuit on entry without allocating.
 let entryFactory: ((probes: InitializedProbe[]) => ProbeEntryFn) | undefined
 let activeEntryFunctions: ProbeRegistry = {}
-let activeFunctionCount = 0
-
-function syncGlobalProbeRegistry(): void {
-  if (!entryFactory) {
-    return
-  }
-  ;(globalObject as BrowserWindow).$dd = activeFunctionCount > 0 ? activeEntryFunctions : undefined
-}
 
 function rebuildActiveEntryFunctions(): void {
   if (!entryFactory) {
     return
   }
   const rebuilt: ProbeRegistry = {}
+  let hasActiveFunction = false
   for (const functionId of Object.keys(activeProbes)) {
     if (functionId !== '__placeholder__') {
       const probes = activeProbes[functionId]
       if (probes?.length) {
         rebuilt[functionId] = entryFactory(probes)
+        hasActiveFunction = true
       }
     }
   }
   activeEntryFunctions = rebuilt
-  syncGlobalProbeRegistry()
+  ;(globalObject as BrowserWindow).$dd = hasActiveFunction ? activeEntryFunctions : undefined
 }
 
 /**
@@ -201,16 +195,13 @@ export function resetProbeBudgetConfiguration(): void {
 export function addProbe(probe: Probe): void {
   initializeProbe(probe)
   const functionId = probe.where.functionId
-  const existing = activeProbes[functionId]
+  const existing = Object.prototype.hasOwnProperty.call(activeProbes, functionId) ? activeProbes[functionId] : undefined
   const probes = existing ? existing.concat(probe) : [probe]
-  if (!existing) {
-    activeFunctionCount++
-  }
   activeProbes[functionId] = probes
   probeIdToFunctionId[probe.id] = functionId
   if (entryFactory) {
     activeEntryFunctions[functionId] = entryFactory(probes)
-    syncGlobalProbeRegistry()
+    ;(globalObject as BrowserWindow).$dd = activeEntryFunctions
   }
 }
 
@@ -274,9 +265,9 @@ export function removeProbe(idOrProbe: string | InitializedProbe): void {
       const remainingProbes = probes.slice(0, i).concat(probes.slice(i + 1))
       if (remainingProbes.length === 0) {
         delete activeProbes[functionId]
-        activeFunctionCount = Math.max(0, activeFunctionCount - 1)
-        // Rebuild a fresh object rather than deleting from `activeEntryFunctions` so V8 keeps
-        // `$dd` in fast properties mode (and toggles it back to `undefined` when empty).
+        // Rebuild a fresh object rather than deleting from `activeEntryFunctions` to avoid
+        // delete-triggered dictionary-mode transitions for small registries, and toggle `$dd` back
+        // to `undefined` when empty.
         rebuildActiveEntryFunctions()
       } else {
         activeProbes[functionId] = remainingProbes
@@ -298,7 +289,6 @@ export function removeProbe(idOrProbe: string | InitializedProbe): void {
   delete probeIdToFunctionId[id]
   if (activeProbes[functionId]?.length === 0) {
     delete activeProbes[functionId]
-    activeFunctionCount = Math.max(0, activeFunctionCount - 1)
     rebuildActiveEntryFunctions()
   }
 }
@@ -328,8 +318,9 @@ export function clearProbes(): void {
     }
   }
   activeEntryFunctions = {}
-  activeFunctionCount = 0
-  syncGlobalProbeRegistry()
+  if (entryFactory) {
+    ;(globalObject as BrowserWindow).$dd = undefined
+  }
   globalSnapshotSamplingRateWindowStart = 0
   snapshotsSampledWithinTheLastSecond = 0
 }

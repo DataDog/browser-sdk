@@ -872,5 +872,37 @@ describe('exceptionReplay', () => {
       expect(erSnapshot.probe.location.functionId).toBe(PROBED_FUNCTION_ID)
       expect(erSnapshot.captures.return.arguments.value).toEqual({ type: 'number', value: '7' })
     })
+
+    it('should return undefined from the $dc proxy for symbols, Object.prototype keys, then, and toJSON', () => {
+      const catchProxy = createCatchProxy()
+
+      expect(Reflect.get(catchProxy, Symbol.toStringTag)).toBeUndefined()
+      expect(Reflect.get(catchProxy, 'then')).toBeUndefined()
+      expect(Reflect.get(catchProxy, 'toJSON')).toBeUndefined()
+      expect(Reflect.get(catchProxy, 'valueOf')).toBeUndefined()
+      expect(Reflect.get(catchProxy, 'toString')).toBeUndefined()
+      expect(Reflect.get(catchProxy, 'constructor')).toBeUndefined()
+    })
+
+    it('should accept 0 as an omitted arguments placeholder via the $dc proxy', () => {
+      const catchProxy = createCatchProxy()
+      function noParamThrowing() {
+        try {
+          throw new Error('no-param-boom')
+        } catch (e) {
+          catchProxy[PROBED_FUNCTION_ID](e, undefined, 0, thisArg)
+          throw e
+        }
+      }
+
+      const error = catchError(() => noParamThrowing())
+      const attrs = reportError(error)
+
+      expect(attrs).toBeDefined()
+      expect(attrs!.frames).toHaveLength(1)
+      expect(sentSnapshots()[0].captures.return.arguments).toEqual({
+        this: { type: 'Object', fields: { name: { type: 'string', value: 'receiver' } } },
+      })
+    })
   })
 })

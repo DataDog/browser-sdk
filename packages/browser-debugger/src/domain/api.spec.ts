@@ -1682,6 +1682,18 @@ describe('api', () => {
       const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
       expect(snapshot.stack[0].function).toBe('instrumentedCaller')
     })
+
+    it('should ignore a second return call cleanly (e.g. try { return 1 } finally { return 2 })', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, self)!
+
+      expect(invocation(1, { a: 2, local: 'first' })).toBe(1)
+      expect(invocation(2, { a: 3, local: 'second' })).toBe(2)
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(1)
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.return.arguments.a).toEqual({ type: 'number', value: '2' })
+      expect(snapshot.captures.return.locals['@return']).toEqual({ type: 'number', value: '1' })
+    })
   })
 
   describe('snapshot timeout', () => {

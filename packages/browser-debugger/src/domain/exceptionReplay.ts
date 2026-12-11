@@ -93,12 +93,14 @@ export function resetExceptionReplay(): void {
 
 /**
  * Create the `globalThis.$dc` Proxy mapping each `<functionId>` property access to a catch handler
- * that dispatches into {@link onCatch}.
+ * that dispatches into {@link onCatch}. Ignores symbols, `Object.prototype` keys, and standard
+ * probe/serialization keys (`then`, `toJSON`) so inspecting or serializing `$dc` never triggers
+ * `onCatch`.
  */
 export function createCatchProxy(): CatchProxy {
   return new Proxy(Object.create(null) as CatchProxy, {
     get: (_, prop) => {
-      if (typeof prop !== 'string') {
+      if (typeof prop !== 'string' || prop in Object.prototype || prop === 'then' || prop === 'toJSON') {
         return undefined
       }
       return (error: unknown, handle?: CallableInvocationHandle, args?: EntryArgs, self?: unknown) => {
@@ -110,7 +112,7 @@ export function createCatchProxy(): CatchProxy {
 
 /**
  * Called by instrumented code built with Exception Replay enabled via
- * `globalThis.$dc.<functionId>(error, handle, args?, self?)` for every exception that leaves an
+ * `globalThis.$dc?.<functionId>?.(error, handle, args?, self?)` for every exception that leaves an
  * instrumented function, whether or not a probe is active. An exception reaches the innermost
  * function first. `DD_DEBUGGER.init()` defines `$dc` alongside `$dd`.
  *
@@ -142,7 +144,7 @@ export function onCatch(
 ): void {
   // The probes come first: none of Exception Replay's checks apply to them. Capturing for them reads
   // application values too, so Exception Replay ignores the exceptions that capture throws.
-  if (handle) {
+  if (handle && typeof handle.$ddt === 'function') {
     const wasCatchInProgress = catchInProgress
     catchInProgress = true
     try {
