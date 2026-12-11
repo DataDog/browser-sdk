@@ -84,16 +84,20 @@ describe('startSessionManager', () => {
   async function startSessionManagerWithDefaults({
     configuration,
     trackingConsentState = createTrackingConsentState(TrackingConsent.GRANTED),
+    trackSessionActivity,
   }: {
     configuration?: Partial<Configuration>
     trackingConsentState?: TrackingConsentState
+    trackSessionActivity?: (expandOrRenewSession: () => void) => void
   } = {}): Promise<SessionManager> {
     const sessionManager = await startSessionManager(
       {
         sessionSampleRate: 100,
         ...configuration,
       } as Configuration,
-      trackingConsentState
+      trackingConsentState,
+      undefined,
+      trackSessionActivity
     )
     return sessionManager!
   }
@@ -281,6 +285,27 @@ describe('startSessionManager', () => {
 
       // Leading (1) + trailing (1) = 2 calls total
       expect(fakeStrategy.setSessionState.mock.calls.length - callCountBefore).toBe(2)
+    })
+
+    it('should renew on activity reported by trackSessionActivity after expiration', async () => {
+      let reportActivity!: () => void
+      const sessionManager = await startSessionManagerWithDefaults({
+        trackSessionActivity: (expandOrRenewSession) => {
+          reportActivity = expandOrRenewSession
+        },
+      })
+      const renewSpy = vi.fn()
+      sessionManager.renewObservable.subscribe(renewSpy)
+      const initialId = sessionManager.findSession()!.id
+
+      sessionManager.expire()
+      clock.tick(ONE_SECOND)
+      reportActivity()
+
+      await collectAsyncCalls(sessionObservableSpy, 3) // 1 for initial session, 1 for expire, 1 for renew
+
+      expect(renewSpy).toHaveBeenCalledTimes(1)
+      expect(sessionManager.findSession()!.id).not.toBe(initialId)
     })
   })
 
@@ -537,6 +562,24 @@ describe('startSessionManager', () => {
 
       clock.tick(ONE_SECOND)
       document.dispatchEvent(createNewEvent(DOM_EVENT.CLICK))
+
+      expect(sessionManager.findSession()).toBeUndefined()
+    })
+
+    it('should not renew on activity reported by trackSessionActivity when tracking consent is withdrawn', async () => {
+      let reportActivity!: () => void
+      const trackingConsentState = createTrackingConsentState(TrackingConsent.GRANTED)
+      const sessionManager = await startSessionManagerWithDefaults({
+        trackingConsentState,
+        trackSessionActivity: (expandOrRenewSession) => {
+          reportActivity = expandOrRenewSession
+        },
+      })
+
+      trackingConsentState.update(TrackingConsent.NOT_GRANTED)
+      clock.tick(ONE_SECOND)
+      reportActivity()
+      await flushMicrotasks()
 
       expect(sessionManager.findSession()).toBeUndefined()
     })
