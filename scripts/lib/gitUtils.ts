@@ -1,8 +1,5 @@
-import os from 'node:os'
-import fs from 'node:fs'
 import { command } from './command.ts'
 import {
-  getGithubDeployKey,
   getGithubReadToken,
   getGithubReleaseToken,
   getGithubPullRequestToken,
@@ -141,23 +138,47 @@ export function createPullRequest(mainBranch: string, labels?: string[]) {
 }
 
 /**
- * Push the current HEAD commit to a new remote branch as a signed (Verified) commit, using
+ * Push the current HEAD commit to a remote branch as a signed (Verified) commit, using
  * commit-headless to create it through the GitHub API instead of a plain `git push`. Since the
  * remote commit is re-signed, its SHA differs from the local one: `--reset` resets the local
- * branch to it, so callers (e.g. `gh pr create`) see it as fully pushed and don't attempt an
- * unsigned push of their own.
+ * branch to it, so callers (e.g. `gh pr create` or subsequent branch refs) see the signed SHA.
  */
-export function pushSignedCommit(branch: string): void {
+export function pushSignedCommit(branch: string, { createBranch = true }: { createBranch?: boolean } = {}): void {
   // `--create-branch` has no default branch point, so `--head-sha` must be given explicitly: the
   // parent of HEAD, i.e. the commit the local branch was created from.
   const headSha = command`git rev-parse HEAD^`.run().trim()
+  const createBranchArgs = createBranch ? ['--create-branch'] : []
 
   using token = getGithubCommitToken()
-  command`commit-headless push -T DataDog/browser-sdk --branch ${branch} --create-branch --head-sha ${headSha} --reset`
+  command`commit-headless push -T DataDog/browser-sdk --branch ${branch} ${createBranchArgs} --head-sha ${headSha} --reset`
     .withEnvironment({ GITHUB_TOKEN: token.value })
     .withLogs()
     .run()
-  command`git branch --set-upstream-to=origin/${branch} ${branch}`.run()
+  if (createBranch) {
+    command`git branch --set-upstream-to=origin/${branch} ${branch}`.run()
+  }
+}
+
+/**
+ * Create or force-update a remote branch ref to point at `sha` through the GitHub API.
+ */
+export async function forceUpdateBranchRef(branch: string, sha: string): Promise<void> {
+  using token = getGithubCommitToken()
+  try {
+    await callGitHubApi('POST', 'git/refs', token, {
+      ref: `refs/heads/${branch}`,
+      sha,
+    })
+  } catch (error) {
+    const fetchError = findError(error, FetchError)
+    if (fetchError?.response.status !== 422) {
+      throw error
+    }
+    await callGitHubApi('PATCH', `git/refs/heads/${branch}`, token, {
+      sha,
+      force: true,
+    })
+  }
 }
 
 export function getLastCommonCommit(baseBranch: string): string {
@@ -171,15 +192,6 @@ export function getLastCommonCommit(baseBranch: string): string {
 }
 
 export function initGitConfig(repository: string): void {
-  const homedir = os.homedir()
-
-  // ssh-add expects a new line at the end of the PEM-formatted private key
-  // https://stackoverflow.com/a/59595773
-  command`ssh-add -`.withInput(`${getGithubDeployKey()}\n`).run()
-  command`mkdir -p ${homedir}/.ssh`.run()
-  command`chmod 700 ${homedir}/.ssh`.run()
-  const sshHost = command`ssh-keyscan -H github.com`.run()
-  fs.appendFileSync(`${homedir}/.ssh/known_hosts`, sshHost)
   command`git config user.email ci.browser-sdk@datadoghq.com`.run()
   command`git config user.name ci.browser-sdk`.run()
   command`git remote set-url origin ${repository}`.run()
