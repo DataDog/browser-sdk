@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Duration, ServerDuration } from '@datadog/js-core/time'
 import { ResourceType } from '@datadog/browser-core'
 import type { Clock } from '@datadog/browser-core/test'
-import { mockClock } from '@datadog/browser-core/test'
+import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import { collectAndValidateRawRumEvents } from '../../../test'
 import type { RawRumResourceEvent, RawRumEvent } from '../../rawRumEvent.types'
 import { RumEventType } from '../../rawRumEvent.types'
@@ -26,6 +26,9 @@ describe('trackManualResources', () => {
     const manualResources = trackManualResources(lifeCycle, resourceTracker)
     startResource = manualResources.startResource
     stopResource = manualResources.stopResource
+    registerCleanupTask(() => {
+      resourceTracker.stopAll()
+    })
 
     rawRumEvents = collectAndValidateRawRumEvents(lifeCycle)
   })
@@ -221,5 +224,14 @@ describe('trackManualResources', () => {
       expect(rawRumEvents).toHaveLength(1)
       expect((rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.url).toBe('https://api.example.com/data')
     })
+  })
+
+  it('should return the stopped resource URL, method, and status', () => {
+    const url = 'https://api.example.com/data'
+    startResource(url, { resourceKey: 'save-42', method: 'POST' })
+
+    const resource = stopResource('https://different.example.com', { resourceKey: 'save-42', statusCode: 503 })
+
+    expect(resource).toEqual({ url, method: 'POST', statusCode: 503 })
   })
 })
