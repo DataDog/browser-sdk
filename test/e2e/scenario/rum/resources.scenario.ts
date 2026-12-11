@@ -566,7 +566,6 @@ test.describe('manual resources with startResource/stopResource', () => {
 
   createTest('report an error when stopping a manual resource')
     .withRum({ trackResources: false })
-    .withRumSlim()
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       await page.evaluate(() => {
         window.DD_RUM!.startResource('https://api.example.com/save', { method: 'POST' })

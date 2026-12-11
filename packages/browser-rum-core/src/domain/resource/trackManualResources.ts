@@ -110,14 +110,14 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
 
     const { tracing } = stopped
 
-    const sanitizeUrl = sanitizeIfLongDataUrl(stopped.url)
+    const sanitizedUrl = sanitizeIfLongDataUrl(stopped.url)
     const rawRumEvent: RawRumResourceEvent = {
       date: stopped.startClocks.timeStamp,
       type: RumEventType.RESOURCE,
       resource: {
         id: stopped.id,
         type: stopped.type || ResourceTypeEnum.OTHER,
-        url: sanitizeUrl,
+        url: sanitizedUrl,
         duration: toServerDuration(duration),
         method: stopped.method,
         status_code: options.statusCode,
@@ -139,7 +139,7 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
     })
 
     return {
-      url: sanitizeUrl,
+      url: sanitizedUrl,
       method: stopped.method,
       statusCode: options.statusCode,
     }
