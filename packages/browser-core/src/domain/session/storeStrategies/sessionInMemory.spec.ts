@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { globalObject } from '@datadog/js-core/util'
 import { registerCleanupTask } from '../../../../test'
 import type { SessionState } from '../sessionState'
@@ -24,51 +25,57 @@ describe('Memory SessionStoreStrategy', () => {
       expect(globalObjectWithSession[MEMORY_SESSION_STORE_KEY]?.state?.id).toBe('test-id')
     })
 
-    it('should start with empty state when no session exists', () => {
-      void strategy.setSessionState((state) => {
-        expect(state).toEqual({})
+    it('should start with empty state when no session exists', async () => {
+      let readState: SessionState | undefined
+      await strategy.setSessionState((state) => {
+        readState = state
         return { ...state, id: 'new-id' }
       }, 'updateState')
+
+      expect(readState).toEqual({})
     })
 
     it('should notify sessionObservable after write', async () => {
-      const spy = jasmine.createSpy('observer')
+      const spy = vi.fn()
       strategy.sessionObservable.subscribe(spy)
 
       await strategy.setSessionState((state) => ({ ...state, id: 'test-id' }), 'updateState')
 
-      expect(spy).toHaveBeenCalledOnceWith(jasmine.objectContaining({ id: 'test-id' }))
+      expect(spy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'test-id' }))
     })
   })
 
   describe('sessionObservable', () => {
     it('should be shared across strategy instances', async () => {
       const strategy2 = initMemorySessionStoreStrategy()
-      const spy = jasmine.createSpy('observer')
+      const spy = vi.fn()
 
       strategy.sessionObservable.subscribe(spy)
       await strategy2.setSessionState((state) => ({ ...state, id: 'from-strategy2' }), 'updateState')
 
-      expect(spy).toHaveBeenCalledOnceWith(jasmine.objectContaining({ id: 'from-strategy2' }))
+      expect(spy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'from-strategy2' }))
     })
   })
 
   describe('isolation', () => {
-    it('should shallow clone on read to prevent external mutation', () => {
-      void strategy.setSessionState(() => ({ id: 'original' }), 'updateState')
+    it('should shallow clone on read to prevent external mutation', async () => {
+      await strategy.setSessionState(() => ({ id: 'original' }), 'updateState')
 
       let capturedState: SessionState | undefined
-      void strategy.setSessionState((state) => {
+      await strategy.setSessionState((state) => {
         capturedState = state
         return state
       }, 'updateState')
 
       capturedState!.id = 'mutated'
 
-      void strategy.setSessionState((state) => {
-        expect(state.id).toBe('original')
+      let readState: SessionState | undefined
+      await strategy.setSessionState((state) => {
+        readState = state
         return state
       }, 'updateState')
+
+      expect(readState?.id).toBe('original')
     })
   })
 })
