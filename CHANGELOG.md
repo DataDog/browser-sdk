@@ -8,6 +8,24 @@ Releases up to v7.19.0 used [gitmoji](https://gitmoji.dev/) prefixes instead: ðŸ
 
 ---
 
+## [7.21.0](https://github.com/DataDog/browser-sdk/compare/v7.20.0...v7.21.0) (2026-12-11)
+
+
+### Features
+
+* **debugger:** Support the build plugin's compact hook calls and hashed function IDs ([#5363](https://github.com/DataDog/browser-sdk/issues/5363)) ([90f1639](https://github.com/DataDog/browser-sdk/commit/90f16399597a6ec4e9b36c6f1a5cf396c426d4ba))
+
+
+### Internal Changes
+
+* **ci:** Track deployments in CD Visibility and DORA Metrics ([#5332](https://github.com/DataDog/browser-sdk/issues/5332)) ([2146357](https://github.com/DataDog/browser-sdk/commit/21463571a353c4b870aade6c4dcb71bbb1356df3))
+* **e2e:** Remove init options set to their default value ([#5401](https://github.com/DataDog/browser-sdk/issues/5401)) ([975aecd](https://github.com/DataDog/browser-sdk/commit/975aecd7de574649cfef25dd17d53dfc08084d8c))
+* **release:** Publish npm packages with OIDC trusted publishing ([#5275](https://github.com/DataDog/browser-sdk/issues/5275)) ([ab24ee5](https://github.com/DataDog/browser-sdk/commit/ab24ee54dfb9178366c5bec07ae3c810b4e4c5b3))
+* **release:** Start the automatic deploy when a release pull request is merged ([#5391](https://github.com/DataDog/browser-sdk/issues/5391)) ([d38ca80](https://github.com/DataDog/browser-sdk/commit/d38ca80858348a58715a7895695da614e069cf96))
+* **repo:** Require pull requests to include the Vitest API migration ([#5408](https://github.com/DataDog/browser-sdk/issues/5408)) ([12b3c23](https://github.com/DataDog/browser-sdk/commit/12b3c23045ada5e321b3f1286610e94d41c125a0))
+* **scripts:** Reuse API check compiler state ([#5342](https://github.com/DataDog/browser-sdk/issues/5342)) ([4f9d9c8](https://github.com/DataDog/browser-sdk/commit/4f9d9c82d95ae9725d85c6e06275203c59b4c010))
+* **test:** Migrate specs and helpers from Jasmine API to Vitest API ([#5300](https://github.com/DataDog/browser-sdk/issues/5300)) ([7459e22](https://github.com/DataDog/browser-sdk/commit/7459e220c03a9d14ce6d590c6857d444577632e3))
+
 ## [7.20.0](https://github.com/DataDog/browser-sdk/compare/v7.19.0...v7.20.0) (2026-12-08)
 
 
