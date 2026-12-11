@@ -320,11 +320,39 @@ function formatSessionType(value: string, ...labels: string[]) {
 
 function endSession() {
   const fourHours = 1000 * 60 * 60 * 4
-  const expires = new Date(Date.now() + fourHours).toUTCString()
 
   evalInWindow(
     `
-      document.cookie = '_dd_s=isExpired=1; expires=${expires}; path=/'
+      (async () => {
+        const expires = Date.now() + ${fourHours};
+        const cookies = await cookieStore.getAll();
+
+        for (const cookie of cookies) {
+          if (cookie.name === '_dd_s_v2' || cookie.name === '_dd_s') {
+            const params = new URLSearchParams(cookie.value);
+            const aid = params.get('aid');
+            const c = params.get('c');
+            let expiredValue = 'isExpired=1';
+
+            if(aid) {
+              expiredValue = expiredValue + '&aid=' + aid;
+            }
+            if(c) {
+              expiredValue = expiredValue + '&c=' + c;
+            }
+
+            await cookieStore.set({
+              name: cookie.name,
+              value: expiredValue,
+              expires,
+              path: cookie.path,
+              domain: cookie.domain,          // null = host-only, so it stays host-only
+              partitioned: cookie.partitioned, // same jar as the original
+              sameSite: cookie.sameSite,
+            });
+          }
+        }
+      })().catch(e => console.error('endSession failed', e));
     `
   ).catch((error) => logger.error('Error while ending session:', error))
 }
