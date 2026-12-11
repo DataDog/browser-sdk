@@ -3,7 +3,7 @@ import type { BrowserConfiguration } from '../../../browsers.conf'
 
 export function addTag(tag: string, value: string) {
   test.info().annotations.push({
-    type: `dd_tags[${tag}]`,
+    type: `DD_TAGS[${tag}]`,
     description: value,
   })
 }
