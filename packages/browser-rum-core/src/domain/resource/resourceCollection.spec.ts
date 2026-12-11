@@ -48,7 +48,7 @@ describe('resourceCollection', () => {
     const taskQueue = createTaskQueue()
     replaceMockable(createTaskQueue, () => taskQueue)
     taskQueuePushSpy = vi.spyOn(taskQueue, 'push').mockReturnValue(undefined)
-    const startResult = startResourceCollection(lifeCycle, { ...baseConfiguration, ...partialConfig })
+    const startResult = startResourceCollection(lifeCycle, { ...baseConfiguration, ...partialConfig }, vi.fn())
 
     rawRumEvents = collectAndValidateRawRumEvents(lifeCycle)
 

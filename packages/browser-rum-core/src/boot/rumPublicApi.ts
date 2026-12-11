@@ -924,24 +924,17 @@ export function makeRumPublicApi(
       const handlingStack = options?.error ? createHandlingStack('error') : undefined
       callMonitored(() => {
         addTelemetryUsage({ feature: 'stop-resource' })
-        const context = sanitize(options?.context) as Context
-        const resource = strategy.stopResource(sanitize(url)!, {
+        strategy.stopResource(sanitize(url)!, {
           type: sanitize(options?.type) as ResourceType | undefined,
           statusCode: options?.statusCode,
           size: options?.size,
-          context,
+          context: sanitize(options?.context) as Context,
           resourceKey: options?.resourceKey,
           tracing: options?.tracing,
+          error: options?.error,
+          stopClocks: clocksNow(),
+          handlingStack,
         })
-        if (options?.error) {
-          strategy.addError({
-            error: options.error,
-            handlingStack,
-            context,
-            startClocks: clocksNow(),
-            resource,
-          })
-        }
       })
     },
 
@@ -1160,7 +1153,6 @@ function createPostStartStrategy(preStartStrategy: Strategy, startRumResult: Sta
     getInternalContext: startRumResult.getInternalContext,
     attachElementStack: startRumResult.attachElementStack,
     stopSession: startRumResult.stopSession,
-    stopResource: startRumResult.stopResource,
     getViewContext: startRumResult.getViewContext,
     globalContext: startRumResult.globalContext,
     userContext: startRumResult.userContext,
