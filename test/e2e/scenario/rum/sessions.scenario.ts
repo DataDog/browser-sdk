@@ -40,7 +40,7 @@ test.describe('rum sessions', () => {
         expect(segment.records.slice(3).every((record) => record.type !== RecordType.FullSnapshot)).toBe(true)
       })
 
-    createTest('should keep the checkout url in the view created by a session renewal in the Shopify app pixel')
+    createTest('should keep the checkout url in the view created by a session renewal in the app pixel')
       .withWorker(createWorker({ dedicated: true, importScripts: true }).withShopifyAppPixel())
       .run(async ({ intakeRegistry, flushEvents, evaluateInWorker, page }) => {
         await evaluateInWorker(() => {
