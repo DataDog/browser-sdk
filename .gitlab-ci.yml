@@ -241,7 +241,7 @@ unit:
   interruptible: true
   script:
     - yarn
-    - node ./scripts/test/run-with-test-optimization.ts unit yarn test:unit
+    - node ./scripts/test/run-with-test-optimization.ts yarn test:unit
 
 e2e:
   extends:
@@ -265,7 +265,7 @@ e2e:
     # Browsers are pre-installed in the CI image. If playwright (current or pinned 1.40.1)
     # is upgraded without rebuilding the image, this job will crash — rebuild the image to fix it.
     # Shopify is excluded here: it only runs on a schedule (see e2e-shopify-scheduled)
-    - FORCE_COLOR=1 PW_BROWSER=$BROWSER node ./scripts/test/run-with-test-optimization.ts e2e yarn test:e2e --project=$BROWSER --grep-invert "shopify"
+    - FORCE_COLOR=1 PW_BROWSER=$BROWSER node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=$BROWSER --grep-invert "shopify"
 
 rum-fit-tests:
   stage: test
@@ -721,7 +721,7 @@ e2e-shopify-scheduled:
     - yarn
     - yarn build
     - yarn build:apps
-    - FORCE_COLOR=1 PW_BROWSER=chromium node ./scripts/test/run-with-test-optimization.ts e2e yarn test:e2e --project=chromium -g "shopify"
+    - FORCE_COLOR=1 PW_BROWSER=chromium node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=chromium -g "shopify"
 
 e2e-shopify-scheduled-failure:
   extends: .prepare_notification
