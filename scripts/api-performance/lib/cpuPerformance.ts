@@ -1,4 +1,5 @@
-import { fetchHandlingError, timeout } from '../../lib/executionUtils.ts'
+import { timeout } from '../../lib/executionUtils.ts'
+import { fetchHandlingError } from '../../lib/fetchUtils.ts'
 import { getOrg2ApiKey, getOrg2AppKey } from '../../lib/secrets.ts'
 import { TESTS } from './constants.ts'
 
