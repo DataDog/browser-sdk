@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.25](https://github.com/DataDog/browser-sdk/compare/js-core-v0.0.24...js-core-v0.0.25) (2026-12-11)
+
+
+### Internal Changes
+
+* **test:** Migrate specs and helpers from Jasmine API to Vitest API ([#5300](https://github.com/DataDog/browser-sdk/issues/5300)) ([7459e22](https://github.com/DataDog/browser-sdk/commit/7459e220c03a9d14ce6d590c6857d444577632e3))
+
 ## [0.0.24](https://github.com/DataDog/browser-sdk/compare/js-core-v0.0.23...js-core-v0.0.24) (2026-12-08)
 
 
