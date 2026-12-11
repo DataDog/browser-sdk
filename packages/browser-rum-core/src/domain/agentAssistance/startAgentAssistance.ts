@@ -1,7 +1,7 @@
 import { ExperimentalFeature, isExperimentalFeatureEnabled } from '@datadog/browser-core'
 import { noop } from '@datadog/js-core/util'
 import { getModelContext, registerWebMcpTools } from '../../browser/webMcp'
-import { createGetPageStructureTool } from './getPageStructureTool'
+import { createGetPageOutlineTool } from './getPageOutlineTool'
 import type { AddInstantAction } from './reportExperienceFeedbackTool'
 import { createReportExperienceFeedbackTool } from './reportExperienceFeedbackTool'
 
@@ -16,7 +16,7 @@ export function startAgentAssistance(addAction: AddInstantAction) {
   }
 
   return registerWebMcpTools(
-    [createReportExperienceFeedbackTool(addAction), createGetPageStructureTool(addAction)],
+    [createReportExperienceFeedbackTool(addAction), createGetPageOutlineTool(addAction)],
     modelContext
   )
 }

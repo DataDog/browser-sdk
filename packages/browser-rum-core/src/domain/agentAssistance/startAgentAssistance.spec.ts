@@ -4,7 +4,7 @@ import { globalObject } from '@datadog/js-core/util'
 import { registerCleanupTask } from '@datadog/browser-core/test'
 import type { WebMcpTool } from '../../browser/webMcp'
 import { ActionType } from '../../rawRumEvent.types'
-import { GET_PAGE_STRUCTURE_TOOL_NAME } from './getPageStructureTool'
+import { GET_PAGE_OUTLINE_TOOL_NAME } from './getPageOutlineTool'
 import { REPORT_AGENT_TASK_OUTCOME_TOOL_NAME } from './reportExperienceFeedbackTool'
 import { startAgentAssistance } from './startAgentAssistance'
 
@@ -52,7 +52,7 @@ describe('startAgentAssistance', () => {
     expect(registerTool).toHaveBeenCalledTimes(2)
     expect(registeredTools.map((tool) => tool.name)).toEqual([
       REPORT_AGENT_TASK_OUTCOME_TOOL_NAME,
-      GET_PAGE_STRUCTURE_TOOL_NAME,
+      GET_PAGE_OUTLINE_TOOL_NAME,
     ])
     expect(registeredSignal?.aborted).toBe(false)
 
