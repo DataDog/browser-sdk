@@ -65,6 +65,7 @@ const packagesWithoutSideEffect = new Set([
   '@angular/core',
   '@angular/router',
   'rxjs',
+  '@shopify/web-pixels-extension',
 ])
 
 /**
