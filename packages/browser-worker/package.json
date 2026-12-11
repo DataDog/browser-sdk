@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@datadog/browser-core": "workspace:*",
-    "@datadog/js-core": "workspace:*"
+    "@datadog/js-core": "workspace:*",
+    "fflate": "0.8.4"
   },
   "repository": {
     "type": "git",
@@ -30,6 +31,7 @@
     "access": "public"
   },
   "devDependencies": {
+    "pako": "3.0.3",
     "vitest": "5.1.1",
     "webpack": "5.113.0"
   }
