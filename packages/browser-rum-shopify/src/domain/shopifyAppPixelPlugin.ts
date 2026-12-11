@@ -1,22 +1,47 @@
-import type { RumPlugin } from '@datadog/browser-rum-core'
+import { display } from '@datadog/browser-core'
+import type { RumInitConfiguration, RumPlugin } from '@datadog/browser-rum-core'
+import { initShopifyBindings } from './shopifyBindings'
+import { getShopifyApi } from './shopifyApi'
 
-/**
- * Runs the RUM SDK in the Datadog Shopify app Web Pixel extension, which Shopify runs in a Web
- * Worker. Forces the configuration that works without a page: views are started manually and the
- * features that need a DOM or the checkout main thread are disabled.
- */
 export function shopifyAppPixelPlugin(): RumPlugin {
   return {
     name: 'shopify-app-pixel',
-    onInit({ initConfiguration }) {
-      initConfiguration.trackViewsManually = true // Views are started from Shopify `page_viewed` events
-      initConfiguration.trackUserInteractions = false // The worker has no DOM to interact with
-      initConfiguration.trackResources = false // The worker only sees its own requests
-      initConfiguration.trackLongTasks = false // The worker does not run on the checkout main thread
-      initConfiguration.trackViewMetricsManually = true // The worker has no page to measure
-      initConfiguration.sessionReplaySampleRate = 0 // Session Replay needs a DOM
-      initConfiguration.profilingSampleRate = 0 // Profiling does not see the checkout main thread
-      initConfiguration.sessionPersistence = 'memory' // The worker has no cookies
+    onInit({ initConfiguration, publicApi }) {
+      return getShopifyApi().then((api) => {
+        const rumConfig = parseRumConfig(api.settings.rumConfig)
+        if (!rumConfig) {
+          return false
+        }
+        // Plugins can't be serialized to JSON, so keep the ones passed to init()
+        Object.assign(initConfiguration, rumConfig, { plugins: initConfiguration.plugins })
+        forceShopifyAppPixelConfiguration(initConfiguration)
+
+        initShopifyBindings(publicApi, api.analytics)
+      })
     },
   }
+}
+
+function parseRumConfig(value: unknown): Partial<RumInitConfiguration> | undefined {
+  let rumConfig: unknown
+  try {
+    rumConfig = JSON.parse(value as string)
+  } catch {
+    // Reported below
+  }
+  if (!rumConfig || typeof rumConfig !== 'object' || Array.isArray(rumConfig)) {
+    display.error('Shopify settings.rumConfig must contain a JSON object')
+    return
+  }
+  return rumConfig
+}
+
+function forceShopifyAppPixelConfiguration(initConfiguration: RumInitConfiguration) {
+  initConfiguration.trackViewsManually = true // Views are started from Shopify `page_viewed` events
+  initConfiguration.trackUserInteractions = false // The worker has no DOM to interact with
+  initConfiguration.trackResources = false // The worker only sees its own requests
+  initConfiguration.trackLongTasks = false // The worker does not run on the checkout main thread
+  initConfiguration.trackViewMetricsManually = true // The worker has no page to measure
+  initConfiguration.sessionReplaySampleRate = 0 // Session Replay needs a DOM
+  initConfiguration.profilingSampleRate = 0 // Profiling does not see the checkout main thread
 }
