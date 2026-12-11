@@ -17,6 +17,7 @@ const SPEC_FILES = '**/*.{spec,specHelper}.{ts,tsx,js}'
 // Add the migrated paths here so the Jasmine API doesn't come back.
 const VITEST_API_SPEC_FILES: string[] = [
   'packages/browser-rum-core/src/browser/webMcp.spec.ts',
+  'packages/browser-rum-core/src/domain/agentAssistance/getPageStructureTool.spec.ts',
   'packages/browser-rum-core/src/domain/agentAssistance/reportExperienceFeedbackTool.spec.ts',
   'packages/browser-rum-core/src/domain/agentAssistance/startAgentAssistance.spec.ts',
 ]

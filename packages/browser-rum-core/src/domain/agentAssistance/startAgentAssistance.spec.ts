@@ -4,6 +4,7 @@ import { globalObject } from '@datadog/js-core/util'
 import { registerCleanupTask } from '@datadog/browser-core/test'
 import type { WebMcpTool } from '../../browser/webMcp'
 import { ActionType } from '../../rawRumEvent.types'
+import { GET_PAGE_STRUCTURE_TOOL_NAME } from './getPageStructureTool'
 import { REPORT_AGENT_TASK_OUTCOME_TOOL_NAME } from './reportExperienceFeedbackTool'
 import { startAgentAssistance } from './startAgentAssistance'
 
@@ -34,7 +35,7 @@ describe('startAgentAssistance', () => {
     expect(registerTool).not.toHaveBeenCalled()
   })
 
-  it('should register and unregister experience feedback tool when enabled and WebMCP is supported', () => {
+  it('should register and unregister agent assistance tools when enabled and WebMCP is supported', () => {
     const registeredTools: WebMcpTool[] = []
     let registeredSignal: AbortSignal | undefined
     const registerTool = vi.fn((tool: WebMcpTool, options?: { signal?: AbortSignal }) => {
@@ -48,8 +49,11 @@ describe('startAgentAssistance', () => {
     const { stop } = startAgentAssistance(addAction)
     registerCleanupTask(stop)
 
-    expect(registerTool).toHaveBeenCalledTimes(1)
-    expect(registeredTools[0].name).toBe(REPORT_AGENT_TASK_OUTCOME_TOOL_NAME)
+    expect(registerTool).toHaveBeenCalledTimes(2)
+    expect(registeredTools.map((tool) => tool.name)).toEqual([
+      REPORT_AGENT_TASK_OUTCOME_TOOL_NAME,
+      GET_PAGE_STRUCTURE_TOOL_NAME,
+    ])
     expect(registeredSignal?.aborted).toBe(false)
 
     const result = registeredTools[0].execute({
