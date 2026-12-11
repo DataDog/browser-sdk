@@ -106,10 +106,7 @@ describe('deploy-prod-dc', () => {
     assert.strictEqual(checkTelemetryErrorsCalls.length, 0)
 
     assert.deepEqual(commands, [
-      {
-        command:
-          'node ./scripts/deploy/mark-deployment.ts --env prod --datacenter ap1 --datacenter ap2 --datacenter us3 --datacenter us5',
-      },
+      { command: 'node ./scripts/deploy/mark-deployment.ts --env prod --datacenter minor-dcs' },
       { command: 'node ./scripts/deploy/deploy.ts prod v6 ap1,ap2,us3,us5' },
       { command: 'node ./scripts/deploy/upload-source-maps.ts v6 ap1,ap2,us3,us5' },
     ])
@@ -122,7 +119,7 @@ describe('deploy-prod-dc', () => {
     assert.strictEqual(checkTelemetryErrorsCalls.length, 0)
 
     assert.deepEqual(commands, [
-      { command: 'node ./scripts/deploy/mark-deployment.ts --env prod --datacenter prtest00 --datacenter prtest01' },
+      { command: 'node ./scripts/deploy/mark-deployment.ts --env prod --datacenter private-regions' },
       { command: 'node ./scripts/deploy/deploy.ts prod v6 prtest00,prtest01' },
       { command: 'node ./scripts/deploy/upload-source-maps.ts v6 prtest00,prtest01' },
     ])
@@ -163,10 +160,7 @@ describe('deploy-prod-dc', () => {
 
     assert.deepEqual(result, { skippedDatacenters: ['ap2'] })
     assert.deepEqual(commands, [
-      {
-        command:
-          'node ./scripts/deploy/mark-deployment.ts --env prod --datacenter ap1 --datacenter us3 --datacenter us5',
-      },
+      { command: 'node ./scripts/deploy/mark-deployment.ts --env prod --datacenter minor-dcs' },
       { command: 'node ./scripts/deploy/deploy.ts prod v6 ap1,us3,us5' },
       { command: 'node ./scripts/deploy/upload-source-maps.ts v6 ap1,us3,us5' },
     ])

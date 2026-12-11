@@ -5,8 +5,6 @@ import type { CommandDetail } from './lib/testHelpers.ts'
 import { mockCommandImplementation, mockModule } from './lib/testHelpers.ts'
 
 const ORG2_API_KEY = 'ORG2_API_KEY'
-// datadog-ci sends all the `--tags` values in one tag, and the API rejects a tag longer than this
-const MAX_TAG_LENGTH = 300
 
 describe('mark-deployment', () => {
   const commandMock = mock.fn()
@@ -46,21 +44,13 @@ describe('mark-deployment', () => {
     ])
   })
 
-  it('should add a tag for each datacenter', () => {
-    main('--env', 'prod', '--datacenter', 'ap1', '--datacenter', 'us3')
+  it('should tag a prod deployment with the datacenter group', () => {
+    main('--env', 'prod', '--datacenter', 'minor-dcs')
 
     assert.equal(
       commands[0].command,
-      'datadog-ci deployment mark --no-fail --service browser-rum-sdk --env prod --revision 7.0.0 --tags team:rum-browser --tags datacenter:ap1 --tags datacenter:us3'
+      'datadog-ci deployment mark --no-fail --service browser-rum-sdk --env prod --revision 7.0.0 --tags team:rum-browser --tags datacenter:minor-dcs'
     )
-  })
-
-  it('should keep the custom tags under the API limit for the largest datacenter group', () => {
-    const minorDcs = ['ap1', 'ap2', 'uk1', 'us3', 'us5', 'us7', 'us8']
-    main('--env', 'prod', ...minorDcs.flatMap((datacenter) => ['--datacenter', datacenter]))
-
-    const tags = [...commands[0].command.matchAll(/--tags (\S+)/g)].map(([, tag]) => tag)
-    assert.ok(`datadog_cd_visibility.custom_tags:${tags.join(',')}`.length <= MAX_TAG_LENGTH)
   })
 
   it('should not fail when the API key cannot be retrieved', () => {
