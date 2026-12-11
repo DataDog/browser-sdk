@@ -8,6 +8,19 @@ Releases up to v7.19.0 used [gitmoji](https://gitmoji.dev/) prefixes instead: ðŸ
 
 ---
 
+## [7.22.0](https://github.com/DataDog/browser-sdk/compare/v7.21.0...v7.22.0) (2026-12-11)
+
+
+### Features
+
+* **rum:** Remove experimental flag from setViewLoadingTime ([#5410](https://github.com/DataDog/browser-sdk/issues/5410)) ([2405501](https://github.com/DataDog/browser-sdk/commit/240550160707698cfea03f1535f8452abdc91d4a))
+* **shopify:** Share the storefront session in the app pixel ([#5328](https://github.com/DataDog/browser-sdk/issues/5328)) ([65443b0](https://github.com/DataDog/browser-sdk/commit/65443b0520debec445ced3656601ea4651dff2d5))
+
+
+### Documentation
+
+* **rum:** add early collection bundle to the CDN bundles table ([#5402](https://github.com/DataDog/browser-sdk/issues/5402)) ([cc9d2a4](https://github.com/DataDog/browser-sdk/commit/cc9d2a40eeff89f9cf3cd4398b227bfd3e24cabf))
+
 ## [7.21.0](https://github.com/DataDog/browser-sdk/compare/v7.20.0...v7.21.0) (2026-12-11)
 
 
