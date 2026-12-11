@@ -1,8 +1,7 @@
 import path from 'path'
 import { parseArgs } from 'node:util'
 import { defineConfig, devices } from '@playwright/test'
-import type { ReporterDescription } from '@playwright/test'
-import { getTestReportDirectory } from '../envUtils'
+import type { PlaywrightTestConfig, ReporterDescription } from '@playwright/test'
 import type { BrowserConfiguration } from '../browsers.conf'
 
 // Single config covering all e2e browser configurations:
@@ -32,18 +31,13 @@ if (getSelectedProjects().length > 0) {
   process.env.E2E_INCLUDE_ALL_PROJECTS = '1'
 }
 
+type WebServerConfig = Extract<NonNullable<PlaywrightTestConfig['webServer']>, unknown[]>[number]
+
 const PINNED_WS_ENDPOINT = 'ws://127.0.0.1:5400/'
 const proxyDir = path.join(__dirname, 'scripts')
 
 const reporters: ReporterDescription[] = [['line'], ['./noticeReporter.ts']]
-const testReportDirectory = getTestReportDirectory()
-if (testReportDirectory) {
-  // Multiple matrix cells (one per --project) write into the same folder; include the
-  // project name in the filename so they don't collide. PW_BROWSER is set by CI; locally
-  // it falls back to a single shared filename.
-  const junitFilename = process.env.PW_BROWSER ? `results-${process.env.PW_BROWSER}.xml` : 'results.xml'
-  reporters.push(['junit', { outputFile: path.join(process.cwd(), testReportDirectory, junitFilename) }])
-} else {
+if (isLocal) {
   reporters.push(['html'])
 }
 
@@ -143,6 +137,12 @@ const pinnedWebServers = [
   },
 ]
 
+// In CI, dd-trace reports the tests to Datadog (scripts/test/run-with-test-optimization.ts) with
+// NODE_OPTIONS. Clear it for the web servers, so dd-trace doesn't load in the test apps.
+function withoutTestOptimization(webServer: WebServerConfig): WebServerConfig {
+  return { ...webServer, env: { ...webServer.env, NODE_OPTIONS: '' } }
+}
+
 // eslint-disable-next-line import-x/no-default-export
 export default defineConfig({
   testDir: './scenario',
@@ -151,13 +151,15 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCi,
   maxFailures: 0,
-  retries: isCi ? 2 : 0,
+  // In CI, dd-trace retries the failed tests (Auto Test Retries). It does it only when Playwright
+  // retries are disabled.
+  retries: 0,
   workers: 5,
   reporter: reporters,
   use: {
     trace: isCi ? 'off' : 'retain-on-failure',
   },
-  webServer: needsPinnedServers() ? [...baseWebServers, ...pinnedWebServers] : baseWebServers,
+  webServer: [...baseWebServers, ...(needsPinnedServers() ? pinnedWebServers : [])].map(withoutTestOptimization),
   projects: getProjects(),
 })
 

@@ -70,6 +70,7 @@
     "busboy": "1.6.0",
     "chrome-webstore-upload": "6.0.1",
     "cors": "2.8.6",
+    "dd-trace": "6.27.0",
     "emoji-name-map": "2.0.3",
     "eslint": "10.15.0",
     "eslint-import-resolver-typescript": "4.4.5",
