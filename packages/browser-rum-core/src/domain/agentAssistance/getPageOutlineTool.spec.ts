@@ -37,13 +37,23 @@ describe('getPageOutlineTool', () => {
     })
   })
 
-  it('should return visible headings and emit a RUM custom action', () => {
+  it('should return visible native and ARIA headings and emit a RUM custom action', () => {
     setDocumentFixture(
       '  Docs   Guide  ',
       `
         <main>
           <h1 id="intro">  Welcome   to Docs </h1>
           <h2>Setup</h2>
+          <div role="heading" aria-level="3" id="aria-section">ARIA Section</div>
+          <div role="heading">Default ARIA Level</div>
+          <details>
+            <summary><h4>Visible Summary Heading</h4></summary>
+            <h4>Collapsed Details Heading</h4>
+          </details>
+          <details open>
+            <summary>Toggle</summary>
+            <h4>Expanded Details Heading</h4>
+          </details>
           <div hidden>
             <h2>Hidden attribute heading</h2>
           </div>
@@ -69,6 +79,10 @@ describe('getPageOutlineTool', () => {
       headings: [
         { level: 1, text: 'Welcome to Docs', id: 'intro' },
         { level: 2, text: 'Setup' },
+        { level: 3, text: 'ARIA Section', id: 'aria-section' },
+        { level: 2, text: 'Default ARIA Level' },
+        { level: 4, text: 'Visible Summary Heading' },
+        { level: 4, text: 'Expanded Details Heading' },
       ],
     })
 
@@ -79,11 +93,24 @@ describe('getPageOutlineTool', () => {
         type: ActionType.CUSTOM,
         context: {
           agent_assistance: {
-            headings_count: 2,
+            headings_count: 6,
           },
         },
       })
     )
+  })
+
+  it('should prefer rendered innerText over textContent for HTML headings', () => {
+    setDocumentFixture('Page', '<h2 id="responsive">Desktop <span style="display: none">Mobile</span></h2>')
+    const heading = document.getElementById('responsive')!
+    if (typeof heading.innerText !== 'string') {
+      Object.defineProperty(heading, 'innerText', { value: 'Desktop', configurable: true })
+    }
+
+    const tool = createGetPageOutlineTool(vi.fn())
+    const result = tool.execute({}) as PageOutlineResult
+
+    expect(result.headings).toEqual([{ level: 2, text: 'Desktop', id: 'responsive' }])
   })
 
   it('should rate limit RUM actions while still returning the page outline', () => {

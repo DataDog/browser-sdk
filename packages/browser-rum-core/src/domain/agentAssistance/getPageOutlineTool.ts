@@ -89,27 +89,37 @@ function extractPageOutline(): PageOutlineResult {
 
 function collectHeadings(doc: Document): PageHeading[] {
   const headings: PageHeading[] = []
-  const nodes = doc.querySelectorAll('h1, h2, h3, h4, h5, h6')
+  const nodes = doc.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')
 
   for (let i = 0; i < nodes.length && headings.length < MAX_HEADINGS; i += 1) {
     const element = nodes[i]
     if (isHidden(element)) {
       continue
     }
-    const text = normalizeText(element.textContent)
+    const rawText =
+      element instanceof HTMLElement && typeof element.innerText === 'string' ? element.innerText : element.textContent
+    const text = normalizeText(rawText)
     if (!text) {
       continue
     }
     const rawId = element.getAttribute('id')?.trim()
     const id = rawId && rawId.length <= MAX_TEXT_LENGTH ? rawId : undefined
     headings.push({
-      level: Number(element.tagName.slice(1)),
+      level: getHeadingLevel(element),
       text,
       ...(id && { id }),
     })
   }
 
   return headings
+}
+
+function getHeadingLevel(element: Element): number {
+  const ariaLevel = Number(element.getAttribute('aria-level'))
+  if (Number.isSafeInteger(ariaLevel) && ariaLevel > 0) {
+    return ariaLevel
+  }
+  return /^h[1-6]$/i.test(element.tagName) ? Number(element.tagName.slice(1)) : 2
 }
 
 function isHidden(element: Element): boolean {
@@ -126,9 +136,26 @@ function isHidden(element: Element): boolean {
     ) {
       return true
     }
-    current = current.parentElement
+    const parent: Element | null = current.parentElement
+    if (parent && isCollapsedDetailsContent(current, parent)) {
+      return true
+    }
+    current = parent
   }
   return false
+}
+
+function isCollapsedDetailsContent(element: Element, parent: Element): boolean {
+  if (parent.tagName !== 'DETAILS' || parent.hasAttribute('open')) {
+    return false
+  }
+  for (let i = 0; i < parent.children.length; i += 1) {
+    const child = parent.children[i]
+    if (child.tagName === 'SUMMARY') {
+      return child !== element
+    }
+  }
+  return true
 }
 
 function normalizeText(value: string | null | undefined): string {
