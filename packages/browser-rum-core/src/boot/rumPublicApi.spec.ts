@@ -277,15 +277,15 @@ describe('rum public api', () => {
       })
 
       it('passes addError to plugins on rum start', async () => {
-        const plugin = { name: 'test-plugin', onRumStart: vi.fn() }
+        const plugin = { name: 'test-plugin', onStart: vi.fn() }
 
         rumPublicApi.init({
           ...DEFAULT_INIT_CONFIGURATION,
           plugins: [plugin],
         })
 
-        await collectAsyncCalls(plugin.onRumStart, 1)
-        expect(plugin.onRumStart).toHaveBeenCalledWith(
+        await collectAsyncCalls(plugin.onStart, 1)
+        expect(plugin.onStart).toHaveBeenCalledWith(
           expect.objectContaining({
             addError: expect.any(Function),
           })
@@ -302,15 +302,24 @@ describe('rum public api', () => {
       })
     })
 
+    it('calls the deprecated onRumStart of a plugin without onStart', async () => {
+      const plugin = { name: 'test-plugin', onRumStart: vi.fn() }
+      const { rumPublicApi } = makeRumPublicApiWithDefaults()
+
+      rumPublicApi.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] })
+
+      await collectAsyncCalls(plugin.onRumStart, 1)
+    })
+
     it('passes the read-only methods of the session manager to plugins on rum start', async () => {
-      const plugin = { name: 'test-plugin', onRumStart: vi.fn<NonNullable<RumPlugin['onRumStart']>>() }
+      const plugin = { name: 'test-plugin', onStart: vi.fn<NonNullable<RumPlugin['onStart']>>() }
       const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults()
 
       rumPublicApi.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] })
-      await collectAsyncCalls(plugin.onRumStart, 1)
+      await collectAsyncCalls(plugin.onStart, 1)
 
       const sessionManager = startRumSpy.mock.lastCall![1]
-      expect(plugin.onRumStart.mock.lastCall![0].sessionManager).toEqual({
+      expect(plugin.onStart.mock.lastCall![0].sessionManager).toEqual({
         findSession: sessionManager.findSession,
         findTrackedSession: sessionManager.findTrackedSession,
       })
@@ -376,21 +385,31 @@ describe('rum public api', () => {
 
   describe('addPlugin', () => {
     it('starts a plugin added after init()', async () => {
-      const plugin = { name: 'a', onInit: vi.fn(), onRumStart: vi.fn() }
+      const plugin = { name: 'a', onInit: vi.fn(), onStart: vi.fn() }
       const { rumPublicApi } = makeRumPublicApiWithDefaults()
 
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.addPlugin(plugin)
 
       expect(plugin.onInit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ publicApi: rumPublicApi }))
-      await collectAsyncCalls(plugin.onRumStart, 1)
-      expect(plugin.onRumStart).toHaveBeenCalledExactlyOnceWith(
+      await collectAsyncCalls(plugin.onStart, 1)
+      expect(plugin.onStart).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ addError: expect.any(Function) })
       )
     })
 
+    it('calls the deprecated onRumStart of a plugin added with addPlugin() without onStart', async () => {
+      const plugin = { name: 'a', onRumStart: vi.fn() }
+      const { rumPublicApi } = makeRumPublicApiWithDefaults()
+
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      rumPublicApi.addPlugin(plugin)
+
+      await collectAsyncCalls(plugin.onRumStart, 1)
+    })
+
     it('starts a plugin added after RUM has started', async () => {
-      const plugin = { name: 'a', onInit: vi.fn(), onRumStart: vi.fn() }
+      const plugin = { name: 'a', onInit: vi.fn(), onStart: vi.fn() }
       const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults()
 
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
@@ -398,7 +417,7 @@ describe('rum public api', () => {
       rumPublicApi.addPlugin(plugin)
 
       expect(plugin.onInit).toHaveBeenCalledTimes(1)
-      await collectAsyncCalls(plugin.onRumStart, 1)
+      await collectAsyncCalls(plugin.onStart, 1)
     })
 
     it('should run the call queue of a plugin added before init()', async () => {

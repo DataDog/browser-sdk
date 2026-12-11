@@ -38,7 +38,7 @@ export interface RumPluginOnInitOptions {
    * bounds the queue. RUM subscribes to the queue and then unbuffers it, so the plugin shouldn't rely
    * on its buffered calls afterwards. For a plugin added with `addPlugin()`, the queue drains even if
    * `onInit` returns `false` or throws. If it is added after `init()`, an asynchronous `onInit` can
-   * let queued calls run before `onRumStart`.
+   * let queued calls run before `onStart`.
    *
    * @internal
    */
@@ -46,11 +46,11 @@ export interface RumPluginOnInitOptions {
 }
 
 /**
- * onRumStart plugin API options.
+ * onStart plugin API options.
  *
  * @experimental
  */
-export interface OnRumStartOptions {
+export interface OnStartOptions {
   /**
    * Add an event to the RUM browser SDK.
    */
@@ -66,6 +66,11 @@ export interface OnRumStartOptions {
    */
   sessionManager: Pick<SessionManager, 'findSession' | 'findTrackedSession'>
 }
+
+/**
+ * @deprecated Use `OnStartOptions`
+ */
+export type OnRumStartOptions = OnStartOptions
 
 /**
  * Plugin interface of the RUM browser SDK.
@@ -84,7 +89,12 @@ export interface RumPlugin {
   name: string
   getConfigurationTelemetry?(): Record<string, unknown>
   onInit?(options: RumPluginOnInitOptions): false | void | Promise<false | void>
-  onRumStart?(options: OnRumStartOptions): void
+  onStart?(options: OnStartOptions): void
+  /**
+   * @deprecated Use `onStart`. Only called when the plugin does not define `onStart`.
+   * Plugins that must also run with RUM Browser SDK v7.21 or older should keep `onRumStart`.
+   */
+  onRumStart?(options: OnStartOptions): void
 }
 
 /**
@@ -110,21 +120,26 @@ export function callPluginsOnInit(
 }
 
 /**
- * Calls each plugin's `onRumStart` method in order. Plugins only get the read-only methods of the
- * session manager.
+ * Calls each plugin's `onStart` method in order, falling back to the deprecated `onRumStart` when
+ * `onStart` is not defined. Plugins only get the read-only methods of the session manager.
  */
-export function callPluginsOnRumStart(
+export function callPluginsOnStart(
   plugins: RumPlugin[] | undefined,
   { addEvent, addError, sessionManager }: Pick<StartRumResult, 'addEvent' | 'addError' | 'sessionManager'>
 ): void {
   for (const plugin of plugins ?? []) {
-    plugin.onRumStart?.({
+    const options: OnStartOptions = {
       addEvent,
       addError,
       sessionManager: {
         findSession: sessionManager.findSession,
         findTrackedSession: sessionManager.findTrackedSession,
       },
-    })
+    }
+    if (plugin.onStart) {
+      plugin.onStart(options)
+    } else {
+      plugin.onRumStart?.(options)
+    }
   }
 }

@@ -50,6 +50,7 @@ export type {
   ResourceStopOptions,
   TracingOption,
   RumPlugin,
+  OnStartOptions,
   OnRumStartOptions,
   RumPluginOnInitOptions,
   PropagatorType,
