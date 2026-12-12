@@ -229,7 +229,7 @@ describe('datadogDebugger', () => {
   })
 
   describe('compact build-plugins ABI contract', () => {
-    it('should execute verbatim ES2020 and ES2015 instrumented functions against $dd and $dc', () => {
+    it('should execute ES2020 and ES2015 build-plugin-shaped instrumented functions against $dd and $dc', () => {
       const addSpy = vi.fn()
       replaceMockableWithSpy(startDebuggerBatch).mockImplementation(() => ({
         flushObservable: new Observable(),
@@ -246,7 +246,7 @@ describe('datadogDebugger', () => {
       datadogDebugger.init(INIT_CONFIGURATION)
       registerExceptionReplayPlugin(() => true)
 
-      // Verbatim ES2020 transform shape: reassigned param + local in combined exit frame
+      // Matches ES2020 transform: reassigned param + local in combined exit frame
       function es2020Compute(this: unknown, a: number, b: number) {
         const ddP0 = browserWindow.$dd?.AaBbCcDdEeF1?.({ a, b }, this)
         let ddRv0: number
@@ -259,10 +259,12 @@ describe('datadogDebugger', () => {
         }
       }
 
-      // Verbatim ES2015 transform shape with 0 placeholder args and ER catch guard
+      // Matches ES2015 transform: unbound entry lookup `let p=$dd&&$dd.<id>;if(p)p=p(0,this);`
+      // and guarded Exception Replay catch call
       function es2015Throw(this: unknown) {
         // eslint-disable-next-line @typescript-eslint/prefer-optional-chain
-        const ddP0 = browserWindow.$dd && browserWindow.$dd.BbCcDdEeFf22 && browserWindow.$dd.BbCcDdEeFf22(0, this)
+        const entry = browserWindow.$dd && browserWindow.$dd.BbCcDdEeFf22
+        const ddP0 = entry ? entry(0, this) : undefined
         try {
           throw new Error('es2015 boom')
         } catch (ddE) {
@@ -274,7 +276,8 @@ describe('datadogDebugger', () => {
         }
       }
 
-      // Verbatim ES2020 derived constructor shape using $dd_t alias and ER catch guard
+      // Matches transform for an arrow inside a derived constructor (constructors themselves
+      // are skipped; `$dd_t` aliases `this` after `super()` so nested arrows can read it safely)
       class Base {
         value: number
         constructor(v: number) {
@@ -284,20 +287,23 @@ describe('datadogDebugger', () => {
       class Derived extends Base {
         extra: number
         constructor(v: number, fail: boolean) {
-          const ddP0 = browserWindow.$dd?.CcDdEeFfGg33?.({ v, fail })
-          let ddT: Derived | undefined
-          try {
-            super(v)
-            // eslint-disable-next-line @typescript-eslint/no-this-alias
-            ddT = this
-            this.extra = v * 10
-            if (fail) {
-              throw new Error('ctor boom')
+          super(v)
+          // eslint-disable-next-line @typescript-eslint/no-this-alias
+          const ddT = this
+          this.extra = 0
+          const initDerived = (shouldFail: boolean) => {
+            const ddP0 = browserWindow.$dd?.CcDdEeFfGg33?.({ shouldFail }, ddT)
+            try {
+              this.extra = v * 10
+              if (shouldFail) {
+                throw new Error('ctor boom')
+              }
+              ddP0?.(void 0, 0, ddT)
+            } catch (ddE) {
+              throw (browserWindow.$dc?.CcDdEeFfGg33?.(ddE, ddP0, 0, ddT), ddE)
             }
-            ddP0?.(void 0, 0, ddT)
-          } catch (ddE) {
-            throw (browserWindow.$dc?.CcDdEeFfGg33?.(ddE, ddP0, 0, ddT), ddE)
           }
+          initDerived(fail)
         }
       }
 

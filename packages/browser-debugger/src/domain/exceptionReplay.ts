@@ -46,7 +46,7 @@ interface CapturedFrame {
   timestamp: number
   arguments: Record<string, any>
   // Created in `onCatch`, so its stack starts with `onCatch` (and the `$dc` proxy wrapper when
-  // invoked via `globalThis.$dc.<id>`), followed by the instrumented function
+  // invoked via `globalThis.$dc?.<id>?.(...)`), followed by the instrumented function
   callStack: Error
   stackOffset: number
 }

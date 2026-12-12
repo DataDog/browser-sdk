@@ -241,7 +241,7 @@ function makeDebuggerPublicApi(): DatadogDebugger {
 
       // Expose internal hooks on globalThis for instrumented code.
       // `$dd` stays `undefined` while no probes are active (populated by `probes.ts` once at least
-      // one probe is registered). Builds with Exception Replay call `$dc.<functionId>` instead of
+      // one probe is registered). Builds with Exception Replay call `$dc?.<functionId>?.(...)` instead of
       // `handle.$ddt`, so `$dc` is defined on init even without the Exception Replay plugin.
       const debuggerGlobal = globalObject as BrowserWindow
       debuggerGlobal.$dc = createCatchProxy()

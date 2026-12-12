@@ -275,6 +275,8 @@ function partitionExitFrame(
  */
 function onReturn(invocation: InvocationHandle, value?: any, frame?: ExitFrame, self?: any): any {
   const entries = invocation.entries
+  // `try { return 1 } finally { return 2 }` (or `finally { throw }`) invokes exit twice;
+  // keeping the first snapshot avoids re-running against cleared invocation state.
   if (!entries.some(Boolean)) {
     return value
   }
@@ -363,7 +365,7 @@ function onReturn(invocation: InvocationHandle, value?: any, frame?: ExitFrame, 
 
 /**
  * Called when exiting an instrumented function via exception via `handle.$ddt(error, args?, self?)`.
- * Builds with Exception Replay call `globalThis.$dc.<id>` instead, which invokes `handle.$ddt`.
+ * Builds with Exception Replay call `globalThis.$dc?.<id>?.(...)` instead, which invokes `handle.$ddt`.
  *
  * @param invocation - Internal state for the invocation that is exiting
  * @param error - The thrown value
