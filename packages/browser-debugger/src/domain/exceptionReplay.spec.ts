@@ -936,23 +936,15 @@ describe('exceptionReplay', () => {
       }
 
       const attrs = reportError(error)
-      const diag = JSON.stringify({
-        onCatch: (error as any).__ddOnCatch,
-        onCatchErr: (error as any).__ddOnCatchErr,
-        errFrames: computeStackTrace(error).stack.map((f) => `${f.func}@${f.line}:${f.column}`),
-      })
 
-      expect(attrs, diag).toBeDefined()
+      expect(attrs).toBeDefined()
       expect(attrs!.frames).toHaveLength(1)
       expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'shortStackThrowing'))
       expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '99' })
     })
 
     it('should preserve the last frame of a two-frame stack through $dc when an uninstrumented callee throws', () => {
-      const errorCtor = Error as ErrorConstructor & {
-        captureStackTrace?: unknown
-        stackTraceLimit?: number
-      }
+      const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
       const originalLimit = errorCtor.stackTraceLimit
       let error: unknown
       if (typeof originalLimit === 'number') {
@@ -985,13 +977,8 @@ describe('exceptionReplay', () => {
       }
 
       const attrs = reportError(error)
-      const diag = JSON.stringify({
-        onCatch: (error as any).__ddOnCatch,
-        onCatchErr: (error as any).__ddOnCatchErr,
-        errFrames: computeStackTrace(error).stack.map((f) => `${f.func}@${f.line}:${f.column}`),
-      })
 
-      expect(attrs, diag).toBeDefined()
+      expect(attrs).toBeDefined()
       expect(attrs!.frames).toHaveLength(1)
       expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
       expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '77' })
@@ -1047,13 +1034,8 @@ describe('exceptionReplay', () => {
         expect(limitAfterCatch).toBe(2)
       }
       const attrs = reportError(error)
-      const diag = JSON.stringify({
-        onCatch: (error as any).__ddOnCatch,
-        onCatchErr: (error as any).__ddOnCatchErr,
-        errFrames: computeStackTrace(error).stack.map((f) => `${f.func}@${f.line}:${f.column}`),
-      })
 
-      expect(attrs, diag).toBeDefined()
+      expect(attrs).toBeDefined()
       expect(attrs!.frames).toHaveLength(1)
       expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
       expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '55' })

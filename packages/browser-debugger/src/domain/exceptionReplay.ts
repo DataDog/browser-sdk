@@ -222,9 +222,11 @@ export function onCatch(
         let expanded = false
         try {
           // Only expand a writable data property to avoid invoking application setters.
+          // Use `Reflect.set` so older JavaScriptCore (e.g. Safari 14) goes through
+          // `ErrorConstructor::put` instead of a cached `put_by_id` direct-slot write.
           if (Object.getOwnPropertyDescriptor(errorCtor, 'stackTraceLimit')?.writable) {
-            errorCtor.stackTraceLimit = expectedLimit
-            expanded = errorCtor.stackTraceLimit === expectedLimit
+            expanded =
+              Reflect.set(errorCtor, 'stackTraceLimit', expectedLimit) && errorCtor.stackTraceLimit === expectedLimit
           }
         } catch {
           // Fall through when `Error.stackTraceLimit` cannot be expanded
@@ -233,7 +235,7 @@ export function onCatch(
           try {
             callStack = new Error()
           } finally {
-            errorCtor.stackTraceLimit = previousLimit
+            Reflect.set(errorCtor, 'stackTraceLimit', previousLimit)
           }
         }
       }
@@ -253,19 +255,11 @@ export function onCatch(
         callStack,
         stackOffset: effectiveStackOffset,
       })
-      ;(error as any).__ddOnCatch = {
-        stackOffset,
-        effectiveStackOffset,
-        limitNow: errorCtor.stackTraceLimit,
-        callStack: callStack.stack,
-        callFrames: computeStackTrace(callStack).stack.map((f) => `${f.func}@${f.line}:${f.column}`),
-      }
     } finally {
       // Charge the time actually spent, which can go past the deadline, even if capturing threw
       captureBudgetMs -= performance.now() - start
     }
   } catch (e) {
-    ;(error as any).__ddOnCatchErr = String(e)
     monitorError(e)
   } finally {
     catchInProgress = false
