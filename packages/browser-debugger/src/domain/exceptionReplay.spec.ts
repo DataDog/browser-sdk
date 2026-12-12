@@ -938,5 +938,42 @@ describe('exceptionReplay', () => {
         }
       }
     })
+
+    it('should preserve the last frame of a two-frame stack through $dc when an uninstrumented callee throws', () => {
+      const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
+      const originalLimit = errorCtor.stackTraceLimit
+      if (typeof originalLimit === 'number') {
+        errorCtor.stackTraceLimit = 2
+      }
+      try {
+        const catchProxy = createCatchProxy()
+        function uninstrumentedThrower() {
+          throw new Error('two-frame-boom')
+        }
+        function instrumentedCaller(value: number) {
+          try {
+            uninstrumentedThrower()
+          } catch (e) {
+            catchProxy[PROBED_FUNCTION_ID](e, undefined, { value }, thisArg)
+            throw e
+          }
+        }
+        function outerWrapper() {
+          instrumentedCaller(77)
+        }
+
+        const error = catchError(() => outerWrapper())
+        const attrs = reportError(error)
+
+        expect(attrs).toBeDefined()
+        expect(attrs!.frames).toHaveLength(1)
+        expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
+        expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '77' })
+      } finally {
+        if (typeof originalLimit === 'number') {
+          errorCtor.stackTraceLimit = originalLimit
+        }
+      }
+    })
   })
 })

@@ -103,15 +103,9 @@ export function createCatchProxy(): CatchProxy {
       if (typeof prop !== 'string' || prop in Object.prototype || prop === 'then' || prop === 'toJSON') {
         return undefined
       }
-      const catchHandler = (
-        error: unknown,
-        handle?: CallableInvocationHandle,
-        args?: EntryArgs,
-        self?: unknown
-      ): void => {
-        onCatch(prop, error, handle, args, self, 2, catchHandler)
+      return (error: unknown, handle?: CallableInvocationHandle, args?: EntryArgs, self?: unknown) => {
+        onCatch(prop, error, handle, args, self, 2)
       }
-      return catchHandler
     },
   })
 }
@@ -146,8 +140,7 @@ export function onCatch(
   handle?: CallableInvocationHandle,
   rawArgs?: EntryArgs,
   self?: unknown,
-  stackOffset = 1,
-  skipThrough?: (...args: any[]) => unknown
+  stackOffset = 1
 ): void {
   // The probes come first: none of Exception Replay's checks apply to them. Capturing for them reads
   // application values too, so Exception Replay ignores the exceptions that capture throws.
@@ -210,25 +203,21 @@ export function onCatch(
       const timestamp = timeStampNow()
       const capturedArguments = captureArguments(args, self, {}, captureCtx)
       const { captureStackTrace } = Error as ErrorConstructor & {
-        captureStackTrace?: (target: Error, constructorOpt?: (...args: any[]) => unknown) => void
+        captureStackTrace?: (target: Error, skipThrough: typeof onCatch) => void
       }
-      let callStack: Error
-      let effectiveStackOffset = stackOffset
-      if (typeof captureStackTrace === 'function' && (skipThrough || stackOffset >= 1)) {
-        // Strip SDK catch frames before V8 applies `Error.stackTraceLimit` so short stack limits
-        // still preserve the throwing function and its caller.
-        callStack = Object.create(Error.prototype) as Error
-        captureStackTrace(callStack, skipThrough ?? onCatch)
-        effectiveStackOffset = skipThrough ? 0 : stackOffset - 1
-      } else {
-        callStack = new Error()
+      const skipOnCatch = stackOffset > 1 && typeof captureStackTrace === 'function'
+      const callStack: Error = skipOnCatch ? (Object.create(Error.prototype) as Error) : new Error()
+      if (skipOnCatch) {
+        // Strip `onCatch` before V8 applies `Error.stackTraceLimit` so the `$dc` proxy keeps the
+        // exact same user-frame budget as calling `onCatch` directly.
+        captureStackTrace(callStack, onCatch)
       }
       exception.frames.push({
         functionId,
         timestamp,
         arguments: capturedArguments,
         callStack,
-        stackOffset: effectiveStackOffset,
+        stackOffset: skipOnCatch ? stackOffset - 1 : stackOffset,
       })
     } finally {
       // Charge the time actually spent, which can go past the deadline, even if capturing threw
