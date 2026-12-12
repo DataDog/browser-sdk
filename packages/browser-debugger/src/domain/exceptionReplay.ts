@@ -221,10 +221,13 @@ export function onCatch(
         const expectedLimit = previousLimit + (stackOffset - 1)
         let expanded = false
         try {
-          errorCtor.stackTraceLimit = expectedLimit
-          expanded = errorCtor.stackTraceLimit === expectedLimit
+          // Only expand a writable data property to avoid invoking application setters.
+          if (Object.getOwnPropertyDescriptor(errorCtor, 'stackTraceLimit')?.writable) {
+            errorCtor.stackTraceLimit = expectedLimit
+            expanded = errorCtor.stackTraceLimit === expectedLimit
+          }
         } catch {
-          // Fall through when `Error.stackTraceLimit` is non-writable
+          // Fall through when `Error.stackTraceLimit` cannot be expanded
         }
         if (expanded) {
           try {
