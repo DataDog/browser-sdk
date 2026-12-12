@@ -103,9 +103,15 @@ export function createCatchProxy(): CatchProxy {
       if (typeof prop !== 'string' || prop in Object.prototype || prop === 'then' || prop === 'toJSON') {
         return undefined
       }
-      return (error: unknown, handle?: CallableInvocationHandle, args?: EntryArgs, self?: unknown) => {
-        onCatch(prop, error, handle, args, self, 2)
+      const catchHandler = (
+        error: unknown,
+        handle?: CallableInvocationHandle,
+        args?: EntryArgs,
+        self?: unknown
+      ): void => {
+        onCatch(prop, error, handle, args, self, 2, catchHandler)
       }
+      return catchHandler
     },
   })
 }
@@ -140,7 +146,8 @@ export function onCatch(
   handle?: CallableInvocationHandle,
   rawArgs?: EntryArgs,
   self?: unknown,
-  stackOffset = 1
+  stackOffset = 1,
+  skipThrough?: (...args: any[]) => unknown
 ): void {
   // The probes come first: none of Exception Replay's checks apply to them. Capturing for them reads
   // application values too, so Exception Replay ignores the exceptions that capture throws.
@@ -200,12 +207,28 @@ export function onCatch(
     }
     const args = rawArgs && typeof rawArgs === 'object' ? rawArgs : {}
     try {
+      const timestamp = timeStampNow()
+      const capturedArguments = captureArguments(args, self, {}, captureCtx)
+      const { captureStackTrace } = Error as ErrorConstructor & {
+        captureStackTrace?: (target: Error, constructorOpt?: (...args: any[]) => unknown) => void
+      }
+      let callStack: Error
+      let effectiveStackOffset = stackOffset
+      if (typeof captureStackTrace === 'function' && (skipThrough || stackOffset >= 1)) {
+        // Strip SDK catch frames before V8 applies `Error.stackTraceLimit` so short stack limits
+        // still preserve the throwing function and its caller.
+        callStack = Object.create(Error.prototype) as Error
+        captureStackTrace(callStack, skipThrough ?? onCatch)
+        effectiveStackOffset = skipThrough ? 0 : stackOffset - 1
+      } else {
+        callStack = new Error()
+      }
       exception.frames.push({
         functionId,
-        timestamp: timeStampNow(),
-        arguments: captureArguments(args, self, {}, captureCtx),
-        callStack: new Error(),
-        stackOffset,
+        timestamp,
+        arguments: capturedArguments,
+        callStack,
+        stackOffset: effectiveStackOffset,
       })
     } finally {
       // Charge the time actually spent, which can go past the deadline, even if capturing threw

@@ -904,5 +904,39 @@ describe('exceptionReplay', () => {
         this: { type: 'Object', fields: { name: { type: 'string', value: 'receiver' } } },
       })
     })
+
+    it('should preserve the throwing frame through $dc when Error.stackTraceLimit is 3', () => {
+      const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
+      const originalLimit = errorCtor.stackTraceLimit
+      if (typeof originalLimit === 'number') {
+        errorCtor.stackTraceLimit = 3
+      }
+      try {
+        const catchProxy = createCatchProxy()
+        function shortStackThrowing(value: number) {
+          try {
+            throw new Error('short-stack-boom')
+          } catch (e) {
+            catchProxy[PROBED_FUNCTION_ID](e, undefined, { value }, thisArg)
+            throw e
+          }
+        }
+        function shortStackCaller() {
+          shortStackThrowing(99)
+        }
+
+        const error = catchError(() => shortStackCaller())
+        const attrs = reportError(error)
+
+        expect(attrs).toBeDefined()
+        expect(attrs!.frames).toHaveLength(1)
+        expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'shortStackThrowing'))
+        expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '99' })
+      } finally {
+        if (typeof originalLimit === 'number') {
+          errorCtor.stackTraceLimit = originalLimit
+        }
+      }
+    })
   })
 })
