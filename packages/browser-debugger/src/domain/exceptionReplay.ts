@@ -253,11 +253,19 @@ export function onCatch(
         callStack,
         stackOffset: effectiveStackOffset,
       })
+      ;(error as any).__ddOnCatch = {
+        stackOffset,
+        effectiveStackOffset,
+        limitNow: errorCtor.stackTraceLimit,
+        callStack: callStack.stack,
+        callFrames: computeStackTrace(callStack).stack.map((f) => `${f.func}@${f.line}:${f.column}`),
+      }
     } finally {
       // Charge the time actually spent, which can go past the deadline, even if capturing threw
       captureBudgetMs -= performance.now() - start
     }
   } catch (e) {
+    ;(error as any).__ddOnCatchErr = String(e)
     monitorError(e)
   } finally {
     catchInProgress = false
