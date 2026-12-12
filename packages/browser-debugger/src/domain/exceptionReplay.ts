@@ -206,39 +206,42 @@ export function onCatch(
         captureStackTrace?: (target: Error, skipThrough: typeof onCatch) => void
         stackTraceLimit?: number
       }
-      let callStack: Error
+      let callStack: Error | undefined
       let effectiveStackOffset = stackOffset
-      if (stackOffset > 1 && typeof errorCtor.captureStackTrace === 'function') {
-        callStack = Object.create(Error.prototype) as Error
-        // Strip `onCatch` before the engine applies `Error.stackTraceLimit` so the `$dc` proxy
-        // keeps the exact same user-frame budget as calling `onCatch` directly.
-        errorCtor.captureStackTrace(callStack, onCatch)
-        effectiveStackOffset = stackOffset - 1
-      } else if (
+      if (
         stackOffset > 1 &&
         typeof errorCtor.stackTraceLimit === 'number' &&
         errorCtor.stackTraceLimit > 0 &&
         Number.isFinite(errorCtor.stackTraceLimit)
       ) {
-        // Engines with `Error.stackTraceLimit` but no `Error.captureStackTrace` (e.g. Safari
-        // 14-17.1) need the limit temporarily expanded by the extra wrapper frames.
+        // Temporarily expand `Error.stackTraceLimit` by the extra `$dc` wrapper frames so both
+        // V8 and JavaScriptCore (where `Error.captureStackTrace` truncates before skipping frames)
+        // keep the exact same user-frame budget as calling `onCatch` directly.
         const previousLimit = errorCtor.stackTraceLimit
+        const expectedLimit = previousLimit + (stackOffset - 1)
         let expanded = false
         try {
-          errorCtor.stackTraceLimit = previousLimit + (stackOffset - 1)
-          expanded = true
+          errorCtor.stackTraceLimit = expectedLimit
+          expanded = errorCtor.stackTraceLimit === expectedLimit
         } catch {
-          // Ignore non-writable `Error.stackTraceLimit`
+          // Fall through when `Error.stackTraceLimit` is non-writable
         }
-        try {
-          callStack = new Error()
-        } finally {
-          if (expanded) {
+        if (expanded) {
+          try {
+            callStack = new Error()
+          } finally {
             errorCtor.stackTraceLimit = previousLimit
           }
         }
-      } else {
-        callStack = new Error()
+      }
+      if (!callStack) {
+        if (stackOffset > 1 && typeof errorCtor.captureStackTrace === 'function') {
+          callStack = Object.create(Error.prototype) as Error
+          errorCtor.captureStackTrace(callStack, onCatch)
+          effectiveStackOffset = stackOffset - 1
+        } else {
+          callStack = new Error()
+        }
       }
       exception.frames.push({
         functionId,
