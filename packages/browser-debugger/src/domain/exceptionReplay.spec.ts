@@ -908,6 +908,7 @@ describe('exceptionReplay', () => {
     it('should preserve the throwing frame through $dc when Error.stackTraceLimit is 3', () => {
       const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
       const originalLimit = errorCtor.stackTraceLimit
+      let error: unknown
       if (typeof originalLimit === 'number') {
         errorCtor.stackTraceLimit = 3
       }
@@ -925,23 +926,27 @@ describe('exceptionReplay', () => {
           shortStackThrowing(99)
         }
 
-        const error = catchError(() => shortStackCaller())
-        const attrs = reportError(error)
-
-        expect(attrs).toBeDefined()
-        expect(attrs!.frames).toHaveLength(1)
-        expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'shortStackThrowing'))
-        expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '99' })
+        error = catchError(() => {
+          shortStackCaller()
+        })
       } finally {
         if (typeof originalLimit === 'number') {
           errorCtor.stackTraceLimit = originalLimit
         }
       }
+
+      const attrs = reportError(error)
+
+      expect(attrs).toBeDefined()
+      expect(attrs!.frames).toHaveLength(1)
+      expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'shortStackThrowing'))
+      expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '99' })
     })
 
     it('should preserve the last frame of a two-frame stack through $dc when an uninstrumented callee throws', () => {
       const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
       const originalLimit = errorCtor.stackTraceLimit
+      let error: unknown
       if (typeof originalLimit === 'number') {
         errorCtor.stackTraceLimit = 2
       }
@@ -962,18 +967,78 @@ describe('exceptionReplay', () => {
           instrumentedCaller(77)
         }
 
-        const error = catchError(() => outerWrapper())
-        const attrs = reportError(error)
-
-        expect(attrs).toBeDefined()
-        expect(attrs!.frames).toHaveLength(1)
-        expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
-        expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '77' })
+        error = catchError(() => {
+          outerWrapper()
+        })
       } finally {
         if (typeof originalLimit === 'number') {
           errorCtor.stackTraceLimit = originalLimit
         }
       }
+
+      const attrs = reportError(error)
+
+      expect(attrs).toBeDefined()
+      expect(attrs!.frames).toHaveLength(1)
+      expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
+      expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '77' })
+    })
+
+    it('should preserve short stacks through $dc when Error.stackTraceLimit exists without Error.captureStackTrace', () => {
+      const errorCtor = Error as ErrorConstructor & {
+        captureStackTrace?: (target: object, constructorOpt?: (...args: any[]) => unknown) => void
+        stackTraceLimit?: number
+      }
+      const originalLimit = errorCtor.stackTraceLimit
+      const originalCaptureStackTrace = errorCtor.captureStackTrace
+      const hasCaptureStackTrace = originalCaptureStackTrace !== undefined
+      let error: unknown
+      let limitAfterCatch: number | undefined
+      if (typeof originalLimit === 'number') {
+        errorCtor.stackTraceLimit = 2
+      }
+      if (hasCaptureStackTrace) {
+        errorCtor.captureStackTrace = undefined
+      }
+      try {
+        const catchProxy = createCatchProxy()
+        function uninstrumentedThrower() {
+          throw new Error('fallback-two-frame-boom')
+        }
+        function instrumentedCaller(value: number) {
+          try {
+            uninstrumentedThrower()
+          } catch (e) {
+            catchProxy[PROBED_FUNCTION_ID](e, undefined, { value }, thisArg)
+            throw e
+          }
+        }
+        function outerWrapper() {
+          instrumentedCaller(55)
+        }
+
+        error = catchError(() => {
+          outerWrapper()
+        })
+        limitAfterCatch = errorCtor.stackTraceLimit
+      } finally {
+        if (hasCaptureStackTrace) {
+          errorCtor.captureStackTrace = originalCaptureStackTrace
+        }
+        if (typeof originalLimit === 'number') {
+          errorCtor.stackTraceLimit = originalLimit
+        }
+      }
+
+      if (typeof originalLimit === 'number') {
+        expect(limitAfterCatch).toBe(2)
+      }
+      const attrs = reportError(error)
+
+      expect(attrs).toBeDefined()
+      expect(attrs!.frames).toHaveLength(1)
+      expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
+      expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '55' })
     })
   })
 })

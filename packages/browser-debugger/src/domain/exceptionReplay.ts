@@ -202,22 +202,50 @@ export function onCatch(
     try {
       const timestamp = timeStampNow()
       const capturedArguments = captureArguments(args, self, {}, captureCtx)
-      const { captureStackTrace } = Error as ErrorConstructor & {
+      const errorCtor = Error as ErrorConstructor & {
         captureStackTrace?: (target: Error, skipThrough: typeof onCatch) => void
+        stackTraceLimit?: number
       }
-      const skipOnCatch = stackOffset > 1 && typeof captureStackTrace === 'function'
-      const callStack: Error = skipOnCatch ? (Object.create(Error.prototype) as Error) : new Error()
-      if (skipOnCatch) {
-        // Strip `onCatch` before V8 applies `Error.stackTraceLimit` so the `$dc` proxy keeps the
-        // exact same user-frame budget as calling `onCatch` directly.
-        captureStackTrace(callStack, onCatch)
+      let callStack: Error
+      let effectiveStackOffset = stackOffset
+      if (stackOffset > 1 && typeof errorCtor.captureStackTrace === 'function') {
+        callStack = Object.create(Error.prototype) as Error
+        // Strip `onCatch` before the engine applies `Error.stackTraceLimit` so the `$dc` proxy
+        // keeps the exact same user-frame budget as calling `onCatch` directly.
+        errorCtor.captureStackTrace(callStack, onCatch)
+        effectiveStackOffset = stackOffset - 1
+      } else if (
+        stackOffset > 1 &&
+        typeof errorCtor.stackTraceLimit === 'number' &&
+        errorCtor.stackTraceLimit > 0 &&
+        Number.isFinite(errorCtor.stackTraceLimit)
+      ) {
+        // Engines with `Error.stackTraceLimit` but no `Error.captureStackTrace` (e.g. Safari
+        // 14-17.1) need the limit temporarily expanded by the extra wrapper frames.
+        const previousLimit = errorCtor.stackTraceLimit
+        let expanded = false
+        try {
+          errorCtor.stackTraceLimit = previousLimit + (stackOffset - 1)
+          expanded = true
+        } catch {
+          // Ignore non-writable `Error.stackTraceLimit`
+        }
+        try {
+          callStack = new Error()
+        } finally {
+          if (expanded) {
+            errorCtor.stackTraceLimit = previousLimit
+          }
+        }
+      } else {
+        callStack = new Error()
       }
       exception.frames.push({
         functionId,
         timestamp,
         arguments: capturedArguments,
         callStack,
-        stackOffset: skipOnCatch ? stackOffset - 1 : stackOffset,
+        stackOffset: effectiveStackOffset,
       })
     } finally {
       // Charge the time actually spent, which can go past the deadline, even if capturing threw
