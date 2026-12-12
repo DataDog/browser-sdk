@@ -86,7 +86,7 @@
     "minimatch": "11.0.10",
     "node-forge": "1.4.4",
     "prettier": "3.10.1",
-    "puppeteer": "25.18.1",
+    "puppeteer": "26.0.0",
     "release-please": "17.11.2",
     "terser-webpack-plugin": "5.6.1",
     "ts-loader": "9.6.2",
