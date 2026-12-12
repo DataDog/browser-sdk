@@ -906,9 +906,16 @@ describe('exceptionReplay', () => {
     })
 
     it('should preserve the throwing frame through $dc when Error.stackTraceLimit is 3', () => {
-      const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
+      const errorCtor = Error as ErrorConstructor & {
+        captureStackTrace?: unknown
+        stackTraceLimit?: number
+      }
       const originalLimit = errorCtor.stackTraceLimit
+      const descBefore = Object.getOwnPropertyDescriptor(errorCtor, 'stackTraceLimit')
       let error: unknown
+      let limitAfterCatch: number | undefined
+      let probeAt3: Error | undefined
+      let probeAt4: Error | undefined
       if (typeof originalLimit === 'number') {
         errorCtor.stackTraceLimit = 3
       }
@@ -919,6 +926,13 @@ describe('exceptionReplay', () => {
             throw new Error('short-stack-boom')
           } catch (e) {
             catchProxy[PROBED_FUNCTION_ID](e, undefined, { value }, thisArg)
+            limitAfterCatch = errorCtor.stackTraceLimit
+            probeAt3 = new Error()
+            if (typeof originalLimit === 'number') {
+              errorCtor.stackTraceLimit = 4
+              probeAt4 = new Error()
+              errorCtor.stackTraceLimit = 3
+            }
             throw e
           }
         }
@@ -936,17 +950,34 @@ describe('exceptionReplay', () => {
       }
 
       const attrs = reportError(error)
+      const diag = JSON.stringify({
+        originalLimit,
+        descBefore,
+        hasCapture: typeof errorCtor.captureStackTrace,
+        limitAfterCatch,
+        errStack: (error as Error).stack,
+        errFrames: computeStackTrace(error).stack.map((f) => `${f.func}@${f.line}:${f.column}`),
+        probe3Frames: probeAt3 ? computeStackTrace(probeAt3).stack.map((f) => `${f.func}@${f.line}:${f.column}`) : [],
+        probe4Frames: probeAt4 ? computeStackTrace(probeAt4).stack.map((f) => `${f.func}@${f.line}:${f.column}`) : [],
+      })
 
-      expect(attrs).toBeDefined()
+      expect(attrs, diag).toBeDefined()
       expect(attrs!.frames).toHaveLength(1)
       expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'shortStackThrowing'))
       expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '99' })
     })
 
     it('should preserve the last frame of a two-frame stack through $dc when an uninstrumented callee throws', () => {
-      const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
+      const errorCtor = Error as ErrorConstructor & {
+        captureStackTrace?: unknown
+        stackTraceLimit?: number
+      }
       const originalLimit = errorCtor.stackTraceLimit
+      const descBefore = Object.getOwnPropertyDescriptor(errorCtor, 'stackTraceLimit')
       let error: unknown
+      let limitAfterCatch: number | undefined
+      let probeAt2: Error | undefined
+      let probeAt3: Error | undefined
       if (typeof originalLimit === 'number') {
         errorCtor.stackTraceLimit = 2
       }
@@ -960,6 +991,13 @@ describe('exceptionReplay', () => {
             uninstrumentedThrower()
           } catch (e) {
             catchProxy[PROBED_FUNCTION_ID](e, undefined, { value }, thisArg)
+            limitAfterCatch = errorCtor.stackTraceLimit
+            probeAt2 = new Error()
+            if (typeof originalLimit === 'number') {
+              errorCtor.stackTraceLimit = 3
+              probeAt3 = new Error()
+              errorCtor.stackTraceLimit = 2
+            }
             throw e
           }
         }
@@ -977,8 +1015,18 @@ describe('exceptionReplay', () => {
       }
 
       const attrs = reportError(error)
+      const diag = JSON.stringify({
+        originalLimit,
+        descBefore,
+        hasCapture: typeof errorCtor.captureStackTrace,
+        limitAfterCatch,
+        errStack: (error as Error).stack,
+        errFrames: computeStackTrace(error).stack.map((f) => `${f.func}@${f.line}:${f.column}`),
+        probe2Frames: probeAt2 ? computeStackTrace(probeAt2).stack.map((f) => `${f.func}@${f.line}:${f.column}`) : [],
+        probe3Frames: probeAt3 ? computeStackTrace(probeAt3).stack.map((f) => `${f.func}@${f.line}:${f.column}`) : [],
+      })
 
-      expect(attrs).toBeDefined()
+      expect(attrs, diag).toBeDefined()
       expect(attrs!.frames).toHaveLength(1)
       expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
       expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '77' })
@@ -990,6 +1038,7 @@ describe('exceptionReplay', () => {
         stackTraceLimit?: number
       }
       const originalLimit = errorCtor.stackTraceLimit
+      const descBefore = Object.getOwnPropertyDescriptor(errorCtor, 'stackTraceLimit')
       const originalCaptureStackTrace = errorCtor.captureStackTrace
       const hasCaptureStackTrace = originalCaptureStackTrace !== undefined
       let error: unknown
@@ -1034,8 +1083,16 @@ describe('exceptionReplay', () => {
         expect(limitAfterCatch).toBe(2)
       }
       const attrs = reportError(error)
+      const diag = JSON.stringify({
+        originalLimit,
+        descBefore,
+        hasCaptureStackTrace,
+        limitAfterCatch,
+        errStack: (error as Error).stack,
+        errFrames: computeStackTrace(error).stack.map((f) => `${f.func}@${f.line}:${f.column}`),
+      })
 
-      expect(attrs).toBeDefined()
+      expect(attrs, diag).toBeDefined()
       expect(attrs!.frames).toHaveLength(1)
       expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
       expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '55' })
