@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ErrorWithCause } from '@datadog/browser-core'
 import { registerCleanupTask } from '@datadog/browser-core/test'
+import type { BrowserWindow } from '../entries/main'
 import {
   initializeProbe,
   getProbes,
@@ -8,7 +9,9 @@ import {
   removeProbe,
   checkGlobalSnapshotBudget,
   clearProbes,
+  enableProbeRegistry,
   resetProbeBudgetConfiguration,
+  resetProbeRegistry,
 } from './probes'
 import { createProbe } from './probe.specHelper'
 
@@ -311,6 +314,78 @@ describe('probes', () => {
 
       expect(getProbes('test.js;clear1')).toBeUndefined()
       expect(getProbes('test.js;clear2')).toBeUndefined()
+    })
+  })
+
+  describe('enableProbeRegistry', () => {
+    beforeEach(() => {
+      registerCleanupTask(() => resetProbeRegistry())
+    })
+
+    it('should keep globalThis.$dd undefined when no probes are active', () => {
+      enableProbeRegistry(() => () => undefined)
+
+      expect((window as BrowserWindow).$dd).toBeUndefined()
+    })
+
+    it('should publish entry functions on globalThis.$dd when probes are active and toggle back to undefined when removed', () => {
+      const seenProbes: string[][] = []
+      enableProbeRegistry((probes) => {
+        const ids = probes.map((p) => p.id)
+        seenProbes.push(ids)
+        return () => undefined
+      })
+
+      addProbe(createProbe({ id: 'probe-1', where: { functionId: 'fnA123456789' } }))
+      expect((window as BrowserWindow).$dd?.fnA123456789).toEqual(expect.any(Function))
+      expect(seenProbes).toEqual([['probe-1']])
+
+      // Adding a second probe on the same function updates the entry function without mutating prior arrays
+      const firstEntry = (window as BrowserWindow).$dd!.fnA123456789
+      addProbe(createProbe({ id: 'probe-2', where: { functionId: 'fnA123456789' } }))
+      expect((window as BrowserWindow).$dd?.fnA123456789).not.toBe(firstEntry)
+      expect(seenProbes).toEqual([['probe-1'], ['probe-1', 'probe-2']])
+
+      // Removing one probe keeps $dd active with the remaining probe
+      removeProbe('probe-1')
+      expect((window as BrowserWindow).$dd?.fnA123456789).toEqual(expect.any(Function))
+      expect(seenProbes).toEqual([['probe-1'], ['probe-1', 'probe-2'], ['probe-2']])
+
+      // Removing the last probe toggles $dd back to undefined
+      removeProbe('probe-2')
+      expect((window as BrowserWindow).$dd).toBeUndefined()
+    })
+
+    it('should rebuild globalThis.$dd as a fresh object when one of multiple probed functions is removed', () => {
+      enableProbeRegistry(() => () => undefined)
+
+      addProbe(createProbe({ id: 'probe-1', where: { functionId: 'fnA123456789' } }))
+      addProbe(createProbe({ id: 'probe-2', where: { functionId: 'fnB123456789' } }))
+      const registryBefore = (window as BrowserWindow).$dd
+
+      removeProbe('probe-1')
+
+      expect((window as BrowserWindow).$dd).toBeDefined()
+      expect((window as BrowserWindow).$dd).not.toBe(registryBefore)
+      expect((window as BrowserWindow).$dd?.fnA123456789).toBeUndefined()
+      expect((window as BrowserWindow).$dd?.fnB123456789).toEqual(expect.any(Function))
+    })
+
+    it('should toggle globalThis.$dd back to undefined on clearProbes', () => {
+      enableProbeRegistry(() => () => undefined)
+      addProbe(createProbe({ id: 'probe-1', where: { functionId: 'fnA123456789' } }))
+      expect((window as BrowserWindow).$dd).toBeDefined()
+
+      clearProbes()
+      expect((window as BrowserWindow).$dd).toBeUndefined()
+    })
+
+    it('should publish probes that were registered before enableProbeRegistry was called', () => {
+      addProbe(createProbe({ id: 'probe-pre', where: { functionId: 'fnPre1234567' } }))
+      expect((window as BrowserWindow).$dd).toBeUndefined()
+
+      enableProbeRegistry(() => () => undefined)
+      expect((window as BrowserWindow).$dd?.fnPre1234567).toEqual(expect.any(Function))
     })
   })
 

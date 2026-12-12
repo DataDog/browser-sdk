@@ -10,12 +10,13 @@ import { globalObject, mockable } from '@datadog/js-core/util'
 import { defineGlobal, makePublicApi } from '@datadog/browser-core'
 import type { PublicApi } from '@datadog/browser-core'
 import type { Site } from '@datadog/js-core/transport'
-import { initDebuggerTransport, onEntry, onReturn, onThrow } from '../domain/api'
+import { createProbeEntry, initDebuggerTransport } from '../domain/api'
 import { startDeliveryApiPolling } from '../domain/deliveryApi'
 import { display } from '../domain/display'
-import { onCatch } from '../domain/exceptionReplay'
+import { createCatchProxy } from '../domain/exceptionReplay'
 import { addExceptionReplayPluginToRum } from '../domain/exceptionReplayPlugin'
-import { getProbes } from '../domain/probes'
+import type { CatchProxy, ProbeRegistry } from '../domain/invocation'
+import { enableProbeRegistry } from '../domain/probes'
 import { startDebuggerBatch } from '../transport/startDebuggerBatch'
 
 export interface DebuggerBuildMetadata {
@@ -181,11 +182,8 @@ export interface DatadogDebugger extends PublicApi {
 export interface BrowserWindow {
   DD_DEBUGGER?: DatadogDebugger
   __DD_LIVE_DEBUGGER_BUILD__?: DebuggerBuildMetadata
-  $dd_entry?: typeof onEntry
-  $dd_return?: typeof onReturn
-  $dd_throw?: typeof onThrow
-  $dd_probes?: typeof getProbes
-  $dd_catch?: typeof onCatch
+  $dd?: ProbeRegistry
+  $dc?: CatchProxy
 }
 
 function getBuildMetadataString(key: keyof DebuggerBuildMetadata): string | undefined {
@@ -241,15 +239,13 @@ function makeDebuggerPublicApi(): DatadogDebugger {
       const batch = mockable(startDebuggerBatch)(resolvedConfiguration)
       mockable(initDebuggerTransport)(resolvedConfiguration, batch)
 
-      // Expose internal hooks on globalThis for instrumented code
+      // Expose internal hooks on globalThis for instrumented code.
+      // `$dd` stays `undefined` while no probes are active (populated by `probes.ts` once at least
+      // one probe is registered). Builds with Exception Replay call `$dc?.<functionId>?.(...)` instead of
+      // `handle.$ddt`, so `$dc` is defined on init even without the Exception Replay plugin.
       const debuggerGlobal = globalObject as BrowserWindow
-      debuggerGlobal.$dd_entry = onEntry
-      debuggerGlobal.$dd_return = onReturn
-      debuggerGlobal.$dd_throw = onThrow
-      // Builds with Exception Replay call `$dd_catch` instead of `$dd_throw`, so it's needed
-      // wherever probes are, even without Exception Replay
-      debuggerGlobal.$dd_catch = onCatch
-      debuggerGlobal.$dd_probes = getProbes
+      debuggerGlobal.$dc = createCatchProxy()
+      enableProbeRegistry(createProbeEntry)
       mockable(addExceptionReplayPluginToRum)()
 
       mockable(startDeliveryApiPolling)({

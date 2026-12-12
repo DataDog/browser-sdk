@@ -3,17 +3,17 @@ import type { Mock } from 'vitest'
 import { computeStackTrace } from '@datadog/browser-core'
 import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import type { Clock } from '@datadog/browser-core/test'
-import { initDebuggerTransport, onEntry, onReturn, resetDebuggerTransport } from './api'
+import { initDebuggerTransport, onEntry, resetDebuggerTransport } from './api'
 import {
   collectExceptionReplay,
+  createCatchProxy,
   onCatch,
   registerExceptionReplayPlugin,
   resetExceptionReplay,
   sendExceptionReplay,
 } from './exceptionReplay'
-import type { InvocationHandle } from './invocation'
+import type { CallableInvocationHandle } from './invocation'
 import { addProbe, checkGlobalSnapshotBudget, clearProbes, getProbes } from './probes'
-import type { InitializedProbe } from './probes'
 import { createProbe } from './probe.specHelper'
 
 // The build plugin generates opaque hashes as function IDs, like these
@@ -38,7 +38,7 @@ describe('exceptionReplay', () => {
     )
   }
 
-  // The functions below stand in for instrumented code: the build plugin calls `$dd_catch` from the
+  // The functions below stand in for instrumented code: the build plugin calls `$dc.<id>` from the
   // catch block it wraps around each function body, then rethrows.
 
   function throwingFunction(value: number, secret?: string) {
@@ -689,14 +689,12 @@ describe('exceptionReplay', () => {
 
     // Like the code that the build plugin generates with Exception Replay
     function probedFunction(value: number, thrown: unknown = new Error('boom')) {
-      let handle: InvocationHandle | InitializedProbe[] | undefined = getProbes(PROBED_FUNCTION_ID)
+      const probes = getProbes(PROBED_FUNCTION_ID)
+      const handle: CallableInvocationHandle | undefined = probes ? onEntry(probes, { value }, thisArg) : undefined
       try {
-        if (handle) {
-          handle = onEntry(handle, thisArg, { value })
-        }
         throw thrown
       } catch (e) {
-        onCatch(PROBED_FUNCTION_ID, e, thisArg, { value }, handle)
+        onCatch(PROBED_FUNCTION_ID, e, handle, { value }, thisArg)
         throw e
       }
     }
@@ -779,9 +777,9 @@ describe('exceptionReplay', () => {
     })
 
     it('should capture the arguments and the receiver that the catch hook gets', () => {
-      const handle = onEntry(getProbes(PROBED_FUNCTION_ID)!, undefined, { value: 1 })
+      const handle = onEntry(getProbes(PROBED_FUNCTION_ID)!, { value: 1 }, undefined)
 
-      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 2 }, handle)
+      onCatch(PROBED_FUNCTION_ID, new Error('boom'), handle, { value: 2 }, thisArg)
 
       const captures = probeSnapshot().captures
       expect(captures.entry.arguments.value).toEqual({ type: 'number', value: '1' })
@@ -794,17 +792,15 @@ describe('exceptionReplay', () => {
     it('should not capture the exceptions thrown while capturing for the probes', () => {
       const nestedErrors: unknown[] = []
       function probedFunctionWithGetter() {
-        let handle: InvocationHandle | InitializedProbe[] | undefined = getProbes(PROBED_FUNCTION_ID)
+        const probes = getProbes(PROBED_FUNCTION_ID)
+        const handle: CallableInvocationHandle | undefined = probes ? onEntry(probes, 0, thisArg) : undefined
         try {
-          if (handle) {
-            handle = onEntry(handle, thisArg)
-          }
           throw new Error('boom')
         } catch (e) {
           onCatch(
             PROBED_FUNCTION_ID,
             e,
-            thisArg,
+            handle,
             {
               get value() {
                 // Capturing this argument runs instrumented code that throws
@@ -812,7 +808,7 @@ describe('exceptionReplay', () => {
                 return 1
               },
             },
-            handle
+            thisArg
           )
           throw e
         }
@@ -837,37 +833,212 @@ describe('exceptionReplay', () => {
     })
 
     it('should report a call once when the return hook already reported it', () => {
-      const handle = onEntry(getProbes(PROBED_FUNCTION_ID)!, thisArg, { value: 1 })!
-      onReturn(handle, 'result')
+      const handle = onEntry(getProbes(PROBED_FUNCTION_ID)!, { value: 1 }, thisArg)!
+      handle('result')
       mockBatchAdd.mockClear()
 
-      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 1 }, handle)
+      onCatch(PROBED_FUNCTION_ID, new Error('boom'), handle, { value: 1 }, thisArg)
 
       expect(mockBatchAdd).not.toHaveBeenCalled()
-    })
-
-    it('should release the arguments and the receiver of the handle', () => {
-      const handle = onEntry(getProbes(PROBED_FUNCTION_ID)!, thisArg, { value: 1 })!
-
-      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 1 }, handle)
-
-      expect(handle).toEqual({ entries: [undefined], self: undefined, args: undefined })
     })
 
     it('should not report to probes when no probe captured the call', () => {
-      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 1 }, undefined)
+      onCatch(PROBED_FUNCTION_ID, new Error('boom'), undefined, { value: 1 }, thisArg)
 
       expect(mockBatchAdd).not.toHaveBeenCalled()
     })
 
-    it('should ignore a handle that is still the probes of the function', () => {
-      const probes = getProbes(PROBED_FUNCTION_ID)!
-      const registeredProbes = [...probes]
+    it('should capture frames and forward probes via the $dc catch proxy with the right stack offset', () => {
+      const catchProxy = createCatchProxy()
+      function proxyProbedThrowing(value: number) {
+        const probes = getProbes(PROBED_FUNCTION_ID)
+        const handle = probes ? onEntry(probes, { value }, thisArg) : undefined
+        try {
+          throw new Error(`proxy boom ${value}`)
+        } catch (e) {
+          catchProxy[PROBED_FUNCTION_ID](e, handle, { value }, thisArg)
+          throw e
+        }
+      }
 
-      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 1 }, probes)
+      const error = catchError(() => proxyProbedThrowing(7))
 
-      expect(mockBatchAdd).not.toHaveBeenCalled()
-      expect(getProbes(PROBED_FUNCTION_ID)).toEqual(registeredProbes)
+      expect(probeSnapshot().captures.return.throwable.message).toBe('proxy boom 7')
+      const attrs = reportError(error)
+      expect(attrs).toBeDefined()
+      expect(attrs!.frames).toHaveLength(1)
+      expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'proxyProbedThrowing'))
+      const erSnapshot = sentSnapshots()[1]
+      expect(erSnapshot.probe.location.functionId).toBe(PROBED_FUNCTION_ID)
+      expect(erSnapshot.captures.return.arguments.value).toEqual({ type: 'number', value: '7' })
+    })
+
+    it('should return undefined from the $dc proxy for symbols, Object.prototype keys, then, and toJSON', () => {
+      const catchProxy = createCatchProxy()
+
+      expect(Reflect.get(catchProxy, Symbol.toStringTag)).toBeUndefined()
+      expect(Reflect.get(catchProxy, 'then')).toBeUndefined()
+      expect(Reflect.get(catchProxy, 'toJSON')).toBeUndefined()
+      expect(Reflect.get(catchProxy, 'valueOf')).toBeUndefined()
+      expect(Reflect.get(catchProxy, 'toString')).toBeUndefined()
+      expect(Reflect.get(catchProxy, 'constructor')).toBeUndefined()
+    })
+
+    it('should accept 0 as an omitted arguments placeholder via the $dc proxy', () => {
+      const catchProxy = createCatchProxy()
+      function noParamThrowing() {
+        try {
+          throw new Error('no-param-boom')
+        } catch (e) {
+          catchProxy[PROBED_FUNCTION_ID](e, undefined, 0, thisArg)
+          throw e
+        }
+      }
+
+      const error = catchError(() => noParamThrowing())
+      const attrs = reportError(error)
+
+      expect(attrs).toBeDefined()
+      expect(attrs!.frames).toHaveLength(1)
+      expect(sentSnapshots()[0].captures.return.arguments).toEqual({
+        this: { type: 'Object', fields: { name: { type: 'string', value: 'receiver' } } },
+      })
+    })
+
+    it('should preserve the throwing frame through $dc when Error.stackTraceLimit is 3', () => {
+      const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
+      const originalLimit = errorCtor.stackTraceLimit
+      let error: unknown
+      if (typeof originalLimit === 'number') {
+        errorCtor.stackTraceLimit = 3
+      }
+      try {
+        const catchProxy = createCatchProxy()
+        function shortStackThrowing(value: number) {
+          try {
+            throw new Error('short-stack-boom')
+          } catch (e) {
+            catchProxy[PROBED_FUNCTION_ID](e, undefined, { value }, thisArg)
+            throw e
+          }
+        }
+        function shortStackCaller() {
+          shortStackThrowing(99)
+        }
+
+        error = catchError(() => {
+          shortStackCaller()
+        })
+      } finally {
+        if (typeof originalLimit === 'number') {
+          errorCtor.stackTraceLimit = originalLimit
+        }
+      }
+
+      const attrs = reportError(error)
+
+      expect(attrs).toBeDefined()
+      expect(attrs!.frames).toHaveLength(1)
+      expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'shortStackThrowing'))
+      expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '99' })
+    })
+
+    it('should preserve the last frame of a two-frame stack through $dc when an uninstrumented callee throws', () => {
+      const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
+      const originalLimit = errorCtor.stackTraceLimit
+      let error: unknown
+      if (typeof originalLimit === 'number') {
+        errorCtor.stackTraceLimit = 2
+      }
+      try {
+        const catchProxy = createCatchProxy()
+        function uninstrumentedThrower() {
+          throw new Error('two-frame-boom')
+        }
+        function instrumentedCaller(value: number) {
+          try {
+            uninstrumentedThrower()
+          } catch (e) {
+            catchProxy[PROBED_FUNCTION_ID](e, undefined, { value }, thisArg)
+            throw e
+          }
+        }
+        function outerWrapper() {
+          instrumentedCaller(77)
+        }
+
+        error = catchError(() => {
+          outerWrapper()
+        })
+      } finally {
+        if (typeof originalLimit === 'number') {
+          errorCtor.stackTraceLimit = originalLimit
+        }
+      }
+
+      const attrs = reportError(error)
+
+      expect(attrs).toBeDefined()
+      expect(attrs!.frames).toHaveLength(1)
+      expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
+      expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '77' })
+    })
+
+    it('should preserve short stacks through $dc when Error.stackTraceLimit exists without Error.captureStackTrace', () => {
+      const errorCtor = Error as ErrorConstructor & {
+        captureStackTrace?: (target: object, constructorOpt?: (...args: any[]) => unknown) => void
+        stackTraceLimit?: number
+      }
+      const originalLimit = errorCtor.stackTraceLimit
+      const originalCaptureStackTrace = errorCtor.captureStackTrace
+      const hasCaptureStackTrace = originalCaptureStackTrace !== undefined
+      let error: unknown
+      let limitAfterCatch: number | undefined
+      if (typeof originalLimit === 'number') {
+        errorCtor.stackTraceLimit = 2
+      }
+      if (hasCaptureStackTrace) {
+        errorCtor.captureStackTrace = undefined
+      }
+      try {
+        const catchProxy = createCatchProxy()
+        function uninstrumentedThrower() {
+          throw new Error('fallback-two-frame-boom')
+        }
+        function instrumentedCaller(value: number) {
+          try {
+            uninstrumentedThrower()
+          } catch (e) {
+            catchProxy[PROBED_FUNCTION_ID](e, undefined, { value }, thisArg)
+            throw e
+          }
+        }
+        function outerWrapper() {
+          instrumentedCaller(55)
+        }
+
+        error = catchError(() => {
+          outerWrapper()
+        })
+        limitAfterCatch = errorCtor.stackTraceLimit
+      } finally {
+        if (hasCaptureStackTrace) {
+          errorCtor.captureStackTrace = originalCaptureStackTrace
+        }
+        if (typeof originalLimit === 'number') {
+          errorCtor.stackTraceLimit = originalLimit
+        }
+      }
+
+      if (typeof originalLimit === 'number') {
+        expect(limitAfterCatch).toBe(2)
+      }
+      const attrs = reportError(error)
+
+      expect(attrs).toBeDefined()
+      expect(attrs!.frames).toHaveLength(1)
+      expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
+      expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '55' })
     })
   })
 })

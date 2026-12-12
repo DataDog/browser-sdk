@@ -147,7 +147,7 @@ async function injectRumSDK(page: Page, scenarioConfiguration: ScenarioConfigura
  * 3. Initialize the SDK and arm `window.__benchmarkReady`.
  *
  * Steps 1-2 must run before the app's `<script>` tag executes, so that the instrumented hot
- * path observes a stable `$dd_probes` shape from its very first call. This matters for
+ * path observes a stable `$dd` shape from its very first call. This matters for
  * statistical soundness: it ensures V8 can JIT-optimize against the final code path during
  * the warmup phase, instead of deoptimizing mid-measurement when probes appear.
  *
@@ -200,7 +200,7 @@ async function injectDebugger(page: Page, scenarioConfiguration: ScenarioConfigu
       }
 
       const checkReady = () => {
-        if (expectsProbes && browserWindow.$dd_probes!(expectedFunctionId) === undefined) {
+        if (expectsProbes && browserWindow.$dd?.[expectedFunctionId] === undefined) {
           setTimeout(checkReady, 5)
           return
         }
