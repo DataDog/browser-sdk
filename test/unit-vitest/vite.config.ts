@@ -4,10 +4,9 @@ import ts from 'typescript'
 import { defineConfig, type ViteUserConfig } from 'vitest/config'
 import { playwright } from '@vitest/browser-playwright'
 import { getBuildEnvDefines } from '../../scripts/lib/buildEnv.ts'
-import { getCoverageReportDirectory, getTestReportDirectory } from '../envUtils.ts'
+import { getCoverageReportDirectory } from '../envUtils.ts'
 
 const ROOT = resolve(import.meta.dirname, '../..')
-const testReportDirectory = getTestReportDirectory()
 
 // Resolve package entry points the same way as TypeScript (tsconfig.base.json `paths`)
 function getTsconfigPathsAliases() {
@@ -70,10 +69,6 @@ const config: ViteUserConfig = {
       // Fail tests calling console methods without spying on them (CI only)
       failOnUnexpectedConsoleCalls: Boolean(process.env.CI),
     },
-
-    reporters: testReportDirectory
-      ? ['default', ['junit', { outputFile: `${testReportDirectory}/results.xml` }]]
-      : ['default'],
 
     coverage: {
       enabled: Boolean(process.env.CI),
