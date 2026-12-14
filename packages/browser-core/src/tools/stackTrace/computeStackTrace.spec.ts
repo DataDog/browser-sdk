@@ -845,6 +845,19 @@ Error: foo
     })
   })
 
+  it('should parse Firefox errors with a bare sourceURL file name', () => {
+    const stackFrames = computeStackTrace(CapturedExceptions.FIREFOX_SOURCE_URL)
+
+    expect(stackFrames.stack.length).toEqual(2)
+    expect(stackFrames.stack[0]).toEqual({
+      args: [],
+      column: 7,
+      func: 'eval',
+      line: 2,
+      url: 'file.js',
+    })
+  })
+
   it('should parse Firefox errors with eval URLs', () => {
     const stackFrames = computeStackTrace(CapturedExceptions.FIREFOX_43_EVAL)
 

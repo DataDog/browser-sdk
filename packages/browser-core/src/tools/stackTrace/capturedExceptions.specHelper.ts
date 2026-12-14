@@ -163,6 +163,11 @@ export const SAFARI_EXTENSION_URL = {
 @https://example.com/js/app.js:12:5`,
 }
 
+export const FIREFOX_SOURCE_URL = {
+  stack: `eval@file.js:2:7
+@https://example.com/js/app.js:12:5`,
+}
+
 export const SAFARI_6 = {
   line: 48,
   message: "'null' is not an object (evaluating 'x.undef')",
