@@ -9,8 +9,8 @@ import { resolve } from 'node:path'
 import { transformWithOxc, type Plugin } from 'vite'
 import { configDefaults, defineConfig, mergeConfig } from 'vitest/config'
 import { webdriverio, type WebdriverBrowserProvider } from '@vitest/browser-webdriverio'
-import { browserConfigurations } from '../unit/browsers.conf.ts'
 import { getBuildInfos, getTestReportDirectory } from '../envUtils.ts'
+import { browserConfigurations } from './browsers.conf.ts'
 import baseConfig from './vite.config.ts'
 
 const selectedBrowser = process.env.BS_BROWSER

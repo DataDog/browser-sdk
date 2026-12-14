@@ -78,8 +78,7 @@ test/
 ├── apps/            # Test apps for E2E and performance testing
 ├── e2e/             # Playwright E2E test scenarios
 ├── performance/     # Performance benchmarking tests
-├── unit/            # Karma configuration for BrowserStack unit tests
-└── unit-vitest/     # Vitest unit test configuration
+└── unit/            # Vitest unit test configuration
 
 scripts/             # Build, deploy, release automation
 ```

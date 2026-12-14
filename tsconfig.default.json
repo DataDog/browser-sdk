@@ -20,8 +20,8 @@
     "test/envUtils.ts",
     "eslint.config.ts",
     "eslint-local-rules",
-    "test/unit",
-    "test/unit-vitest/*.config.ts",
+    "test/unit/browsers.conf.ts",
+    "test/unit/*.config.ts",
 
     // Files included in ./test/e2e/tsconfig.json
     "test/e2e",

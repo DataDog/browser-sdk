@@ -15,7 +15,7 @@ description: Use when you write or change unit tests or end-to-end tests in brow
 
 ## Unit Tests
 
-- Test framework: Vitest Browser Mode (config in `test/unit-vitest/`). Import the test functions from Vitest (`import { describe, expect, it, vi } from 'vitest'`), they are not globals. Spec files co-located with implementation: `feature.ts` → `feature.spec.ts`
+- Test framework: Vitest Browser Mode (config in `test/unit/`). Import the test functions from Vitest (`import { describe, expect, it, vi } from 'vitest'`), they are not globals. Spec files co-located with implementation: `feature.ts` → `feature.spec.ts`
 - Focus tests with `it.only()` / `describe.only()`, skip with `it.skip()` / `describe.skip()`, or at runtime with the test context: `it('...', (ctx) => { if (!supported) ctx.skip() })`
 - To port a spec written with the Jasmine API (e.g. from an old branch), run `node scripts/test/jasmine-to-vitest.ts <files or directories>` and fix what it reports
 - Use `registerCleanupTask()` for cleanup, NOT `afterEach()`
