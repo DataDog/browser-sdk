@@ -193,7 +193,7 @@ test.describe('microfrontend', () => {
         })
 
       createTest('expose handling stack for DD_RUM.startOperation')
-        .withRum({ ...RUM_CONFIG })
+        .withRum(RUM_CONFIG)
         .withRumInit((configuration) => {
           window.DD_RUM!.init(configuration)
 
@@ -270,7 +270,6 @@ test.describe('microfrontend', () => {
       createTest('automatic clicks expose element stacks for manual attribution')
         .withRum({
           ...RUM_CONFIG,
-          trackUserInteractions: true,
           beforeSend: (event, context) => {
             if (event.type === 'action' && 'elementStack' in context && context.elementStack?.includes('app1.js')) {
               event.service = 'manual-app1'
@@ -291,7 +290,7 @@ test.describe('microfrontend', () => {
 
     test.describe('with source code bundler plugin', () => {
       createTest('automatic clicks should have service and version from source code context')
-        .withRum({ ...RUM_CONFIG, trackUserInteractions: true })
+        .withRum(RUM_CONFIG)
         .withSetup(microfrontendSetup)
         .run(async ({ intakeRegistry, flushEvents, page }) => {
           await expect(page.locator('#app1-fetch')).toBeVisible()
@@ -469,7 +468,7 @@ test.describe('microfrontend', () => {
         })
 
       createTest('operations should have service and version from source code context')
-        .withRum({ ...RUM_CONFIG })
+        .withRum(RUM_CONFIG)
         .withSetup(microfrontendSetup)
         .run(async ({ intakeRegistry, flushEvents, page }) => {
           await page.click('#app1-feature-operation')

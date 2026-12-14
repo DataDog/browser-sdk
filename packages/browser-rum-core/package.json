@@ -1,6 +1,6 @@
 {
   "name": "@datadog/browser-rum-core",
-  "version": "7.19.0",
+  "version": "7.21.0",
   "license": "Apache-2.0",
   "main": "cjs/index.js",
   "module": "esm/index.mjs",
@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "ajv": "8.20.0",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   },
   "repository": {
     "type": "git",

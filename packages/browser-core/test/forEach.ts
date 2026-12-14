@@ -1,3 +1,4 @@
+import { afterEach, beforeEach } from 'vitest'
 import { stopMonitorErrorCollection } from '@datadog/js-core/monitor'
 import { setDebugMode } from '@datadog/js-core/util'
 import { resetAllowUntrustedEvents } from '@datadog/js-core/dom'
@@ -15,13 +16,14 @@ import { resetInteractionCountPolyfill } from '../../browser-rum-core/src/domain
 import { resetTelemetry } from '../src/domain/telemetry'
 import { resetSampleDecisionCache } from '../src/domain/sampler'
 import { startLeakDetection } from './leakDetection'
-import { trackCurrentJasmineSpec } from './getCurrentJasmineSpec'
-import { registerCleanupTask } from './registerCleanupTask'
+import { trackCurrentTest } from './currentTest'
+import { checkErrorsOnceTestEnded, registerCleanupTask } from './registerCleanupTask'
 ;(window as any).IS_REACT_ACT_ENVIRONMENT = true
 
-trackCurrentJasmineSpec()
+trackCurrentTest()
 
 beforeEach(() => {
+  checkErrorsOnceTestEnded()
   // Tests calling `history.pushState()` leave the shared page on another URL. Restore the full URL
   // (Vitest's includes `?sessionId=…&iframeId=…`), so a page reload still lands on the test runner.
   // Registered first, so it runs after the cleanup tasks of the test, which can change the URL too.

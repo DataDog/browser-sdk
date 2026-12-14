@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
+import path from 'node:path'
 import { parseArgs } from 'node:util'
 import ts from 'typescript'
 import webpack from 'webpack'
@@ -22,6 +24,10 @@ runMain(async () => {
         type: 'boolean',
         default: false,
       },
+      'esm-declarations': {
+        type: 'boolean',
+        default: false,
+      },
       verbose: {
         type: 'boolean',
         default: false,
@@ -31,7 +37,11 @@ runMain(async () => {
 
   if (values.modules) {
     printLog('Building modules...')
-    await buildModules({ verbose: values.verbose, includeWorkerString: values['worker-string'] })
+    await buildModules({
+      verbose: values.verbose,
+      includeWorkerString: values['worker-string'],
+      esmDeclarations: values['esm-declarations'],
+    })
   }
 
   if (values.bundle?.length) {
@@ -107,7 +117,15 @@ async function buildBundles({
   }
 }
 
-async function buildModules({ verbose, includeWorkerString }: { verbose: boolean; includeWorkerString: boolean }) {
+async function buildModules({
+  verbose,
+  includeWorkerString,
+  esmDeclarations,
+}: {
+  verbose: boolean
+  includeWorkerString: boolean
+  esmDeclarations: boolean
+}) {
   // Transpile the source with tsdown (Rolldown). We let TypeScript emit the declaration files (see
   // emitDeclarations) rather than tsdown, because Rolldown's declaration bundler restructures
   // modules in ways that break compatibility with older TypeScript versions (e.g. inline `type`
@@ -146,13 +164,19 @@ async function buildModules({ verbose, includeWorkerString }: { verbose: boolean
     logLevel: verbose ? 'info' : 'error',
   })
 
-  emitDeclarations()
+  emitDeclarations({ esmDeclarations })
 }
 
-// Declarations only need to live next to the CommonJS output: every package's `types` field (and
-// the `types` condition in `exports`) points at `./cjs`, so both CJS and ESM consumers resolve
-// the same declaration files.
-function emitDeclarations() {
+// Declarations live next to the CommonJS output: most packages' `types` field (and the `types`
+// condition in `exports`) points at `./cjs`, so both CJS and ESM consumers resolve the same
+// declaration files.
+//
+// With `esmDeclarations`, a copy is also emitted next to the ESM output as `.d.mts` files. Packages
+// whose declarations import a dependency shipping distinct ESM and CJS types (e.g.
+// `@tanstack/react-router`) need it: TypeScript reads `./cjs` declarations as CommonJS, so under
+// `node16`/`nodenext` they would resolve the dependency's CJS types while the app resolves its ESM
+// types, and the two copies are not assignable to each other.
+function emitDeclarations({ esmDeclarations }: { esmDeclarations: boolean }) {
   const { options, fileNames } = ts.parseJsonConfigFileContent(
     {
       extends: '../../tsconfig.base.json',
@@ -174,7 +198,17 @@ function emitDeclarations() {
   )
 
   const program = ts.createProgram({ rootNames: fileNames, options })
-  const emitResult = program.emit()
+  const emitResult = program.emit(undefined, (fileName, text, writeByteOrderMark) => {
+    ts.sys.writeFile(fileName, text, writeByteOrderMark)
+    if (esmDeclarations && fileName.endsWith('.d.ts')) {
+      const relativeFileName = path.relative(path.resolve('./cjs'), fileName)
+      ts.sys.writeFile(
+        path.resolve('./esm', relativeFileName.replace(/\.d\.ts$/, '.d.mts')),
+        toEsmDeclaration(text, path.dirname(path.resolve('./src', relativeFileName))),
+        writeByteOrderMark
+      )
+    }
+  })
   const diagnostics = [...ts.getPreEmitDiagnostics(program), ...emitResult.diagnostics]
 
   if (diagnostics.length) {
@@ -182,6 +216,26 @@ function emitDeclarations() {
     throw new Error('Failed to build package due to TypeScript errors')
   }
 }
+
+// ESM resolution requires explicit extensions, so rewrite relative specifiers to point at the
+// emitted `.mjs` files (TypeScript maps them to the sibling `.d.mts` declarations).
+function toEsmDeclaration(text: string, sourceDirectory: string) {
+  return text.replace(
+    /(\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)(['"])(\.\.?\/[^'"]*)\2/g,
+    (_match, prefix: string, quote: string, specifier: string) => {
+      const resolved = path.resolve(sourceDirectory, specifier)
+      if (SOURCE_EXTENSIONS.some((extension) => existsSync(`${resolved}${extension}`))) {
+        return `${prefix}${quote}${specifier}.mjs${quote}`
+      }
+      if (SOURCE_EXTENSIONS.some((extension) => existsSync(path.join(resolved, `index${extension}`)))) {
+        return `${prefix}${quote}${specifier}/index.mjs${quote}`
+      }
+      throw new Error(`Cannot resolve "${specifier}" from ${sourceDirectory} to emit ESM declarations`)
+    }
+  )
+}
+
+const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js']
 
 function printTypeScriptDiagnostics(diagnostics: ts.Diagnostic[]) {
   const formatHost: ts.FormatDiagnosticsHost = {

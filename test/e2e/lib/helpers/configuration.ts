@@ -7,9 +7,6 @@ export const DEFAULT_RUM_CONFIGURATION = {
   applicationId: APPLICATION_ID,
   clientToken: CLIENT_TOKEN,
   defaultPrivacyLevel: DefaultPrivacyLevel.ALLOW,
-  trackResources: true,
-  trackLongTasks: true,
-  enableExperimentalFeatures: [],
   allowUntrustedEvents: true,
   // Force All sample rates to 100% to avoid flakiness
   sessionReplaySampleRate: 100,

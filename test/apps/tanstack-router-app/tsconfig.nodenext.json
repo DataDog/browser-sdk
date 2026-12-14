@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "ES2018",
+    "lib": ["ES2018", "DOM"],
+    "types": []
+  },
+  "files": ["nodenextCompat.mts"]
+}
