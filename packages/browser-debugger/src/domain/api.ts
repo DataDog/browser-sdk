@@ -28,6 +28,7 @@ import type { StackFrame } from './stacktrace'
 import { captureStackTrace } from './stacktrace'
 import { evaluateProbeMessage } from './template'
 import { evaluateProbeCondition, isConditionEvaluationError } from './condition'
+import type { EvaluationError } from './condition'
 import { display } from './display'
 import { formatThrowable } from './error'
 import type { Throwable } from './error'
@@ -58,14 +59,144 @@ export function resetDebuggerTransport(): void {
   resetProbeBudgetConfiguration()
 }
 
+interface ProbeVariableNames {
+  paramNames?: readonly string[]
+  localNames?: readonly string[]
+}
+
+interface HydratedArgsResult {
+  args: Record<string, any>
+  error?: EvaluationError
+}
+
+interface PartitionedExitFrame {
+  args: Record<string, any>
+  locals: Record<string, any>
+  error?: EvaluationError
+}
+
+const PARAM_NAMES_UNAVAILABLE_ERROR: EvaluationError = {
+  expr: 'arguments',
+  message: 'Parameter names unavailable; positional arguments not captured',
+}
+const PARAM_NAMES_MISMATCH_ERROR: EvaluationError = {
+  expr: 'arguments',
+  message: 'Parameter names do not match positional arguments; arguments not captured',
+}
+const EXIT_FRAME_UNAVAILABLE_ERROR: EvaluationError = {
+  expr: 'locals',
+  message: 'Variable names unavailable; positional exit frame not captured',
+}
+const EXIT_FRAME_MISMATCH_ERROR: EvaluationError = {
+  expr: 'locals',
+  message: 'Variable names do not match positional exit frame; exit frame not captured',
+}
+
+function isValidNameArray(value: unknown): value is readonly string[] {
+  if (!Array.isArray(value)) {
+    return false
+  }
+  for (let i = 0; i < value.length; i++) {
+    const entry = value[i]
+    if (typeof entry !== 'string' || entry.length === 0) {
+      return false
+    }
+  }
+  return true
+}
+
+function appendEvaluationError(
+  existing: EvaluationError[] | undefined,
+  error: EvaluationError | undefined
+): EvaluationError[] | undefined {
+  if (!error) {
+    return existing
+  }
+  if (existing?.some((entry) => entry.expr === error.expr && entry.message === error.message)) {
+    return existing
+  }
+  return existing ? existing.concat(error) : [error]
+}
+
 /**
  * Create the entry hook registered on `globalThis.$dd.<functionId>` for a function's active probes.
  */
 export function createProbeEntry(probes: InitializedProbe[]): ProbeEntryFn {
+  const variableNames = resolveProbeVariableNames(probes)
   return (args?: EntryArgs, self?: unknown): CallableInvocationHandle | undefined =>
     // `|| undefined` keeps the call out of tail position so Safari's PTC cannot drop this frame
     // and shift the `skipFrames = 2` stack offset.
-    onEntry(probes, args, self, 2) || undefined
+    onEntry(probes, args, self, 2, variableNames) || undefined
+}
+
+function hydratePositionalArgs(
+  rawArgs: EntryArgs | undefined,
+  paramNames: readonly string[] | undefined,
+  requireExactLength: boolean
+): HydratedArgsResult {
+  if (!rawArgs || typeof rawArgs !== 'object') {
+    if (requireExactLength && isValidNameArray(paramNames) && paramNames.length > 0) {
+      return { args: {}, error: PARAM_NAMES_MISMATCH_ERROR }
+    }
+    return { args: {} }
+  }
+  if (!Array.isArray(rawArgs)) {
+    return { args: rawArgs }
+  }
+  if (rawArgs.length === 0) {
+    if (requireExactLength && isValidNameArray(paramNames) && paramNames.length > 0) {
+      return { args: {}, error: PARAM_NAMES_MISMATCH_ERROR }
+    }
+    return { args: {} }
+  }
+  if (!isValidNameArray(paramNames)) {
+    return { args: {}, error: PARAM_NAMES_UNAVAILABLE_ERROR }
+  }
+  if (requireExactLength ? rawArgs.length !== paramNames.length : rawArgs.length > paramNames.length) {
+    return { args: {}, error: PARAM_NAMES_MISMATCH_ERROR }
+  }
+  const hydrated: Record<string, any> = Object.create(null)
+  for (let i = 0; i < rawArgs.length; i++) {
+    if (Object.prototype.hasOwnProperty.call(rawArgs, i)) {
+      hydrated[paramNames[i]] = rawArgs[i]
+    }
+  }
+  return { args: hydrated }
+}
+
+/**
+ * Hydrate positional argument arrays (`[a, b]` or sparse `[, b]`) into a null-prototype record
+ * keyed by `paramNames`. Fails closed (returning an empty record, never numeric keys) when
+ * `paramNames` is unavailable or shorter than the array so unnamed values cannot bypass intake
+ * field-name redaction. Named object literals are returned as-is; `0` and `undefined` yield `{}`.
+ */
+export function hydrateArgs(rawArgs: EntryArgs | undefined, paramNames?: readonly string[]): Record<string, any> {
+  return hydratePositionalArgs(rawArgs, paramNames, false).args
+}
+
+function resolveProbeVariableNames(probes: InitializedProbe[]): ProbeVariableNames {
+  // Resolve `{ paramNames, localNames }` atomically from the newest probe that supplies valid
+  // string-array metadata (preferring a probe with both) so we never mix arrays across probes.
+  // Reject a probe outright if an explicitly provided field is malformed.
+  let fallback: ProbeVariableNames | undefined
+  for (let i = probes.length - 1; i >= 0; i--) {
+    const where = probes[i].where
+    if (
+      (where.paramNames !== undefined && !isValidNameArray(where.paramNames)) ||
+      (where.localNames !== undefined && !isValidNameArray(where.localNames))
+    ) {
+      continue
+    }
+    const paramNames = where.paramNames
+    const localNames = where.localNames
+    if (paramNames && localNames) {
+      return { paramNames, localNames }
+    }
+    if (!fallback && (paramNames || localNames)) {
+      fallback = { paramNames, localNames }
+    }
+  }
+  return fallback ?? {}
 }
 
 /**
@@ -80,23 +211,27 @@ export function createProbeEntry(probes: InitializedProbe[]): ProbeEntryFn {
  * escape the user's function directly without reaching the injected `catch`.
  *
  * @param probes - Array of probes for this function
- * @param rawArgs - Function arguments object, or `0` / `undefined` when the function has no parameters
+ * @param rawArgs - Function arguments array/object, or `0` / `undefined` when the function has no parameters
  * @param self - The 'this' context
  * @param skipFrames - Stack frames to skip above `captureStackTrace` (1 for direct calls, 2 via `$dd`)
+ * @param preResolvedVariableNames - Optional pre-validated variable names cached at probe registration
  * @returns A callable handle for this invocation, or undefined if no probe captured it
  */
 export function onEntry(
   probes: InitializedProbe[],
   rawArgs?: EntryArgs,
   self?: any,
-  skipFrames = 1
+  skipFrames = 1,
+  preResolvedVariableNames?: ProbeVariableNames
 ): CallableInvocationHandle | undefined {
-  const args: Record<string, any> = rawArgs && typeof rawArgs === 'object' ? rawArgs : {}
   const start = performance.now()
   const captureCtx: CaptureContext = { deadline: start + SNAPSHOT_TIMEOUT_MS, timedOut: false }
   let invocation: InvocationHandle | undefined
 
   try {
+    let resolvedVariableNames = preResolvedVariableNames
+    let hydratedArgsResult: HydratedArgsResult | undefined
+
     // TODO: A lot of repeated work performed for each probe that could be shared between probes
     for (const probe of probes) {
       if (!enforceProbeLifetimeBudget(probe)) {
@@ -114,40 +249,71 @@ export function onEntry(
       // Update last capture time
       probe.lastCaptureMs = start
 
+      // Hydrate lazily after lifetime and sampling checks so sampled-out calls do not allocate.
+      resolvedVariableNames ??= resolveProbeVariableNames(probes)
+      hydratedArgsResult ??= hydratePositionalArgs(rawArgs, resolvedVariableNames.paramNames, true)
+      const { args, error: entryArgsError } = hydratedArgsResult
+
       let timestamp: number | undefined
       let message: string | undefined
       let entryCaptureExpressions: Record<string, any> | undefined
       let evaluationErrors: ActiveEntry['evaluationErrors'] | undefined
       if (probe.evaluateAt === 'ENTRY') {
-        // Build context for condition and message evaluation
-        const context = { ...args, this: self }
-
-        try {
-          // Check condition - if it fails, don't evaluate or capture anything
-          if (!evaluateProbeCondition(probe, context)) {
+        if (entryArgsError) {
+          // Positional entry arguments could not be safely named: never evaluate `when` against an
+          // incomplete context (missing identifiers fall back to `globalObject` and `isDefined`
+          // absorbs missing references).
+          if (probe.condition) {
+            if (checkConditionErrorBudget(probe, start)) {
+              queueDebuggerSnapshot({
+                probe,
+                start,
+                timestamp: timeStampNow(),
+                evaluationErrors: [{ expr: probe.when!.dsl, message: entryArgsError.message }],
+              })
+            }
             continue
           }
-        } catch (error) {
-          if (isConditionEvaluationError(error) && checkConditionErrorBudget(probe, start)) {
-            queueDebuggerSnapshot({
-              probe,
-              start,
-              timestamp: timeStampNow(),
-              evaluationErrors: [error.evaluationError],
-            })
+
+          timestamp = timeStampNow()
+          message = probe.template
+          if (probe.evaluateTemplate) {
+            evaluationErrors = appendEvaluationError(evaluationErrors, entryArgsError)
           }
-          continue
-        }
+          if (probe.compiledCaptureExpressions?.length) {
+            evaluationErrors = appendEvaluationError(evaluationErrors, entryArgsError)
+          }
+        } else {
+          // Build context for condition and message evaluation
+          const context = { ...args, this: self }
 
-        timestamp = timeStampNow()
-        message = evaluateProbeMessage(probe, context)
-
-        const captureExpressionsResult = evaluateCaptureExpressions(probe, context, captureCtx)
-        if (captureExpressionsResult) {
-          entryCaptureExpressions = captureExpressionsResult.values
-          evaluationErrors = captureExpressionsResult.evaluationErrors
-          if (captureCtx.timedOut) {
+          try {
+            // Check condition - if it fails, don't evaluate or capture anything
+            if (!evaluateProbeCondition(probe, context)) {
+              continue
+            }
+          } catch (error) {
+            if (isConditionEvaluationError(error) && checkConditionErrorBudget(probe, start)) {
+              queueDebuggerSnapshot({
+                probe,
+                start,
+                timestamp: timeStampNow(),
+                evaluationErrors: [error.evaluationError],
+              })
+            }
             continue
+          }
+
+          timestamp = timeStampNow()
+          message = evaluateProbeMessage(probe, context)
+
+          const captureExpressionsResult = evaluateCaptureExpressions(probe, context, captureCtx)
+          if (captureExpressionsResult) {
+            entryCaptureExpressions = captureExpressionsResult.values
+            evaluationErrors = captureExpressionsResult.evaluationErrors
+            if (captureCtx.timedOut) {
+              continue
+            }
           }
         }
       }
@@ -156,6 +322,9 @@ export function onEntry(
       const shouldCaptureEntrySnapshot = probe.captureSnapshot && (probe.evaluateAt === 'ENTRY' || !probe.condition)
       let entry: ActiveEntry['entry'] | undefined
       if (shouldCaptureEntrySnapshot) {
+        if (entryArgsError) {
+          evaluationErrors = appendEvaluationError(evaluationErrors, entryArgsError)
+        }
         entry = {
           arguments: captureArguments(args, self, probe.capture, captureCtx),
         }
@@ -165,7 +334,14 @@ export function onEntry(
         }
       }
 
-      invocation ??= { entries: [], self, args }
+      invocation ??= {
+        entries: [],
+        self,
+        args,
+        paramNames: resolvedVariableNames.paramNames,
+        localNames: resolvedVariableNames.localNames,
+        entryArgsError,
+      }
       invocation.entries.push({
         probe,
         start,
@@ -211,6 +387,9 @@ function createInvocationHandle(invocation: InvocationHandle): CallableInvocatio
 function releaseInvocationContext(invocation: InvocationHandle): void {
   invocation.self = undefined
   invocation.args = undefined
+  invocation.paramNames = undefined
+  invocation.localNames = undefined
+  invocation.entryArgsError = undefined
 }
 
 /**
@@ -238,27 +417,73 @@ function consumeEntry(
 }
 
 /**
- * Partition the combined exit `frame` (in-scope locals + reassigned parameters, which are disjoint)
- * using the keys captured in `entryArgs`.
+ * Partition the combined exit `frame` (in-scope locals + reassigned parameters, which are disjoint).
+ *
+ * Positional array frames lay out locals in `0 .. localCount - 1` (eliding out-of-scope slots with
+ * sparse holes) followed by reassigned parameters at `localCount + j` indexed by `paramNames`.
+ * Fails closed (rejecting the entire frame without numeric keys or `localCount = 0` guessing) when
+ * `localNames` is missing or the frame exceeds the declared name bounds.
+ * Named object frames fall back to partitioning against the keys captured in `entryArgs`.
  */
 function partitionExitFrame(
   entryArgs: Record<string, any>,
-  frame?: ExitFrame
-): { args: Record<string, any>; locals: Record<string, any> } {
+  frame?: ExitFrame,
+  paramNames?: readonly string[],
+  localNames?: readonly string[]
+): PartitionedExitFrame {
   if (!frame || typeof frame !== 'object') {
     return { args: entryArgs, locals: {} }
   }
+  if (Array.isArray(frame)) {
+    if (frame.length === 0) {
+      return { args: entryArgs, locals: {} }
+    }
+    if (!isValidNameArray(localNames)) {
+      // Without `localNames`, the boundary between locals and reassigned params is unknown; reject
+      // the frame and avoid presenting retained entry args as current exit args.
+      return { args: {}, locals: {}, error: EXIT_FRAME_UNAVAILABLE_ERROR }
+    }
+    const localCount = localNames.length
+    const hasReassignedParamSlots = frame.length > localCount
+    if (hasReassignedParamSlots) {
+      if (!isValidNameArray(paramNames)) {
+        return { args: {}, locals: {}, error: EXIT_FRAME_UNAVAILABLE_ERROR }
+      }
+      if (frame.length > localCount + paramNames.length) {
+        return { args: {}, locals: {}, error: EXIT_FRAME_MISMATCH_ERROR }
+      }
+    }
+
+    let updatedArgs: Record<string, any> | undefined
+    const locals: Record<string, any> = Object.create(null)
+    for (let i = 0; i < frame.length; i++) {
+      if (!Object.prototype.hasOwnProperty.call(frame, i)) {
+        continue
+      }
+      if (i < localCount) {
+        locals[localNames[i]] = frame[i]
+      } else {
+        if (!updatedArgs) {
+          const target: Record<string, any> = Object.create(null)
+          updatedArgs = Object.assign(target, entryArgs)
+        }
+        updatedArgs[paramNames![i - localCount]] = frame[i]
+      }
+    }
+    return { args: updatedArgs ?? entryArgs, locals }
+  }
+  const recordFrame = frame as Record<string, any>
   let updatedArgs: Record<string, any> | undefined
   const locals: Record<string, any> = Object.create(null)
-  for (const key of Object.keys(frame)) {
+  for (const key of Object.keys(recordFrame)) {
     if (Object.prototype.hasOwnProperty.call(entryArgs, key)) {
       if (!updatedArgs) {
         const target: Record<string, any> = Object.create(null)
         updatedArgs = Object.assign(target, entryArgs)
       }
-      updatedArgs[key] = frame[key]
+      updatedArgs[key] = recordFrame[key]
     } else {
-      locals[key] = frame[key]
+      locals[key] = recordFrame[key]
     }
   }
   return { args: updatedArgs ?? entryArgs, locals }
@@ -281,7 +506,20 @@ function onReturn(invocation: InvocationHandle, value?: any, frame?: ExitFrame, 
     return value
   }
   const entryArgs = invocation.args ?? {}
-  const { args, locals } = partitionExitFrame(entryArgs, frame)
+  const entryArgsError = invocation.entryArgsError
+  const rawExitFrame = partitionExitFrame(entryArgs, frame, invocation.paramNames, invocation.localNames)
+  let args = rawExitFrame.args
+  let locals = rawExitFrame.locals
+  let exitFrameError = rawExitFrame.error
+  if (entryArgsError && Array.isArray(frame) && frame.length > 0) {
+    // Entry hydration already proved the probe's variable-name metadata is missing or stale;
+    // never label positional exit slots under untrusted `localNames` / `paramNames`.
+    args = {}
+    locals = {}
+    exitFrameError ??=
+      entryArgsError === PARAM_NAMES_UNAVAILABLE_ERROR ? EXIT_FRAME_UNAVAILABLE_ERROR : EXIT_FRAME_MISMATCH_ERROR
+  }
+  const exitHydrationError = exitFrameError ?? entryArgsError
   const effectiveSelf = self === undefined ? invocation.self : self
   const end = performance.now()
   const captureCtx: CaptureContext = { deadline: performance.now() + SNAPSHOT_TIMEOUT_MS, timedOut: false }
@@ -299,44 +537,67 @@ function onReturn(invocation: InvocationHandle, value?: any, frame?: ExitFrame, 
     if (probe.evaluateAt === 'EXIT') {
       result.timestamp = timeStampNow()
 
-      const context = {
-        ...args,
-        ...locals,
-        this: effectiveSelf,
-        $dd_duration: result.duration,
-        $dd_return: value,
-      }
-
-      try {
-        if (!evaluateProbeCondition(probe, context)) {
+      if (exitHydrationError) {
+        if (probe.condition) {
+          if (checkConditionErrorBudget(probe, end)) {
+            queueDebuggerSnapshot({
+              probe,
+              start: result.start,
+              timestamp: result.timestamp,
+              duration: result.duration,
+              evaluationErrors: [{ expr: probe.when!.dsl, message: exitHydrationError.message }],
+            })
+          }
           continue
         }
-      } catch (error) {
-        if (isConditionEvaluationError(error) && checkConditionErrorBudget(probe, end)) {
-          queueDebuggerSnapshot({
-            probe,
-            start: result.start,
-            timestamp: result.timestamp,
-            duration: result.duration,
-            evaluationErrors: [error.evaluationError],
-          })
+
+        result.message = probe.template
+        if (probe.evaluateTemplate) {
+          result.evaluationErrors = appendEvaluationError(result.evaluationErrors, exitHydrationError)
         }
-        continue
-      }
+        if (!probe.captureSnapshot && probe.compiledCaptureExpressions?.length) {
+          result.evaluationErrors = appendEvaluationError(result.evaluationErrors, exitHydrationError)
+        }
+      } else {
+        const context = {
+          ...args,
+          ...locals,
+          this: effectiveSelf,
+          $dd_duration: result.duration,
+          $dd_return: value,
+        }
 
-      result.message = evaluateProbeMessage(probe, context)
-
-      if (!probe.captureSnapshot) {
-        const captureExpressionsResult = evaluateCaptureExpressions(probe, context, captureCtx)
-        if (captureExpressionsResult) {
-          if (captureExpressionsResult.values) {
-            result.return = {
-              captureExpressions: captureExpressionsResult.values,
-            }
-          }
-          result.evaluationErrors = mergeArrays(result.evaluationErrors, captureExpressionsResult.evaluationErrors)
-          if (captureCtx.timedOut) {
+        try {
+          if (!evaluateProbeCondition(probe, context)) {
             continue
+          }
+        } catch (error) {
+          if (isConditionEvaluationError(error) && checkConditionErrorBudget(probe, end)) {
+            queueDebuggerSnapshot({
+              probe,
+              start: result.start,
+              timestamp: result.timestamp,
+              duration: result.duration,
+              evaluationErrors: [error.evaluationError],
+            })
+          }
+          continue
+        }
+
+        result.message = evaluateProbeMessage(probe, context)
+
+        if (!probe.captureSnapshot) {
+          const captureExpressionsResult = evaluateCaptureExpressions(probe, context, captureCtx)
+          if (captureExpressionsResult) {
+            if (captureExpressionsResult.values) {
+              result.return = {
+                captureExpressions: captureExpressionsResult.values,
+              }
+            }
+            result.evaluationErrors = mergeArrays(result.evaluationErrors, captureExpressionsResult.evaluationErrors)
+            if (captureCtx.timedOut) {
+              continue
+            }
           }
         }
       }
@@ -347,6 +608,8 @@ function onReturn(invocation: InvocationHandle, value?: any, frame?: ExitFrame, 
     }
 
     if (probe.captureSnapshot) {
+      result.evaluationErrors = appendEvaluationError(result.evaluationErrors, entryArgsError)
+      result.evaluationErrors = appendEvaluationError(result.evaluationErrors, exitFrameError)
       result.return = {
         arguments: captureArguments(args, effectiveSelf, probe.capture, captureCtx),
         locals: {
@@ -378,7 +641,31 @@ function onThrow(invocation: InvocationHandle, error: unknown, exitArgs?: EntryA
     return
   }
   const entryArgs = invocation.args ?? {}
-  const args = exitArgs && typeof exitArgs === 'object' ? { ...entryArgs, ...exitArgs } : entryArgs
+  const entryArgsError = invocation.entryArgsError
+  let args: Record<string, any>
+  let throwHydrationError: EvaluationError | undefined
+  if (exitArgs && typeof exitArgs === 'object') {
+    if (Array.isArray(exitArgs)) {
+      // `$ddt` emits reassigned parameters as a sparse positional array with trailing holes
+      // trimmed, so `exitArgs.length <= paramNames.length` (not exact equality) is expected.
+      const hydratedExit = hydratePositionalArgs(exitArgs, invocation.paramNames, false)
+      if (hydratedExit.error) {
+        args = {}
+        throwHydrationError = hydratedExit.error
+      } else if (entryArgsError) {
+        args = {}
+        throwHydrationError = entryArgsError
+      } else {
+        args = Object.assign(Object.create(null), entryArgs, hydratedExit.args)
+      }
+    } else {
+      // Named object (e.g. Exception Replay `$dc` or legacy build) carries full real names.
+      args = Object.assign(Object.create(null), entryArgs, exitArgs)
+    }
+  } else {
+    args = entryArgs
+    throwHydrationError = entryArgsError
+  }
   const effectiveSelf = self === undefined ? invocation.self : self
   releaseInvocationContext(invocation)
   const end = performance.now()
@@ -398,43 +685,66 @@ function onThrow(invocation: InvocationHandle, error: unknown, exitArgs?: EntryA
     if (probe.evaluateAt === 'EXIT') {
       result.timestamp = timeStampNow()
 
-      const context = {
-        ...args,
-        this: effectiveSelf,
-        $dd_duration: result.duration,
-        $dd_exception: error,
-      }
-
-      try {
-        if (!evaluateProbeCondition(probe, context)) {
+      if (throwHydrationError) {
+        if (probe.condition) {
+          if (checkConditionErrorBudget(probe, end)) {
+            queueDebuggerSnapshot({
+              probe,
+              start: result.start,
+              timestamp: result.timestamp,
+              duration: result.duration,
+              evaluationErrors: [{ expr: probe.when!.dsl, message: throwHydrationError.message }],
+            })
+          }
           continue
         }
-      } catch (error) {
-        if (isConditionEvaluationError(error) && checkConditionErrorBudget(probe, end)) {
-          queueDebuggerSnapshot({
-            probe,
-            start: result.start,
-            timestamp: result.timestamp,
-            duration: result.duration,
-            evaluationErrors: [error.evaluationError],
-          })
+
+        result.message = probe.template
+        if (probe.evaluateTemplate) {
+          result.evaluationErrors = appendEvaluationError(result.evaluationErrors, throwHydrationError)
         }
-        continue
-      }
+        if (!probe.captureSnapshot && probe.compiledCaptureExpressions?.length) {
+          result.evaluationErrors = appendEvaluationError(result.evaluationErrors, throwHydrationError)
+        }
+      } else {
+        const context = {
+          ...args,
+          this: effectiveSelf,
+          $dd_duration: result.duration,
+          $dd_exception: error,
+        }
 
-      result.message = evaluateProbeMessage(probe, context)
-
-      if (!probe.captureSnapshot) {
-        const captureExpressionsResult = evaluateCaptureExpressions(probe, context, captureCtx)
-        if (captureExpressionsResult) {
-          if (captureExpressionsResult.values) {
-            result.return = {
-              captureExpressions: captureExpressionsResult.values,
-            }
-          }
-          result.evaluationErrors = mergeArrays(result.evaluationErrors, captureExpressionsResult.evaluationErrors)
-          if (captureCtx.timedOut) {
+        try {
+          if (!evaluateProbeCondition(probe, context)) {
             continue
+          }
+        } catch (error) {
+          if (isConditionEvaluationError(error) && checkConditionErrorBudget(probe, end)) {
+            queueDebuggerSnapshot({
+              probe,
+              start: result.start,
+              timestamp: result.timestamp,
+              duration: result.duration,
+              evaluationErrors: [error.evaluationError],
+            })
+          }
+          continue
+        }
+
+        result.message = evaluateProbeMessage(probe, context)
+
+        if (!probe.captureSnapshot) {
+          const captureExpressionsResult = evaluateCaptureExpressions(probe, context, captureCtx)
+          if (captureExpressionsResult) {
+            if (captureExpressionsResult.values) {
+              result.return = {
+                captureExpressions: captureExpressionsResult.values,
+              }
+            }
+            result.evaluationErrors = mergeArrays(result.evaluationErrors, captureExpressionsResult.evaluationErrors)
+            if (captureCtx.timedOut) {
+              continue
+            }
           }
         }
       }
@@ -446,6 +756,7 @@ function onThrow(invocation: InvocationHandle, error: unknown, exitArgs?: EntryA
 
     let throwArguments: Record<string, any> | undefined
     if (probe.captureSnapshot) {
+      result.evaluationErrors = appendEvaluationError(result.evaluationErrors, throwHydrationError)
       throwArguments = captureArguments(args, effectiveSelf, probe.capture, captureCtx)
     }
 
