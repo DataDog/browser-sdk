@@ -566,11 +566,11 @@ describe('trackClickActions', () => {
       expect(events[0].frustrationTypes).toEqual([])
     })
 
-    it('should last until the resource stops, without being a dead click, when the click starts a manual resource counting as page activity', () => {
+    it('should last until the resource stops, without being a dead click, when the click starts a manual resource included in the activity', () => {
       startClickActionsTracking()
 
       emulateClick()
-      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', countAsPageActivity: true })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', includeInActivity: true })
       clock.tick(500)
       lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id: 'resource-1' })
 
@@ -580,11 +580,11 @@ describe('trackClickActions', () => {
       expect(events[0].frustrationTypes).toEqual([])
     })
 
-    it('should last the maximum click duration when a manual resource counting as page activity never stops', () => {
+    it('should last the maximum click duration when a manual resource included in the activity never stops', () => {
       startClickActionsTracking()
 
       emulateClick()
-      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', countAsPageActivity: true })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', includeInActivity: true })
 
       clock.tick(EXPIRE_DELAY)
       expect(events.length).toBe(1)

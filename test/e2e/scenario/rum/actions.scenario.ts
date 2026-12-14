@@ -285,13 +285,13 @@ test.describe('action collection', () => {
       expect(intakeRegistry.rumViewEvents[0].view.frustration!.count).toBe(1)
     })
 
-  createTest('do not consider a click that starts a manual resource with countAsPageActivity as "dead_click"')
+  createTest('do not consider a click that starts a manual resource with includeInActivity as "dead_click"')
     .withRum({ trackUserInteractions: true })
     .withBody(html`
       <button>click me</button>
       <script>
         document.querySelector('button').addEventListener('click', () => {
-          window.DD_RUM.startResource('app:save', { countAsPageActivity: true })
+          window.DD_RUM.startResource('app:save', { includeInActivity: true })
         })
       </script>
     `)

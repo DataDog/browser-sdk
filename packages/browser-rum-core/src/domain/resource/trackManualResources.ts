@@ -46,7 +46,7 @@ export interface ResourceOptions extends ResourceOptionsBase {
   method?: string
 
   /**
-   * Count the resource as page activity until it stops, like a fetch or XHR request.
+   * Include the resource in the page activity until it stops, like a fetch or XHR request.
    *
    * A click action that is in progress when the resource starts lasts until the resource stops, up to 10 seconds, and
    * is not reported as a dead click. To get this, start the resource in the click handler, before any asynchronous
@@ -59,7 +59,7 @@ export interface ResourceOptions extends ResourceOptionsBase {
    *
    * @default false
    */
-  countAsPageActivity?: boolean
+  includeInActivity?: boolean
 }
 
 export interface ResourceStopOptions extends ResourceOptionsBase {
@@ -98,7 +98,7 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
 
     lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, {
       id,
-      countAsPageActivity: !!options.countAsPageActivity,
+      includeInActivity: !!options.includeInActivity,
     })
   }
 

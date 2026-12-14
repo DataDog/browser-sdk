@@ -105,7 +105,7 @@ export interface LifeCycleEventMap {
     customerContext?: Context
   }
   [LifeCycleEventTypeAsConst.DURATION_VITAL_STARTED]: DurationVitalStart
-  [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_STARTED]: { id: string; countAsPageActivity: boolean }
+  [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_STARTED]: { id: string; includeInActivity: boolean }
   [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_ENDED]: { id: string }
 }
 

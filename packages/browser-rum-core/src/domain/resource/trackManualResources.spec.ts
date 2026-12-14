@@ -224,12 +224,12 @@ describe('trackManualResources', () => {
       lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ENDED, endedSpy)
     })
 
-    it('should notify the start and end of the resource when it counts as page activity', () => {
-      startResource(URL, { countAsPageActivity: true })
+    it('should notify the start and end of the resource when it is included in the activity', () => {
+      startResource(URL, { includeInActivity: true })
       stopResource(URL)
 
       const resourceId = (rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.id
-      expect(startedSpy).toHaveBeenCalledOnceWith({ id: resourceId, countAsPageActivity: true })
+      expect(startedSpy).toHaveBeenCalledOnceWith({ id: resourceId, includeInActivity: true })
       expect(endedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
     })
 
@@ -242,13 +242,13 @@ describe('trackManualResources', () => {
       expect(endedSpy).toHaveBeenCalledOnceWith({ id: replacedId })
     })
 
-    ;[undefined, false].forEach((countAsPageActivity) => {
-      it(`should notify the start and end of the resource when countAsPageActivity is ${String(countAsPageActivity)}`, () => {
-        startResource(URL, { countAsPageActivity })
+    ;[undefined, false].forEach((includeInActivity) => {
+      it(`should notify the start and end of the resource when includeInActivity is ${String(includeInActivity)}`, () => {
+        startResource(URL, { includeInActivity })
         stopResource(URL)
 
         const resourceId = (rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.id
-        expect(startedSpy).toHaveBeenCalledOnceWith({ id: resourceId, countAsPageActivity: false })
+        expect(startedSpy).toHaveBeenCalledOnceWith({ id: resourceId, includeInActivity: false })
         expect(endedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
       })
     })

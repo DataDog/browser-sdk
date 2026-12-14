@@ -89,11 +89,11 @@ describe('trackLoadingTime', () => {
     expect(loadingTimeCallback).toHaveBeenCalledOnceWith(clock.relative(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY))
   })
 
-  it('should include a manual resource counting as page activity when it starts during the view loading', () => {
+  it('should wait for a manual resource included in the activity when it starts during the view loading', () => {
     startLoadingTimeTracking()
 
     clock.tick(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY)
-    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', countAsPageActivity: true })
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', includeInActivity: true })
     clock.tick(1000)
     lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id: 'resource-1' })
     clock.tick(AFTER_PAGE_ACTIVITY_END_DELAY)
@@ -101,11 +101,11 @@ describe('trackLoadingTime', () => {
     expect(loadingTimeCallback).toHaveBeenCalledOnceWith(clock.relative(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY + 1000))
   })
 
-  it('should not have a loading time when a manual resource counting as page activity does not stop before the view ends', () => {
+  it('should not have a loading time when a manual resource included in the activity does not stop before the view ends', () => {
     startLoadingTimeTracking()
 
     clock.tick(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY)
-    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', countAsPageActivity: true })
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', includeInActivity: true })
     domMutationObservable.notify([createMutationRecord()])
     clock.tick(10 * ONE_SECOND)
     stopLoadingTimeTracking()
