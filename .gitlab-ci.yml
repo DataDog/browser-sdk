@@ -239,14 +239,9 @@ unit:
     - .base-configuration
     - .test-allowed-branches
   interruptible: true
-  artifacts:
-    reports:
-      junit: test-report/unit/*.xml
   script:
     - yarn
-    - yarn test:unit
-  after_script:
-    - node ./scripts/test/export-test-result.ts unit
+    - node ./scripts/test/run-with-test-optimization.ts yarn test:unit
 
 e2e:
   extends:
@@ -257,10 +252,6 @@ e2e:
   parallel:
     matrix:
       - BROWSER: [chromium, firefox, webkit, chromium-pinned, firefox-pinned, webkit-pinned]
-  artifacts:
-    when: always
-    reports:
-      junit: test-report/e2e/*.xml
   before_script:
     - |
       if [[ "$BROWSER" == firefox* ]]; then
@@ -274,9 +265,7 @@ e2e:
     # Browsers are pre-installed in the CI image. If playwright (current or pinned 1.40.1)
     # is upgraded without rebuilding the image, this job will crash — rebuild the image to fix it.
     # Shopify is excluded here: it only runs on a schedule (see e2e-shopify-scheduled)
-    - FORCE_COLOR=1 PW_BROWSER=$BROWSER yarn test:e2e --project=$BROWSER --grep-invert "shopify"
-  after_script:
-    - node ./scripts/test/export-test-result.ts e2e
+    - FORCE_COLOR=1 PW_BROWSER=$BROWSER node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=$BROWSER --grep-invert "shopify"
 
 rum-fit-tests:
   stage: test
@@ -728,17 +717,11 @@ e2e-shopify-scheduled:
   only:
     variables:
       - $TARGET_TASK_NAME == "e2e-shopify-scheduled"
-  artifacts:
-    when: always
-    reports:
-      junit: test-report/e2e/*.xml
   script:
     - yarn
     - yarn build
     - yarn build:apps
-    - FORCE_COLOR=1 PW_BROWSER=chromium yarn test:e2e --project=chromium -g "shopify"
-  after_script:
-    - node ./scripts/test/export-test-result.ts e2e
+    - FORCE_COLOR=1 PW_BROWSER=chromium node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=chromium -g "shopify"
 
 e2e-shopify-scheduled-failure:
   extends: .prepare_notification
