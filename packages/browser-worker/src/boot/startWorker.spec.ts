@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
+import { inflate } from 'pako'
 import type { SdkWorkerAction, SdkWorkerResponse } from '@datadog/browser-core'
+import type { Uint8ArrayBuffer } from '@datadog/js-core/util'
+import { concatBuffers } from '@datadog/js-core/util'
 import { collectAsyncCalls } from '@datadog/browser-core/test'
 import { createAction } from '../domain/canvas.specHelper'
 import type { WorkerScope } from './startWorker'
@@ -84,6 +87,41 @@ describe('startWorker', () => {
       result: new Uint8Array(BAZ_COMPRESSED),
       trailer: new Uint8Array(FOO_BAR_BAZ_COMPRESSED_TRAILER),
       additionalBytesCount: 3,
+    })
+  })
+
+  // The byte-exact tests above only cover 3-byte ASCII inputs. These tests decompress the full
+  // output + trailer with a real zlib decoder to exercise multi-block sync flushes (>64 KB,
+  // incompressible data) and incremental Adler-32 trailer calculation.
+  describe('zlib stream integrity', () => {
+    it('handles empty string writes', () => {
+      const first = emulateAction({ id: 0, streamId: TEST_STREAM_ID, action: 'write', data: '' })
+      const second = emulateAction({ id: 1, streamId: TEST_STREAM_ID, action: 'write', data: 'foo' })
+
+      expect(first?.type).toBe('wrote')
+      expect(second?.type).toBe('wrote')
+      if (first?.type === 'wrote' && second?.type === 'wrote') {
+        expect(decompressZlib([first.result, second.result, second.trailer])).toBe('foo')
+      }
+    })
+
+    it('compresses large and multiple chunks into a valid zlib stream', () => {
+      const chunk1 = 'a'.repeat(70_000)
+      const chunk2 = Array.from({ length: 10_000 }, (_, i) => String.fromCharCode(32 + ((i * 31) % 95))).join('')
+      const chunk3 = 'end-marker-€-🎉'
+
+      const res1 = emulateAction({ id: 0, streamId: TEST_STREAM_ID, action: 'write', data: chunk1 })
+      const res2 = emulateAction({ id: 1, streamId: TEST_STREAM_ID, action: 'write', data: chunk2 })
+      const res3 = emulateAction({ id: 2, streamId: TEST_STREAM_ID, action: 'write', data: chunk3 })
+
+      expect(res1?.type).toBe('wrote')
+      expect(res2?.type).toBe('wrote')
+      expect(res3?.type).toBe('wrote')
+      if (res1?.type === 'wrote' && res2?.type === 'wrote' && res3?.type === 'wrote') {
+        expect(decompressZlib([res1.result, res1.trailer])).toBe(chunk1)
+        expect(decompressZlib([res1.result, res2.result, res2.trailer])).toBe(chunk1 + chunk2)
+        expect(decompressZlib([res1.result, res2.result, res3.result, res3.trailer])).toBe(chunk1 + chunk2 + chunk3)
+      }
     })
   })
 
@@ -226,3 +264,7 @@ describe('startWorker', () => {
     })
   })
 })
+
+function decompressZlib(parts: Uint8ArrayBuffer[]): string {
+  return inflate(concatBuffers(parts), { toText: true })
+}
