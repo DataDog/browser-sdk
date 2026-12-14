@@ -1,9 +1,9 @@
 import { instrumentConstructor, instrumentMethod } from '@datadog/browser-core'
+import { addEventListener } from '@datadog/js-core/dom'
 import type { ClocksState } from '@datadog/js-core/time'
 import { clocksNow } from '@datadog/js-core/time'
 import type { GlobalObject } from '@datadog/js-core/util'
-import { computeBytesCount, globalObject, Observable } from '@datadog/js-core/util'
-import { addEventListener } from '@datadog/js-core/dom'
+import { computeBytesCount, globalObject, isNodeLikeEnvironment, Observable } from '@datadog/js-core/util'
 
 type GlobalWithWebSocket = GlobalObject & { WebSocket: typeof WebSocket }
 
@@ -84,7 +84,7 @@ export function initWebSocketObservable(): Observable<WebSocketContext> {
 
 function createWebSocketObservable() {
   return new Observable<WebSocketContext>((observable) => {
-    if (!isGlobalWithWebSocket(globalObject)) {
+    if (globalObject.window === undefined || isNodeLikeEnvironment() || !isGlobalWithWebSocket(globalObject)) {
       return undefined
     }
 
