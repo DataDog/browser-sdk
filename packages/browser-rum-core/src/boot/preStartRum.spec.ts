@@ -231,7 +231,7 @@ describe('preStartRum', () => {
 
         it('it should stop WebSocket early collection if Synthetics will inject its own instance of RUM', () => {
           mockSyntheticsWorkerValues({ injectsRum: true })
-          const earlyWebSocketCollection = { ...noopEarlyWebSocketCollection, stop: jasmine.createSpy('stop') }
+          const earlyWebSocketCollection = { ...noopEarlyWebSocketCollection, stop: vi.fn() }
 
           const { strategy } = createPreStartStrategyWithDefaults({ earlyWebSocketCollection })
           strategy.init({ ...DEFAULT_INIT_CONFIGURATION, betaTrackWebSockets: true }, PUBLIC_API)
@@ -348,7 +348,7 @@ describe('preStartRum', () => {
         ] as const
       ).forEach(({ trackResources, betaTrackWebSockets, experimentalFeature, stops }) => {
         it(`${stops ? 'stops' : 'does not stop'} with trackResources=${trackResources}, betaTrackWebSockets=${betaTrackWebSockets}, TRACK_WEBSOCKETS=${experimentalFeature}`, () => {
-          const earlyWebSocketCollection = { ...noopEarlyWebSocketCollection, stop: jasmine.createSpy('stop') }
+          const earlyWebSocketCollection = { ...noopEarlyWebSocketCollection, stop: vi.fn() }
           const { strategy } = createPreStartStrategyWithDefaults({ earlyWebSocketCollection })
 
           strategy.init(

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { addExperimentalFeatures, ExperimentalFeature, PageExitReason } from '@datadog/browser-core'
 import { resetAllowUntrustedEvents, setAllowUntrustedEvents } from '@datadog/js-core/dom'
 import {
@@ -978,7 +978,7 @@ describe('webSocketCollection', () => {
       dispatchClose(createOpenConnection())
       await waitNextMicrotask()
 
-      expect(emittedVitals()).toHaveSize(0)
+      expect(emittedVitals()).toHaveLength(0)
     })
 
     it('reports the whole lifecycle of a connection that ended before the collection started, once it starts', async () => {
@@ -1032,8 +1032,8 @@ describe('webSocketCollection', () => {
       dispatchClose(socket)
 
       const { snapshot } = single(closedPayloads())
-      expect(snapshot!.inbound).toEqual(jasmine.objectContaining({ message_count: 1, message_size_total: 30 }))
-      expect(snapshot!.outbound).toEqual(jasmine.objectContaining({ message_count: 1, message_size_total: 10 }))
+      expect(snapshot!.inbound).toEqual(expect.objectContaining({ message_count: 1, message_size_total: 30 }))
+      expect(snapshot!.outbound).toEqual(expect.objectContaining({ message_count: 1, message_size_total: 10 }))
     })
 
     it('reports a connection opened before the collection started as soon as it starts', () => {
@@ -1045,7 +1045,7 @@ describe('webSocketCollection', () => {
 
       const report = single(openPayloads())
       expect(report.snapshot_version).toBe(2)
-      expect(report.snapshot.inbound).toEqual(jasmine.objectContaining({ message_count: 1, message_size_total: 30 }))
+      expect(report.snapshot.inbound).toEqual(expect.objectContaining({ message_count: 1, message_size_total: 30 }))
     })
 
     it('replays the buffered phases after the open report made at start', async () => {
@@ -1127,7 +1127,7 @@ describe('webSocketCollection', () => {
         startCollection(earlyCollection)
         await waitNextMicrotask()
 
-        expect(emittedVitals()).toHaveSize(EARLY_PHASES_BUFFER_CAPACITY)
+        expect(emittedVitals()).toHaveLength(EARLY_PHASES_BUFFER_CAPACITY)
         expect(await telemetry.hasEvents()).toBe(false)
       })
 
@@ -1184,7 +1184,7 @@ describe('webSocketCollection', () => {
         await waitNextMicrotask()
 
         expect(await telemetry.getEvents()).toEqual([
-          jasmine.objectContaining({
+          expect.objectContaining({
             status: 'debug',
             message: 'Dropped early WebSocket phases, buffer is full',
             phaseCount: 2,
@@ -1217,7 +1217,7 @@ describe('webSocketCollection', () => {
         startCollection(earlyCollection)
         await waitNextMicrotask()
 
-        expect(await telemetry.getEvents()).toEqual([jasmine.objectContaining({ messageCount: 0 })])
+        expect(await telemetry.getEvents()).toEqual([expect.objectContaining({ messageCount: 0 })])
       })
 
       /** Fills the buffer with open connections, two phases each: connecting and open. Oldest first. */
@@ -1238,7 +1238,7 @@ describe('webSocketCollection', () => {
       await waitNextMicrotask()
       dispatchClose(socket)
 
-      expect(emittedVitals()).toHaveSize(0)
+      expect(emittedVitals()).toHaveLength(0)
     })
 
     it('forgets the connections created before the collection started when tracking is not enabled', () => {
@@ -1253,7 +1253,7 @@ describe('webSocketCollection', () => {
     it('releases the buffered phases when tracking is not enabled', async () => {
       const earlyCollection = startEarlyCollection()
       createOpenConnection()
-      const observer = jasmine.createSpy('observer')
+      const observer = vi.fn()
 
       startCollection(earlyCollection, mockRumConfiguration({ betaTrackWebSockets: false }))
       earlyCollection.phases.subscribe(observer)
@@ -1286,8 +1286,8 @@ describe('webSocketCollection', () => {
         it('replays the buffered phases to the observers already subscribed, then releases them', async () => {
           const earlyCollection = startEarlyCollection()
           createOpenConnection()
-          const subscribedBefore = jasmine.createSpy('subscribedBefore')
-          const subscribedAfter = jasmine.createSpy('subscribedAfter')
+          const subscribedBefore = vi.fn()
+          const subscribedAfter = vi.fn()
           earlyCollection.phases.subscribe(subscribedBefore)
 
           earlyCollection[method]()
@@ -1335,8 +1335,8 @@ describe('webSocketCollection', () => {
     function spyOnWebSocketObservableUnsubscribe() {
       const observable = initWebSocketObservable()
       const subscribe = observable.subscribe.bind(observable)
-      const unsubscribeSpy = jasmine.createSpy('unsubscribe')
-      spyOn(observable, 'subscribe').and.callFake((observer) => {
+      const unsubscribeSpy = vi.fn()
+      vi.spyOn(observable, 'subscribe').mockImplementation((observer) => {
         const subscription = subscribe(observer)
         return {
           unsubscribe: () => {
@@ -1360,7 +1360,7 @@ describe('webSocketCollection', () => {
       // a still subscribed early collection records every message a second time, and ends the
       // connection before the collection gets to report its close
       expect(openPayloads()[1].snapshot.inbound).toEqual(
-        jasmine.objectContaining({ message_count: 1, message_size_total: 30 })
+        expect.objectContaining({ message_count: 1, message_size_total: 30 })
       )
       expect(emittedVitals().map((event) => event.rawRumEvent.vital.name)).toEqual([
         WebSocketVitalName.CONNECTING,
