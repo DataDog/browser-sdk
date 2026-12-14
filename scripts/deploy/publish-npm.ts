@@ -1,10 +1,11 @@
 // This script runs in the job that holds the npm OIDC token. This job does not install the
 // dependencies, so that no third-party code can use the token. Thus, only import Node.js built-in
-// modules here, directly or through other files (for example, the `command` helper imports `undici`).
-import { spawnSync } from 'node:child_process'
+// modules here, directly or through other files. `publish-npm.spec.ts` checks it.
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { printLog, runMain } from '../lib/executionUtils.ts'
+import { command } from '../lib/command.ts'
 import { getTarballName, MANIFEST_FILE } from './lib/npmPackages.ts'
 
 const ALREADY_PUBLISHED_ERROR = 'You cannot publish over the previously published versions'
@@ -23,7 +24,7 @@ const ALREADY_PUBLISHED_ERROR = 'You cannot publish over the previously publishe
  * node publish-npm.ts --dir <directory> [--dry-run]
  */
 if (!process.env.NODE_TEST_CONTEXT) {
-  runMain(main)
+  runMain(() => main())
 }
 
 export function main(args = process.argv.slice(2)): void {
@@ -46,36 +47,22 @@ export function main(args = process.argv.slice(2)): void {
       throw new Error(`The tarball of ${name} is missing or is not a file: ${tarball}`)
     }
 
-    console.log(`Publishing ${name}${dryRun ? ' (dry run)' : ''}`)
-    const { status, stdout, stderr, error } = spawnSync(
-      'npm',
-      ['publish', tarball, '--access', 'public', '--provenance', '--ignore-scripts', ...(dryRun ? ['--dry-run'] : [])],
-      { encoding: 'utf-8' }
-    )
-    process.stdout.write(stdout ?? '')
-    process.stderr.write(stderr ?? '')
-
-    if (status === 0) {
-      continue
+    printLog(`Publishing ${name}${dryRun ? ' (dry run)' : ''}`)
+    try {
+      // Without `withLogs()`, so that the error contains the npm output
+      const output =
+        command`npm publish ${tarball} --access public --provenance --ignore-scripts ${dryRun ? ['--dry-run'] : []}`.run()
+      printLog(output)
+    } catch (error) {
+      if ((error as Error).message.includes(ALREADY_PUBLISHED_ERROR)) {
+        printLog(`Skipping ${name}: this version is already published`)
+        continue
+      }
+      throw new Error(
+        `Failed to publish ${name}. Check the trusted publisher settings of the package on npmjs.com ` +
+          '(repository DataDog/browser-sdk, workflow publish-npm.yml, environment npm-publish) and retry.',
+        { cause: error }
+      )
     }
-    if (stderr?.includes(ALREADY_PUBLISHED_ERROR)) {
-      console.log(`Skipping ${name}: this version is already published`)
-      continue
-    }
-    throw new Error(
-      `Failed to publish ${name}. Check the trusted publisher settings of the package on npmjs.com ` +
-        '(repository DataDog/browser-sdk, workflow publish-npm.yml, environment npm-publish) and retry.',
-      { cause: error ?? new Error(`npm publish exited with status ${status}`) }
-    )
-  }
-}
-
-// Same as `runMain` from `executionUtils.ts`, which imports `undici`
-function runMain(mainFunction: () => void): void {
-  try {
-    mainFunction()
-  } catch (error) {
-    console.error('\nScript exited with error:', error)
-    process.exit(1)
   }
 }

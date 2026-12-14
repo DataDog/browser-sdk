@@ -1,4 +1,4 @@
-import { fetchHandlingError } from './executionUtils.ts'
+import { fetchHandlingError } from './fetchUtils.ts'
 
 const VAULT_ADDR = process.env.VAULT_ADDR || 'https://vault.us1.ddbuild.io'
 const RUNTIME_METADATA_SERVICE_URL = 'https://runtime-metadata-service.us1.ddbuild.io'
