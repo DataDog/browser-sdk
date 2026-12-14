@@ -105,9 +105,6 @@
     "webpack-dev-middleware": "8.6.3",
     "ws": "8.23.1"
   },
-  "resolutions": {
-    "rolldown": "1.3.4"
-  },
   "volta": {
     "node": "26.13.1",
     "yarn": "4.18.1"
