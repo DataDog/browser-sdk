@@ -570,9 +570,9 @@ describe('trackClickActions', () => {
       startClickActionsTracking()
 
       emulateClick()
-      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', countAsPageActivity: true })
       clock.tick(500)
-      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id: 'resource-1' })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id: 'resource-1' })
 
       clock.tick(EXPIRE_DELAY)
       expect(events.length).toBe(1)
@@ -584,7 +584,7 @@ describe('trackClickActions', () => {
       startClickActionsTracking()
 
       emulateClick()
-      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', countAsPageActivity: true })
 
       clock.tick(EXPIRE_DELAY)
       expect(events.length).toBe(1)

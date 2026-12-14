@@ -93,9 +93,9 @@ describe('trackLoadingTime', () => {
     startLoadingTimeTracking()
 
     clock.tick(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY)
-    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', countAsPageActivity: true })
     clock.tick(1000)
-    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id: 'resource-1' })
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id: 'resource-1' })
     clock.tick(AFTER_PAGE_ACTIVITY_END_DELAY)
 
     expect(loadingTimeCallback).toHaveBeenCalledOnceWith(clock.relative(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY + 1000))
@@ -105,7 +105,7 @@ describe('trackLoadingTime', () => {
     startLoadingTimeTracking()
 
     clock.tick(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY)
-    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id: 'resource-1' })
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', countAsPageActivity: true })
     domMutationObservable.notify([createMutationRecord()])
     clock.tick(10 * ONE_SECOND)
     stopLoadingTimeTracking()

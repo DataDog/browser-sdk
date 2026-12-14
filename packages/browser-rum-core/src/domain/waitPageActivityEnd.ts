@@ -161,12 +161,14 @@ export function createPageActivityObservable(
         pendingRequestsCount -= 1
         notifyPageActivity()
       }),
-      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, ({ id }) => {
-        pendingManualResourceIds.add(id)
-        notifyPageActivity()
+      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_STARTED, ({ id, countAsPageActivity }) => {
+        if (countAsPageActivity) {
+          pendingManualResourceIds.add(id)
+          notifyPageActivity()
+        }
       }),
-      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, ({ id }) => {
-        // If the resource started before the tracking start, ignore it
+      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ENDED, ({ id }) => {
+        // If the resource doesn't count as page activity or started before the tracking start, ignore it
         if (pendingManualResourceIds.delete(id)) {
           notifyPageActivity()
         }

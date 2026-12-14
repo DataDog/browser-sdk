@@ -93,16 +93,17 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
       lookupKey,
       startClocks,
       { url, type: options.type, method: options.method, context: options.context, tracing: options.tracing },
-      options.countAsPageActivity ? { onEnd: notifyActivityEnded } : undefined
+      { onEnd: notifyManualResourceEnded }
     )
 
-    if (options.countAsPageActivity) {
-      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, { id })
-    }
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, {
+      id,
+      countAsPageActivity: !!options.countAsPageActivity,
+    })
   }
 
-  function notifyActivityEnded(id: string) {
-    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, { id })
+  function notifyManualResourceEnded(id: string) {
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id })
   }
 
   function stopManualResource(url: string, options: ResourceStopOptions = {}, stopClocks = clocksNow()) {

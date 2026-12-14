@@ -212,43 +212,44 @@ describe('trackManualResources', () => {
     })
   })
 
-  describe('page activity', () => {
+  describe('start and end notifications', () => {
     const URL = 'https://api.example.com/data'
-    let activityStartedSpy: jasmine.Spy
-    let activityEndedSpy: jasmine.Spy
+    let startedSpy: jasmine.Spy
+    let endedSpy: jasmine.Spy
 
     beforeEach(() => {
-      activityStartedSpy = jasmine.createSpy()
-      activityEndedSpy = jasmine.createSpy()
-      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_STARTED, activityStartedSpy)
-      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ACTIVITY_ENDED, activityEndedSpy)
+      startedSpy = jasmine.createSpy()
+      endedSpy = jasmine.createSpy()
+      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_STARTED, startedSpy)
+      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ENDED, endedSpy)
     })
 
-    it('should notify the activity start and end when the resource counts as page activity', () => {
+    it('should notify the start and end of the resource when it counts as page activity', () => {
       startResource(URL, { countAsPageActivity: true })
       stopResource(URL)
 
       const resourceId = (rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.id
-      expect(activityStartedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
-      expect(activityEndedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
+      expect(startedSpy).toHaveBeenCalledOnceWith({ id: resourceId, countAsPageActivity: true })
+      expect(endedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
     })
 
-    it('should notify the activity end of the replaced resource when a resource starts with the same key', () => {
-      startResource(URL, { countAsPageActivity: true })
-      const replacedId = activityStartedSpy.calls.mostRecent().args[0].id
+    it('should notify the end of the replaced resource when a resource starts with the same key', () => {
+      startResource(URL)
+      const replacedId = startedSpy.calls.mostRecent().args[0].id
 
-      startResource(URL, { countAsPageActivity: true })
+      startResource(URL)
 
-      expect(activityEndedSpy).toHaveBeenCalledOnceWith({ id: replacedId })
+      expect(endedSpy).toHaveBeenCalledOnceWith({ id: replacedId })
     })
 
     ;[undefined, false].forEach((countAsPageActivity) => {
-      it(`should not notify page activity when countAsPageActivity is ${String(countAsPageActivity)}`, () => {
+      it(`should notify the start and end of the resource when countAsPageActivity is ${String(countAsPageActivity)}`, () => {
         startResource(URL, { countAsPageActivity })
         stopResource(URL)
 
-        expect(activityStartedSpy).not.toHaveBeenCalled()
-        expect(activityEndedSpy).not.toHaveBeenCalled()
+        const resourceId = (rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.id
+        expect(startedSpy).toHaveBeenCalledOnceWith({ id: resourceId, countAsPageActivity: false })
+        expect(endedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
       })
     })
   })
