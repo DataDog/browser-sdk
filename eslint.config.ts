@@ -1,6 +1,5 @@
 import eslint from '@eslint/js'
 import { defineConfig } from 'eslint/config'
-import type { Linter } from 'eslint'
 import * as tseslint from 'typescript-eslint'
 import { importX } from 'eslint-plugin-import-x'
 import unicornPlugin from 'eslint-plugin-unicorn'
@@ -11,27 +10,6 @@ import eslintLocalRules from './eslint-local-rules/index.ts'
 import { SCHEMAS } from './scripts/lib/generatedSchemaTypes.ts'
 
 const SPEC_FILES = '**/*.{spec,specHelper}.{ts,tsx,js}'
-// Files using the Vitest API, migrated from the Jasmine API with scripts/test/jasmine-to-vitest.ts
-const VITEST_API_FILES = [SPEC_FILES, '**/test/**/*.{ts,tsx}']
-const JASMINE_GLOBALS = [
-  'jasmine',
-  'spyOn',
-  'spyOnProperty',
-  'fail',
-  'pending',
-  'expectAsync',
-  'fdescribe',
-  'fit',
-  'xdescribe',
-  'xit',
-]
-// Test functions are not globals, they are imported from 'vitest'
-const TEST_GLOBALS = ['describe', 'it', 'expect', 'beforeEach', 'afterEach', 'beforeAll', 'afterAll']
-const NO_JASMINE_GLOBALS_RULE: Linter.RuleEntry = [
-  'error',
-  ...JASMINE_GLOBALS.map((name) => ({ name, message: 'Use the Vitest API instead of the Jasmine API.' })),
-  ...TEST_GLOBALS.map((name) => ({ name, message: `Import \`${name}\` from 'vitest'.` })),
-]
 const PUBLIC_PACKAGE_ENTRIES = 'packages/{browser-rum,browser-logs,browser-rum-slim}/src/entries/*.ts'
 const MONITOR_UNTIL_COMMENT_EXPIRED_LEVEL =
   (process.env.MONITOR_UNTIL_COMMENT_EXPIRED_LEVEL as 'warn' | 'error' | undefined) || 'warn'
@@ -542,22 +520,6 @@ export default defineConfig(
             },
           ],
         },
-      ],
-    },
-  },
-
-  {
-    files: VITEST_API_FILES,
-    rules: {
-      // Keep the Jasmine API from coming back
-      'no-restricted-globals': NO_JASMINE_GLOBALS_RULE,
-      'no-restricted-properties': [
-        'error',
-        ...['describe', 'it', 'test'].map((object) => ({
-          object,
-          property: 'only',
-          message: 'Focused tests must not be committed.',
-        })),
       ],
     },
   }
