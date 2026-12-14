@@ -60,7 +60,10 @@ export function initShopifyAppPixel(configuration: RumInitConfiguration) {
   }
   // Only fakes the parts of the Web Pixel API used by the SDK
   const api = {
-    init: { context: { document: { location: { href: 'https://shop.example/checkouts/cn/abc' } } } },
+    init: {
+      context: { document: { location: { href: 'https://shop.example/checkouts/cn/abc' } } },
+      data: { shop: { name: 'Shop', myshopifyDomain: 'shop.myshopify.com' } },
+    },
     settings: { rumConfig: JSON.stringify(configuration) },
     browser: { cookie },
     analytics,
