@@ -3,6 +3,7 @@ import jsCorePackageJson from '../../packages/js-core/package.json' with { type:
 import { releaseVersion } from '../lib/browserSdkVersion.ts'
 import { createGitHubRelease, findGitHubRelease, publishGitHubRelease } from '../lib/gitUtils.ts'
 import { printLog, runMain } from '../lib/executionUtils.ts'
+import { sendDoraDeployments } from '../deploy/lib/doraDeployment.ts'
 
 if (!process.env.NODE_TEST_CONTEXT) {
   runMain(() => main())
@@ -17,35 +18,43 @@ export async function main({ changelogPath = 'CHANGELOG.md' } = {}): Promise<voi
   await publishDraftRelease(`js-core-v${jsCorePackageJson.version}`, { makeLatest: false })
 
   const sdkTag = `v${releaseVersion}`
-  if (!(await publishDraftRelease(sdkTag, { makeLatest: true }))) {
+  const sdkReleaseStatus = await publishDraftRelease(sdkTag, { makeLatest: true })
+  if (sdkReleaseStatus === 'not-found') {
     // TODO: remove once releases are created by release-please.
     printLog(`Creating GitHub release ${sdkTag} from ${changelogPath}`)
     const body = getReleaseBodyFromChangelog(readFileSync(changelogPath, 'utf8'), sdkTag)
     const release = await createGitHubRelease({ version: sdkTag, body })
     printLog(`GitHub release created: ${release.html_url}`)
   }
+
+  // A re-run of this job for an already published release is not a new deployment
+  if (sdkReleaseStatus === 'already-published') {
+    printLog('Skipping the DORA deployments, the release was already published.')
+  } else {
+    sendDoraDeployments()
+  }
 }
+
+type ReleaseStatus = 'not-found' | 'already-published' | 'published'
 
 /**
  * Publish the draft GitHub release of the given tag.
- *
- * @returns Whether a release exists for this tag, published or not.
  */
-async function publishDraftRelease(tag: string, { makeLatest }: { makeLatest: boolean }): Promise<boolean> {
+async function publishDraftRelease(tag: string, { makeLatest }: { makeLatest: boolean }): Promise<ReleaseStatus> {
   const release = await findGitHubRelease(tag)
   if (!release) {
     printLog(`No GitHub release found for ${tag}`)
-    return false
+    return 'not-found'
   }
 
   if (!release.draft) {
     printLog(`GitHub release ${tag} is already published: ${release.html_url}`)
-    return true
+    return 'already-published'
   }
 
   const publishedRelease = await publishGitHubRelease(release.id, { makeLatest })
   printLog(`GitHub release published: ${publishedRelease.html_url}`)
-  return true
+  return 'published'
 }
 
 /**

@@ -134,7 +134,7 @@ test.describe('logs', () => {
     })
 
   createTest('send XHR network errors')
-    .withLogs({ forwardErrorsToLogs: true })
+    .withLogs()
     .run(async ({ intakeRegistry, flushEvents, withBrowserLogs, page }) => {
       await page.evaluate(
         (unreachableUrl) =>
@@ -161,7 +161,7 @@ test.describe('logs', () => {
     })
 
   createTest('send fetch network errors')
-    .withLogs({ forwardErrorsToLogs: true })
+    .withLogs()
     .run(async ({ intakeRegistry, flushEvents, page, withBrowserLogs }) => {
       await page.evaluate((unreachableUrl) => fetch(unreachableUrl).catch(() => undefined), UNREACHABLE_URL)
 
@@ -179,7 +179,7 @@ test.describe('logs', () => {
     })
 
   createTest('do not send XHR network errors for aborted requests')
-    .withLogs({ forwardErrorsToLogs: true })
+    .withLogs()
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       await page.evaluate(
         () =>
@@ -197,7 +197,7 @@ test.describe('logs', () => {
     })
 
   createTest('do not send fetch network errors for aborted requests')
-    .withLogs({ forwardErrorsToLogs: true })
+    .withLogs()
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       await page.evaluate(() => {
         const controller = new AbortController()
@@ -211,7 +211,7 @@ test.describe('logs', () => {
     })
 
   createTest('keep only the first bytes of the response')
-    .withLogs({ forwardErrorsToLogs: true })
+    .withLogs()
     .run(async ({ intakeRegistry, baseUrl, servers, flushEvents, page, withBrowserLogs, browserName }) => {
       await page.evaluate(() => fetch('/throw-large-response'))
 
@@ -241,7 +241,7 @@ test.describe('logs', () => {
     })
 
   createTest('track fetch error')
-    .withLogs({ forwardErrorsToLogs: true })
+    .withLogs()
     .run(async ({ intakeRegistry, baseUrl, flushEvents, flushBrowserLogs, page }) => {
       await page.evaluate(
         (unreachableUrl) =>
@@ -286,7 +286,7 @@ test.describe('logs', () => {
     })
 
   createTest('send runtime errors happening before initialization')
-    .withLogs({ forwardErrorsToLogs: true })
+    .withLogs()
     .withLogsInit((configuration) => {
       // Use a setTimeout to:
       // * have a constant stack trace regardless of the setup used
@@ -308,7 +308,7 @@ test.describe('logs', () => {
 
   createTest('send WebAssembly runtime errors with module metadata')
     .withSetup(npmSetup)
-    .withLogs({ forwardErrorsToLogs: true })
+    .withLogs()
     .withWasmUnsafeEval()
     .withLogsInit((configuration) => {
       // The wasm plugin is only available in the npm setup, where the SDK and the plugin share
@@ -345,7 +345,7 @@ test.describe('logs', () => {
 
   createTest('send WebAssembly source map metadata')
     .withSetup(npmSetup)
-    .withLogs({ forwardErrorsToLogs: true })
+    .withLogs()
     .withWasmUnsafeEval()
     .withLogsInit((configuration) => {
       configuration.plugins = [window.DD_WASM_PLUGIN!()]

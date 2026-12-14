@@ -1,9 +1,10 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Observable } from '@datadog/js-core/util'
 import { registerCleanupTask, replaceMockableWithSpy } from '@datadog/browser-core/test'
 import { initDebuggerTransport } from '../domain/api'
 import { startDeliveryApiPolling } from '../domain/deliveryApi'
 import { display } from '../domain/display'
-import { registerExceptionReplayPlugin, resetExceptionReplay, startExceptionReplay } from '../domain/exceptionReplay'
+import { onCatch, resetExceptionReplay } from '../domain/exceptionReplay'
 import { addExceptionReplayPluginToRum } from '../domain/exceptionReplayPlugin'
 import { startDebuggerBatch } from '../transport/startDebuggerBatch'
 import type { BrowserWindow, DebuggerBuildMetadata, DebuggerInitConfiguration } from './main'
@@ -28,6 +29,7 @@ describe('datadogDebugger', () => {
     delete browserWindow.$dd_entry
     delete browserWindow.$dd_return
     delete browserWindow.$dd_throw
+    delete browserWindow.$dd_catch
     delete browserWindow.$dd_probes
 
     registerCleanupTask(() => {
@@ -35,6 +37,7 @@ describe('datadogDebugger', () => {
       delete browserWindow.$dd_entry
       delete browserWindow.$dd_return
       delete browserWindow.$dd_throw
+      delete browserWindow.$dd_catch
       delete browserWindow.$dd_probes
       resetExceptionReplay()
     })
@@ -42,38 +45,28 @@ describe('datadogDebugger', () => {
 
   it('should only expose init, version, and onReady', () => {
     expect(datadogDebugger).toEqual({
-      init: jasmine.any(Function),
-      version: jasmine.any(String),
-      onReady: jasmine.any(Function),
+      init: expect.any(Function),
+      version: expect.any(String),
+      onReady: expect.any(Function),
     })
   })
 
-  it('should start Exception Replay and add its plugin to RUM on init', () => {
+  it('should add the Exception Replay plugin to RUM on init', () => {
     mockInitDependencies()
-    const startExceptionReplaySpy = replaceMockableWithSpy(startExceptionReplay)
     const addExceptionReplayPluginToRumSpy = replaceMockableWithSpy(addExceptionReplayPluginToRum)
 
     datadogDebugger.init(INIT_CONFIGURATION)
 
-    expect(startExceptionReplaySpy).toHaveBeenCalled()
     expect(addExceptionReplayPluginToRumSpy).toHaveBeenCalled()
   })
 
-  it('should install the Exception Replay catch hook on init once the plugin is registered', () => {
-    mockInitDependencies()
-    registerExceptionReplayPlugin(() => true)
-
-    datadogDebugger.init(INIT_CONFIGURATION)
-
-    expect(browserWindow.$dd_catch).toBeDefined()
-  })
-
-  it('should not install the Exception Replay catch hook on init without the plugin', () => {
+  // Builds with Exception Replay report exceptions to probes through the catch hook
+  it('should define the catch hook on init, even without the Exception Replay plugin', () => {
     mockInitDependencies()
 
     datadogDebugger.init(INIT_CONFIGURATION)
 
-    expect(browserWindow.$dd_catch).toBeUndefined()
+    expect(browserWindow.$dd_catch).toBe(onCatch)
   })
 
   it('should pass the init version to the transport and the Delivery API polling', () => {
@@ -82,10 +75,10 @@ describe('datadogDebugger', () => {
     datadogDebugger.init(INIT_CONFIGURATION)
 
     expect(initTransportSpy).toHaveBeenCalledWith(
-      jasmine.objectContaining({ version: 'runtime-version' }),
-      jasmine.anything()
+      expect.objectContaining({ version: 'runtime-version' }),
+      expect.anything()
     )
-    expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(jasmine.objectContaining({ version: 'runtime-version' }))
+    expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(expect.objectContaining({ version: 'runtime-version' }))
     expect(browserWindow.$dd_entry).toBeDefined()
     expect(browserWindow.$dd_return).toBeDefined()
     expect(browserWindow.$dd_throw).toBeDefined()
@@ -96,11 +89,11 @@ describe('datadogDebugger', () => {
     const metadata: unknown = { version: 'build-version' }
     browserWindow.__DD_LIVE_DEBUGGER_BUILD__ = metadata as DebuggerBuildMetadata
     const { startDeliveryApiPollingSpy } = mockInitDependencies()
-    const warnSpy = spyOn(display, 'warn')
+    const warnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
 
     datadogDebugger.init(INIT_CONFIGURATION)
 
-    expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(jasmine.objectContaining({ version: 'runtime-version' }))
+    expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(expect.objectContaining({ version: 'runtime-version' }))
     expect(warnSpy).not.toHaveBeenCalled()
   })
 
@@ -114,12 +107,12 @@ describe('datadogDebugger', () => {
       const metadata: unknown = { version: 'build-version' }
       browserWindow.__DD_LIVE_DEBUGGER_BUILD__ = metadata as DebuggerBuildMetadata
       const { startDebuggerBatchSpy, initTransportSpy, startDeliveryApiPollingSpy } = mockInitDependencies()
-      const errorSpy = spyOn(display, 'error')
+      const errorSpy = vi.spyOn(display, 'error').mockReturnValue(undefined)
       const configuration: unknown = { ...INIT_CONFIGURATION, version }
 
       datadogDebugger.init(configuration as DebuggerInitConfiguration)
 
-      expect(errorSpy).toHaveBeenCalledOnceWith(
+      expect(errorSpy).toHaveBeenCalledExactlyOnceWith(
         '"version" is required. Set it in init() to the version the Datadog build plugin uploads symbols under (its `metadata.version` option).'
       )
       expect(startDebuggerBatchSpy).not.toHaveBeenCalled()
@@ -132,34 +125,34 @@ describe('datadogDebugger', () => {
   it('should default the init service from build-plugin metadata', () => {
     browserWindow.__DD_LIVE_DEBUGGER_BUILD__ = { service: 'build-service' }
     const { startDebuggerBatchSpy, initTransportSpy, startDeliveryApiPollingSpy } = mockInitDependencies()
-    const warnSpy = spyOn(display, 'warn')
+    const warnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
 
     datadogDebugger.init(INIT_CONFIGURATION_WITHOUT_SERVICE)
 
-    expect(startDebuggerBatchSpy).toHaveBeenCalledWith(jasmine.objectContaining({ service: 'build-service' }))
+    expect(startDebuggerBatchSpy).toHaveBeenCalledWith(expect.objectContaining({ service: 'build-service' }))
     expect(initTransportSpy).toHaveBeenCalledWith(
-      jasmine.objectContaining({ service: 'build-service' }),
-      jasmine.anything()
+      expect.objectContaining({ service: 'build-service' }),
+      expect.anything()
     )
-    expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(jasmine.objectContaining({ service: 'build-service' }))
+    expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(expect.objectContaining({ service: 'build-service' }))
     expect(warnSpy).not.toHaveBeenCalled()
   })
 
   it('should use the explicit init service and warn when it mismatches build-plugin metadata', () => {
     browserWindow.__DD_LIVE_DEBUGGER_BUILD__ = { service: 'build-service' }
     const { initTransportSpy, startDeliveryApiPollingSpy } = mockInitDependencies()
-    const warnSpy = spyOn(display, 'warn')
+    const warnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
 
     datadogDebugger.init({ ...INIT_CONFIGURATION, service: 'runtime-service' })
 
-    expect(warnSpy).toHaveBeenCalledOnceWith(
+    expect(warnSpy).toHaveBeenCalledExactlyOnceWith(
       'init service "runtime-service" does not match the build-plugin service "build-service". Using the init service.'
     )
     expect(initTransportSpy).toHaveBeenCalledWith(
-      jasmine.objectContaining({ service: 'runtime-service' }),
-      jasmine.anything()
+      expect.objectContaining({ service: 'runtime-service' }),
+      expect.anything()
     )
-    expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(jasmine.objectContaining({ service: 'runtime-service' }))
+    expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(expect.objectContaining({ service: 'runtime-service' }))
   })
 
   const invalidBuildServiceCases: Array<{ description: string; metadata: unknown }> = [
@@ -172,22 +165,22 @@ describe('datadogDebugger', () => {
     it(`should use the init service without warning when ${description}`, () => {
       browserWindow.__DD_LIVE_DEBUGGER_BUILD__ = metadata as DebuggerBuildMetadata | undefined
       const { startDeliveryApiPollingSpy } = mockInitDependencies()
-      const warnSpy = spyOn(display, 'warn')
+      const warnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
 
       datadogDebugger.init(INIT_CONFIGURATION)
 
-      expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(jasmine.objectContaining({ service: 'service-name' }))
+      expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(expect.objectContaining({ service: 'service-name' }))
       expect(warnSpy).not.toHaveBeenCalled()
     })
 
     it(`should report a missing service and not start when init has no service and ${description}`, () => {
       browserWindow.__DD_LIVE_DEBUGGER_BUILD__ = metadata as DebuggerBuildMetadata | undefined
       const { startDebuggerBatchSpy, initTransportSpy, startDeliveryApiPollingSpy } = mockInitDependencies()
-      const errorSpy = spyOn(display, 'error')
+      const errorSpy = vi.spyOn(display, 'error').mockReturnValue(undefined)
 
       datadogDebugger.init(INIT_CONFIGURATION_WITHOUT_SERVICE)
 
-      expect(errorSpy).toHaveBeenCalledOnceWith(
+      expect(errorSpy).toHaveBeenCalledExactlyOnceWith(
         '"service" is required. Set it in init() or with the `metadata.service` option of the Datadog build plugin.'
       )
       expect(startDebuggerBatchSpy).not.toHaveBeenCalled()
@@ -203,7 +196,7 @@ describe('datadogDebugger', () => {
 
     datadogDebugger.init(INIT_CONFIGURATION)
 
-    expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(jasmine.objectContaining({ debugId: DEBUG_ID }))
+    expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(expect.objectContaining({ debugId: DEBUG_ID }))
   })
 
   const invalidDebugIdCases: Array<{ description: string; metadata: unknown }> = [
@@ -220,13 +213,13 @@ describe('datadogDebugger', () => {
       datadogDebugger.init(INIT_CONFIGURATION)
 
       expect(startDeliveryApiPollingSpy).toHaveBeenCalledTimes(1)
-      expect(startDeliveryApiPollingSpy.calls.mostRecent().args[0].debugId).toBeUndefined()
+      expect(startDeliveryApiPollingSpy.mock.lastCall![0].debugId).toBeUndefined()
     })
   })
 })
 
 function mockInitDependencies() {
-  const startDebuggerBatchSpy = replaceMockableWithSpy(startDebuggerBatch).and.callFake(() => ({
+  const startDebuggerBatchSpy = replaceMockableWithSpy(startDebuggerBatch).mockImplementation(() => ({
     flushObservable: new Observable(),
     prepareUrgentFlushObservable: new Observable(),
     isEmpty: false,

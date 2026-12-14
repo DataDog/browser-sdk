@@ -13,8 +13,7 @@ import type { Site } from '@datadog/js-core/transport'
 import { initDebuggerTransport, onEntry, onReturn, onThrow } from '../domain/api'
 import { startDeliveryApiPolling } from '../domain/deliveryApi'
 import { display } from '../domain/display'
-import type { onCatch } from '../domain/exceptionReplay'
-import { startExceptionReplay } from '../domain/exceptionReplay'
+import { onCatch } from '../domain/exceptionReplay'
 import { addExceptionReplayPluginToRum } from '../domain/exceptionReplayPlugin'
 import { getProbes } from '../domain/probes'
 import { startDebuggerBatch } from '../transport/startDebuggerBatch'
@@ -247,8 +246,10 @@ function makeDebuggerPublicApi(): DatadogDebugger {
       debuggerGlobal.$dd_entry = onEntry
       debuggerGlobal.$dd_return = onReturn
       debuggerGlobal.$dd_throw = onThrow
+      // Builds with Exception Replay call `$dd_catch` instead of `$dd_throw`, so it's needed
+      // wherever probes are, even without Exception Replay
+      debuggerGlobal.$dd_catch = onCatch
       debuggerGlobal.$dd_probes = getProbes
-      mockable(startExceptionReplay)()
       mockable(addExceptionReplayPluginToRum)()
 
       mockable(startDeliveryApiPolling)({
