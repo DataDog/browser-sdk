@@ -446,7 +446,6 @@ function declareTest(title: string, setupOptions: SetupOptions, factory: SetupFa
 
   testFixture(title, async ({ page, context }: { page: Page; context: BrowserContext }) => {
     const browserName = getBrowserName(test.info().project.name)
-    addTag('test.browserName', browserName)
 
     // The bug only reproduces on Playwright's macOS WebKit build; skip on every other platform
     // (notably Linux CI runners) to avoid installing the prototype override where it serves no purpose.
