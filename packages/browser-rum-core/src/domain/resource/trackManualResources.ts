@@ -79,7 +79,7 @@ export interface ResourceStopOptions extends ResourceOptionsBase {
   size?: number
 }
 
-export interface ManualResourceData extends ResourceOptionsBase {
+export interface ManualResourceData extends Pick<ResourceOptionsBase, 'context' | 'tracing'> {
   url: string
   type?: ResourceType
   method?: string
@@ -92,7 +92,7 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
     const { id } = resourceTracker.start(
       lookupKey,
       startClocks,
-      { url, ...options },
+      { url, type: options.type, method: options.method, context: options.context, tracing: options.tracing },
       options.countAsPageActivity ? { onEnd: notifyActivityEnded } : undefined
     )
 
