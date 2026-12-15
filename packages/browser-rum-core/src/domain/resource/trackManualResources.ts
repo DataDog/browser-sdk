@@ -47,6 +47,9 @@ export interface ResourceOptions extends ResourceOptionsBase {
 }
 
 export interface ResourceStopOptions extends ResourceOptionsBase {
+  /** Error to report alongside the stopped resource. */
+  error?: unknown
+
   /**
    * Resource type
    */
@@ -61,6 +64,13 @@ export interface ResourceStopOptions extends ResourceOptionsBase {
    * Resource size in bytes
    */
   size?: number
+}
+
+/** Details returned when a manually tracked resource is stopped. */
+export interface ResourceStopResult {
+  url: string
+  method?: string
+  statusCode?: number
 }
 
 export interface ManualResourceData extends ResourceOptionsBase {
@@ -79,7 +89,11 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
     })
   }
 
-  function stopManualResource(url: string, options: ResourceStopOptions = {}, stopClocks = clocksNow()) {
+  function stopManualResource(
+    url: string,
+    options: ResourceStopOptions = {},
+    stopClocks = clocksNow()
+  ): ResourceStopResult | undefined {
     const lookupKey = options.resourceKey ?? url
 
     const stopped = resourceTracker.stop(lookupKey, stopClocks, {
@@ -96,13 +110,14 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
 
     const { tracing } = stopped
 
+    const sanitizedUrl = sanitizeIfLongDataUrl(stopped.url)
     const rawRumEvent: RawRumResourceEvent = {
       date: stopped.startClocks.timeStamp,
       type: RumEventType.RESOURCE,
       resource: {
         id: stopped.id,
         type: stopped.type || ResourceTypeEnum.OTHER,
-        url: sanitizeIfLongDataUrl(stopped.url),
+        url: sanitizedUrl,
         duration: toServerDuration(duration),
         method: stopped.method,
         status_code: options.statusCode,
@@ -122,6 +137,12 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
       duration,
       domainContext: { isManual: true },
     })
+
+    return {
+      url: sanitizedUrl,
+      method: stopped.method,
+      statusCode: options.statusCode,
+    }
   }
 
   return {

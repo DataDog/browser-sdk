@@ -1159,6 +1159,7 @@ describe('preStartRum', () => {
         error: new Error('foo'),
         handlingStack: '',
         context: {},
+        resource: { url: '/api/save', method: 'POST', statusCode: 503 },
         startClocks: clocksNow(),
       }
       strategy.addError(error)
