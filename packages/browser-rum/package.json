@@ -11,6 +11,7 @@
     "esm",
     "src",
     "internal",
+    "internal-boot",
     "internal-synthetics",
     "!src/**/*.spec.ts",
     "!src/**/*.specHelper.ts"
