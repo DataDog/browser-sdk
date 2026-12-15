@@ -1,5 +1,5 @@
 import { formatPercentage, formatSize } from '../../lib/executionUtils.ts'
-import { calculateBundleSizes } from '../../lib/computeBundleSize.ts'
+import { calculateBundleSizes, isReportedBundleName } from '../../lib/computeBundleSize.ts'
 import { reportToDatadog } from '../../lib/reportToDatadog.ts'
 import type { PerformanceMetric } from './fetchPerformanceMetrics.ts'
 import { fetchBundleSizes, fetchPerformanceMetrics } from './fetchPerformanceMetrics.ts'
@@ -9,7 +9,9 @@ import { markdownArray, type Pr } from './reportAsAPrComment.ts'
 const SIZE_INCREASE_THRESHOLD = 0.05
 
 export async function computeAndReportBundleSizes(pr?: Pr) {
-  const localBundleSizes = extractUncompressedBundleSizes(calculateBundleSizes())
+  const localBundleSizes = extractUncompressedBundleSizes(calculateBundleSizes()).filter(({ name }) =>
+    isReportedBundleName(name)
+  )
   // One log per bundle, so a single log-based metric grouped by `bundle_name` covers every bundle
   await reportToDatadog(
     localBundleSizes.map(({ name, value }) => ({

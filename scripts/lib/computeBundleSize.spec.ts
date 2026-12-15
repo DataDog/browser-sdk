@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { getPackageName } from './computeBundleSize.ts'
+import { getPackageName, isReportedBundleName } from './computeBundleSize.ts'
 
 describe('getPackageName', () => {
   const cases: Array<[file: string, expected: string]> = [
@@ -20,4 +20,25 @@ describe('getPackageName', () => {
       assert.equal(getPackageName(file), expected)
     })
   }
+})
+
+describe('isReportedBundleName', () => {
+  it('should report the main bundles and the RUM Profiler and Recorder chunks only', () => {
+    const expectations: Array<[name: string, reported: boolean]> = [
+      ['rum', true],
+      ['rum_salesforce', true],
+      ['rum_shopify', true],
+      ['rum_profiler', true],
+      ['rum_recorder', true],
+      ['logs', true],
+      ['worker', true],
+      ['rum_salesforce_profiler', false],
+      ['rum_salesforce_recorder', false],
+      ['rum_shopify_profiler', false],
+      ['rum_shopify_recorder', false],
+    ]
+    for (const [name, reported] of expectations) {
+      assert.equal(isReportedBundleName(name), reported, `${name} should ${reported ? '' : 'not '}be reported`)
+    }
+  })
 })

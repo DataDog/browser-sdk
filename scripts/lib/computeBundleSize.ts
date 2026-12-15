@@ -77,6 +77,19 @@ function getPackageSize(packageName: string): BundleSizes {
   return bundleSizes
 }
 
+// The Salesforce and Shopify Profiler and Recorder chunks are almost the same as the RUM chunks.
+// Do not report them.
+const redundantBundleNames = new Set([
+  'rum_salesforce_profiler',
+  'rum_salesforce_recorder',
+  'rum_shopify_profiler',
+  'rum_shopify_recorder',
+])
+
+export function isReportedBundleName(name: string): boolean {
+  return !redundantBundleNames.has(name)
+}
+
 export function calculateBundleSizes(): BundleSizes {
   const bundleSizes: BundleSizes = {}
 
