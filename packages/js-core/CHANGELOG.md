@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.26](https://github.com/DataDog/browser-sdk/compare/js-core-v0.0.25...js-core-v0.0.26) (2026-12-14)
+
+
+### Internal Changes
+
+* **deps:** update all non-major dependencies ([#5384](https://github.com/DataDog/browser-sdk/issues/5384)) ([7f6809c](https://github.com/DataDog/browser-sdk/commit/7f6809c13a5ff19fa0b063552a3546f3cd1b2d6c))
+
 ## [0.0.25](https://github.com/DataDog/browser-sdk/compare/js-core-v0.0.24...js-core-v0.0.25) (2026-12-11)
 
 
