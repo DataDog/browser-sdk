@@ -33,6 +33,7 @@ import {
   TelemetryService,
   startTelemetrySessionContext,
   addTelemetryDebug,
+  addTelemetryError,
   isAllowedTrackingOrigins,
   isThenable,
 } from '@datadog/browser-core'
@@ -402,6 +403,8 @@ export function createPreStartStrategy(
         registerEventCollectedHook: hooks.eventCollected.register,
         isTrackingConsentGranted: trackingConsentState.isGranted,
         registerCallQueue,
+        addTelemetryDebug,
+        addTelemetryError: (error, context) => addTelemetryError(error, context, { skipScrubbing: true }),
       }
       const shouldContinue = callPluginsOnInit(initConfiguration.plugins, onInitOptions)
 
@@ -549,8 +552,7 @@ export function createPreStartStrategy(
     },
 
     stopResource(url, options) {
-      const stopClocks = clocksNow()
-      bufferApiCalls.notify((startRumResult) => startRumResult.stopResource(url, options, stopClocks))
+      bufferApiCalls.notify((startRumResult) => startRumResult.stopResource(url, options))
     },
 
     addError(providedError) {

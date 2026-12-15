@@ -279,7 +279,7 @@ export interface RumPublicApi extends PublicApi {
    * Stop tracking a resource started with {@link startResource}.
    *
    * Sends a RUM resource event with the elapsed duration since the matching start call. Context from
-   * start and stop calls is merged into the event.
+   * start and stop calls is merged into the event. Pass error to also report an error with the stop context.
    *
    * @category Data Collection
    * @param url - URL of the resource
@@ -920,17 +920,23 @@ export function makeRumPublicApi(
       })
     }),
 
-    stopResource: monitor((url, options) => {
-      addTelemetryUsage({ feature: 'stop-resource' })
-      strategy.stopResource(sanitize(url)!, {
-        type: sanitize(options?.type) as ResourceType | undefined,
-        statusCode: options?.statusCode,
-        size: options?.size,
-        context: sanitize(options?.context) as Context,
-        resourceKey: options?.resourceKey,
-        tracing: options?.tracing,
+    stopResource: (url, options) => {
+      const handlingStack = options?.error ? createHandlingStack('error') : undefined
+      callMonitored(() => {
+        addTelemetryUsage({ feature: 'stop-resource' })
+        strategy.stopResource(sanitize(url)!, {
+          type: sanitize(options?.type) as ResourceType | undefined,
+          statusCode: options?.statusCode,
+          size: options?.size,
+          context: sanitize(options?.context) as Context,
+          resourceKey: options?.resourceKey,
+          tracing: options?.tracing,
+          error: options?.error,
+          stopClocks: clocksNow(),
+          handlingStack,
+        })
       })
-    }),
+    },
 
     addError: (error, context) => {
       const handlingStack = createHandlingStack('error')
