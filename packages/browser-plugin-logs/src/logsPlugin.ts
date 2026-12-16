@@ -1,5 +1,4 @@
 import type { LoggerConfiguration, LogsInitConfiguration } from '@datadog/browser-logs'
-import type { CommonContext } from '@datadog/browser-logs/internal'
 import {
   LifeCycle,
   LifeCycleEventType,
@@ -25,7 +24,6 @@ import {
 } from '@datadog/browser-core'
 import { monitor } from '@datadog/js-core/monitor'
 import { BufferedObservable, ConsoleApiName, globalObject, noop } from '@datadog/js-core/util'
-import type { TimeStamp } from '@datadog/js-core/time'
 import { timeStampNow } from '@datadog/js-core/time'
 
 const BUFFER_LIMIT = 500
@@ -45,7 +43,7 @@ export interface LogsRumPlugin extends RumPlugin {
   createLogger: (name: string, conf?: LoggerConfiguration) => Logger
 }
 
-type HandleLog = (...args: [...Parameters<ConstructorParameters<typeof Logger>[0]>, CommonContext?, TimeStamp?]) => void
+type HandleLog = ReturnType<typeof startLogsEventCollection>['handleLog']
 
 // Capture starts when the code loads, like standalone Logs, so no early data is missed
 export const bufferedData = startBufferingData()
