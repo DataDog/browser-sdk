@@ -63,7 +63,10 @@ export const bufferedData = startBufferingData()
  * @example
  * ```js
  * const logs = logsPlugin({ forwardConsoleLogs: ['error'] })
- * datadogRum.init({ ..., plugins: [logs] })
+ * datadogRum.init({
+ *   // ...
+ *   plugins: [logs],
+ * })
  * logs.logger.info('Hello from the Logs plugin')
  * ```
  */
