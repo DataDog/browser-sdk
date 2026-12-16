@@ -1,8 +1,28 @@
 import type { LoggerConfiguration, LogsInitConfiguration } from '@datadog/browser-logs'
 import type { CommonContext } from '@datadog/browser-logs/internal'
-import { Logger, buildCommonContext } from '@datadog/browser-logs/internal'
-import type { RumPlugin } from '@datadog/browser-rum-core'
-import { display, sanitize, startBufferingData } from '@datadog/browser-core'
+import {
+  LifeCycle,
+  LifeCycleEventType,
+  Logger,
+  buildCommonContext,
+  createHooks,
+  startLogsEventCollection,
+  startRUMInternalContext,
+  startReportError,
+  startSessionContext,
+  startTrackingConsentContext,
+  validateAndBuildLogsConfiguration,
+} from '@datadog/browser-logs/internal'
+import type { RumPlugin, RumPublicApi, RumPluginOnInitOptions } from '@datadog/browser-rum-core'
+import {
+  display,
+  sanitize,
+  sendToExtension,
+  startAccountContextHook,
+  startBufferingData,
+  startGlobalContextHook,
+  startUserContextHook,
+} from '@datadog/browser-core'
 import { BufferedObservable, ConsoleApiName, globalObject } from '@datadog/js-core/util'
 import type { TimeStamp } from '@datadog/js-core/time'
 import { timeStampNow } from '@datadog/js-core/time'
@@ -37,8 +57,10 @@ export function logsPlugin(options: LogsPluginOptions = {}): LogsPlugin {
 
   const callQueue = new BufferedObservable<() => void>(BUFFER_LIMIT)
 
+  let publicApi: RumPublicApi
+  let isTrackingConsentGranted: RumPluginOnInitOptions['isTrackingConsentGranted']
+
   // Swapped for the started one once RUM has started
-  // eslint-disable-next-line prefer-const
   let handleLog: HandleLog = (logsMessage, logger, handlingStack) => {
     const commonContext = buildCommonContext()
     const date = timeStampNow()
@@ -49,6 +71,13 @@ export function logsPlugin(options: LogsPluginOptions = {}): LogsPlugin {
 
   return {
     name: 'logs',
+    getConfigurationTelemetry: () => ({
+      forward_errors_to_logs: options.forwardErrorsToLogs,
+      forward_console_logs: options.forwardConsoleLogs,
+      forward_reports: options.forwardReports,
+      use_before_send: !!options.beforeSend,
+      session_sample_rate: options.sessionSampleRate,
+    }),
     logger,
     createLogger: (name, conf = {}) =>
       new Logger(
@@ -58,14 +87,61 @@ export function logsPlugin(options: LogsPluginOptions = {}): LogsPlugin {
         conf.level,
         sanitize(conf.context) as object
       ),
-    onInit({ registerCallQueue }) {
-      registerCallQueue(callQueue)
+    onInit(onInitOptions) {
+      publicApi = onInitOptions.publicApi
+      isTrackingConsentGranted = onInitOptions.isTrackingConsentGranted
+      onInitOptions.registerCallQueue(callQueue)
 
       if ('DD_LOGS' in globalObject) {
         display.warn(
           'Both the Logs SDK (DD_LOGS) and the Logs plugin are loaded, so logs may be sent twice. Use only one of them.'
         )
       }
+    },
+    onRumStart({ sessionManager, startBatch }) {
+      if (!startBatch) {
+        display.error('The Logs plugin needs the same version of the RUM SDK.')
+        return
+      }
+
+      const rumInitConfiguration = publicApi.getInitConfiguration()!
+      const configuration = validateAndBuildLogsConfiguration({
+        ...rumInitConfiguration,
+        ...options,
+        service: options.service ?? rumInitConfiguration.service ?? rumInitConfiguration.applicationId,
+        sessionSampleRate: options.sessionSampleRate ?? rumInitConfiguration.sessionSampleRate,
+        beforeSend: options.beforeSend,
+        plugins: undefined,
+      })
+      if (!configuration) {
+        return
+      }
+
+      const hooks = createHooks()
+      const lifeCycle = new LifeCycle()
+      const reportError = startReportError(lifeCycle)
+      const batch = startBatch('logs')
+      lifeCycle.subscribe(LifeCycleEventType.LOG_COLLECTED, (log) => {
+        sendToExtension('logs', log)
+        batch.add(log)
+      })
+
+      const { assembleEventDefaults: assembleHook } = hooks
+      startSessionContext(assembleHook, configuration, sessionManager)
+      startAccountContextHook(assembleHook, () => publicApi.getAccount())
+      startUserContextHook(assembleHook, configuration, sessionManager, () => publicApi.getUser())
+      startGlobalContextHook(assembleHook, () => publicApi.getGlobalContext(), false)
+      startRUMInternalContext(hooks, (startTime) => publicApi.getInternalContext(startTime))
+      startTrackingConsentContext(hooks, { isGranted: isTrackingConsentGranted })
+
+      handleLog = startLogsEventCollection(
+        lifeCycle,
+        hooks,
+        configuration,
+        buildCommonContext,
+        bufferedData.observable,
+        reportError
+      ).handleLog
     },
   }
 }

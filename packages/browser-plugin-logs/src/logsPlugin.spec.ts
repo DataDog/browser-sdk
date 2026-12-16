@@ -1,20 +1,46 @@
 import { describe, expect, it, vi } from 'vitest'
 import { display } from '@datadog/browser-core'
-import { registerCleanupTask } from '@datadog/browser-core/test'
+import {
+  MOCK_SESSION_ID,
+  createSessionManagerMockWithSampleRate,
+  mockClock,
+  registerCleanupTask,
+} from '@datadog/browser-core/test'
+import type { Context } from '@datadog/js-core/util'
 import { BufferedObservable, ConsoleApiName } from '@datadog/js-core/util'
-import type { RumPluginOnInitOptions } from '@datadog/browser-rum-core'
+import type { OnRumStartOptions, RumPluginOnInitOptions } from '@datadog/browser-rum-core'
 import type { LogsPluginOptions } from './logsPlugin'
 import { bufferedData, logsPlugin } from './logsPlugin'
 
-function setup(options?: LogsPluginOptions) {
+interface SetupOptions {
+  rumInit?: Record<string, unknown>
+  isTrackingConsentGranted?: () => boolean
+}
+
+function setup(
+  options?: LogsPluginOptions,
+  { rumInit = {}, isTrackingConsentGranted = () => true }: SetupOptions = {}
+) {
   const plugin = logsPlugin(options)
   const registerCallQueue = vi.fn<(queue: BufferedObservable<() => void>) => void>()
-  void plugin.onInit!({ registerCallQueue } as unknown as RumPluginOnInitOptions)
+  const publicApi = {
+    getInitConfiguration: () => ({ clientToken: 'xxx', applicationId: 'app-id', ...rumInit }),
+    getUser: () => ({ id: 'user-id' }),
+    getAccount: () => ({ id: 'account-id' }),
+    getGlobalContext: () => ({ foo: 'bar' }),
+    getInternalContext: () => ({ application_id: 'app-id', view: { id: 'view-id' } }),
+  }
+  void plugin.onInit!({ registerCallQueue, publicApi, isTrackingConsentGranted } as unknown as RumPluginOnInitOptions)
 
   const queuedCalls: Array<() => void> = []
   registerCallQueue.mock.calls[0]?.[0].subscribe((call) => queuedCalls.push(call))
 
-  return { plugin, registerCallQueue, queuedCalls }
+  const add = vi.fn<(event: Context) => void>()
+  const startBatch = vi.fn(() => ({ add }))
+  const sessionManager = createSessionManagerMockWithSampleRate(100)
+  const start = () => plugin.onRumStart!({ sessionManager, startBatch } as unknown as OnRumStartOptions)
+
+  return { plugin, registerCallQueue, queuedCalls, add, startBatch, start }
 }
 
 describe('logsPlugin', () => {
@@ -72,5 +98,154 @@ describe('logsPlugin', () => {
     logsPlugin({ forwardConsoleLogs: 'all' })
 
     expect(restrictConsoleApis).toHaveBeenCalledWith(Object.values(ConsoleApiName))
+  })
+
+  describe('onRumStart', () => {
+    it('should send logger calls through the RUM batch', () => {
+      const { plugin, add, startBatch, start } = setup()
+      start()
+
+      plugin.logger.info('foo')
+
+      expect(startBatch).toHaveBeenCalledWith('logs')
+      expect(add).toHaveBeenCalledTimes(1)
+      expect(add.mock.calls[0][0]).toMatchObject({
+        message: 'foo',
+        status: 'info',
+        session_id: MOCK_SESSION_ID,
+        application_id: 'app-id',
+        view: { id: 'view-id' },
+      })
+    })
+
+    it('should run the queued calls with their call-time context and date', async () => {
+      const clock = mockClock()
+      const originalUrl = window.location.href
+      registerCleanupTask(() => history.replaceState(null, '', originalUrl))
+      history.replaceState(null, '', '/call-time-url')
+      const callTimeUrl = window.location.href
+      const { plugin, queuedCalls, add, start } = setup()
+
+      plugin.logger.info('foo')
+      await Promise.resolve()
+      clock.tick(4000)
+      history.replaceState(null, '', '/start-time-url')
+      start()
+      queuedCalls.forEach((call) => call())
+
+      expect(add).toHaveBeenCalledTimes(1)
+      expect(add.mock.calls[0][0].date).toBe(clock.timeStamp(0))
+      expect((add.mock.calls[0][0] as any).view.url).toBe(callTimeUrl)
+    })
+
+    it("should take RUM's options after Remote Configuration", () => {
+      const { plugin, add, start } = setup({}, { rumInit: { env: 'prod', version: '1.2' } })
+      start()
+
+      plugin.logger.info('foo')
+
+      expect(add.mock.calls[0][0].ddtags).toContain('env:prod')
+      expect(add.mock.calls[0][0].ddtags).toContain('version:1.2')
+    })
+
+    it.each([
+      { title: 'the plugin service', options: { service: 'plugin' }, rumInit: { service: 'rum' }, expected: 'plugin' },
+      { title: "RUM's service", options: {}, rumInit: { service: 'rum' }, expected: 'rum' },
+      { title: 'the applicationId', options: {}, rumInit: {}, expected: 'app-id' },
+    ])('should use $title as the service', ({ options, rumInit, expected }) => {
+      const { plugin, add, start } = setup(options, { rumInit })
+      start()
+
+      plugin.logger.info('foo')
+
+      expect(add.mock.calls[0][0].service).toBe(expected)
+    })
+
+    it('should apply the plugin sessionSampleRate', () => {
+      const { plugin, add, start } = setup({ sessionSampleRate: 0 }, { rumInit: { sessionSampleRate: 100 } })
+      start()
+
+      plugin.logger.info('foo')
+
+      expect(add).not.toHaveBeenCalled()
+    })
+
+    it("should ignore RUM's beforeSend and apply the plugin's", () => {
+      const rumBeforeSend = vi.fn(() => true)
+      const beforeSend = vi.fn(() => false)
+      const { plugin, add, start } = setup({ beforeSend }, { rumInit: { beforeSend: rumBeforeSend } })
+      start()
+
+      plugin.logger.info('foo')
+
+      expect(beforeSend).toHaveBeenCalledTimes(1)
+      expect(rumBeforeSend).not.toHaveBeenCalled()
+      expect(add).not.toHaveBeenCalled()
+    })
+
+    it("should add the user, the account and RUM's global context", () => {
+      const { plugin, add, start } = setup()
+      start()
+
+      plugin.logger.info('foo')
+
+      expect(add.mock.calls[0][0]).toMatchObject({ usr: { id: 'user-id' }, account: { id: 'account-id' }, foo: 'bar' })
+    })
+
+    it('should not send logs without tracking consent', () => {
+      const { plugin, add, start } = setup({}, { isTrackingConsentGranted: () => false })
+      start()
+
+      plugin.logger.info('foo')
+
+      expect(add).not.toHaveBeenCalled()
+    })
+
+    it('should send each log to the extension', () => {
+      const callback = vi.fn()
+      ;(window as any).__ddBrowserSdkExtensionCallback = callback
+      registerCleanupTask(() => {
+        delete (window as any).__ddBrowserSdkExtensionCallback
+      })
+      const { plugin, start } = setup()
+      start()
+
+      plugin.logger.info('foo')
+
+      expect(callback).toHaveBeenCalledWith({ type: 'logs', payload: expect.objectContaining({ message: 'foo' }) })
+    })
+
+    it('should do nothing without startBatch', () => {
+      const error = vi.spyOn(display, 'error').mockImplementation(() => undefined)
+      const { plugin } = setup()
+
+      expect(() =>
+        plugin.onRumStart!({
+          sessionManager: createSessionManagerMockWithSampleRate(100),
+        } as unknown as OnRumStartOptions)
+      ).not.toThrow()
+
+      expect(error).toHaveBeenCalledTimes(1)
+      expect(error.mock.calls[0][0]).toContain('same version of the RUM SDK')
+    })
+  })
+
+  it('should report its options in the configuration telemetry', () => {
+    const beforeSend = () => true
+    const { plugin } = setup({
+      forwardErrorsToLogs: true,
+      forwardConsoleLogs: ['error'],
+      forwardReports: 'all',
+      beforeSend,
+      sessionSampleRate: 50,
+    })
+
+    expect(plugin.getConfigurationTelemetry!()).toEqual({
+      forward_errors_to_logs: true,
+      forward_console_logs: ['error'],
+      forward_reports: 'all',
+      use_before_send: true,
+      session_sample_rate: 50,
+    })
   })
 })
