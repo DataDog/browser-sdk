@@ -2270,6 +2270,10 @@ export interface ViewProperties {
      * Whether this session has been sampled for replay
      */
     readonly sampled_for_replay?: boolean
+    /**
+     * Whether the browser is controlled by an automation tool (navigator.webdriver is true)
+     */
+    readonly has_webdriver_automation?: boolean
     [k: string]: unknown
   }
   /**
