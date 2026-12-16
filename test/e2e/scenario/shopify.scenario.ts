@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createTest } from '../lib/framework'
+import { createTest, createWorker } from '../lib/framework'
 
 // Skip non chromium browsers because --disable-web-security is chromium-only.
 test.skip(() => test.info().project.name !== 'chromium', 'Shopify dev store is tested on chromium only')
@@ -201,5 +201,22 @@ test.describe(() => {
         expect(unexpected).toHaveLength(0)
       })
       flushBrowserLogs()
+    })
+})
+
+// Tests against the app pixel bundle in a dedicated Web Worker with a fake Web Pixel sandbox. They
+// don't reach the dev store, so they run outside the serial describe above. Their titles must not
+// contain 'shopify' (case-insensitive), so the regular CI e2e filter keeps running them.
+test.describe('App pixel web workers rum', () => {
+  // Only checks that the app pixel SDK starts in a worker without using an unguarded browser API.
+  createTest('dedicated web worker with app pixel rum')
+    .withWorker(createWorker({ dedicated: true, importScripts: true }).withShopifyAppPixel())
+    .run(async ({ flushEvents, intakeRegistry, evaluateInWorker }) => {
+      await evaluateInWorker(() => {
+        self.DD_RUM!.startView()
+      })
+      await flushEvents()
+
+      expect(intakeRegistry.rumViewEvents.length).toBeGreaterThan(0)
     })
 })
