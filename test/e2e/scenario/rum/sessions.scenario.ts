@@ -40,11 +40,11 @@ test.describe('rum sessions', () => {
         expect(segment.records.slice(3).every((record) => record.type !== RecordType.FullSnapshot)).toBe(true)
       })
 
-    createTest('should keep the checkout url in the view created by a session renewal in the app pixel')
+    createTest('should keep the url given to startView in the view created by a session renewal in a worker')
       .withWorker(createWorker({ dedicated: true, importScripts: true }).withShopifyAppPixel())
       .run(async ({ intakeRegistry, flushEvents, evaluateInWorker, page }) => {
         await evaluateInWorker(() => {
-          // Mock the event Shopify sends when the buyer opens the checkout
+          // Start a view on the url that the renewed view must keep
           self.shopifyPixelSandbox!.emit('page_viewed', {
             context: { document: { location: { href: 'https://shop.example/checkouts/cn/abc' } } },
           })
@@ -61,8 +61,7 @@ test.describe('rum sessions', () => {
         })
         await flushEvents()
 
-        // The renewed view must use the url given to startView(), not the worker location (the
-        // pixel script url), which doesn't tell which checkout page the buyer was on
+        // The renewed view must use the url given to startView(), not the worker `location.
         const renewedView = intakeRegistry.rumViewEvents.find((event) => event.view.loading_type === 'session_renewal')
         expect(renewedView?.view.url).toBe('https://shop.example/checkouts/cn/abc')
       })
