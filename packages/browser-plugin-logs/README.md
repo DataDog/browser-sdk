@@ -11,7 +11,7 @@ Register a plugin instance when initializing RUM:
 import { datadogRum } from '@datadog/browser-rum'
 import { logsPlugin } from '@datadog/browser-plugin-logs'
 
-const logs = logsPlugin({ forwardErrorsToLogs: true })
+const logs = logsPlugin({ forwardConsoleLogs: ['error'] })
 
 datadogRum.init({
   // ...
