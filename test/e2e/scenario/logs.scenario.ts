@@ -1,6 +1,6 @@
 import { ONE_HOUR, ONE_MINUTE } from '@datadog/js-core/time'
 import { SESSION_EXPIRATION_DELAY } from '@datadog/browser-core'
-import type { LogsPlugin, LogsPluginOptions } from '@datadog/browser-plugin-logs'
+import type { LogsRumPlugin, LogsPluginOptions } from '@datadog/browser-plugin-logs'
 import { test, expect } from '@playwright/test'
 import { DEFAULT_REQUEST_ERROR_RESPONSE_LENGTH_LIMIT } from '../../../packages/browser-logs/src/domain/networkError/networkErrorCollection'
 import { createTest, createWorker, html, npmSetup } from '../lib/framework'
@@ -13,8 +13,8 @@ declare global {
     myServiceWorker: ServiceWorkerRegistration
     myWorker?: Worker
     DD_WASM_PLUGIN?: () => { name: string }
-    DD_LOGS_PLUGIN?: (options?: LogsPluginOptions) => LogsPlugin
-    logsPlugin?: LogsPlugin
+    DD_LOGS_PLUGIN?: (options?: LogsPluginOptions) => LogsRumPlugin
+    logsPlugin?: LogsRumPlugin
   }
 }
 

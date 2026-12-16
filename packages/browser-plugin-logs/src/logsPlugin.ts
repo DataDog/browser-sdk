@@ -23,7 +23,8 @@ import {
   startGlobalContextHook,
   startUserContextHook,
 } from '@datadog/browser-core'
-import { BufferedObservable, ConsoleApiName, globalObject } from '@datadog/js-core/util'
+import { monitor } from '@datadog/js-core/monitor'
+import { BufferedObservable, ConsoleApiName, globalObject, noop } from '@datadog/js-core/util'
 import type { TimeStamp } from '@datadog/js-core/time'
 import { timeStampNow } from '@datadog/js-core/time'
 
@@ -39,7 +40,7 @@ export type LogsPluginOptions = Pick<
  *
  * @experimental
  */
-export interface LogsPlugin extends RumPlugin {
+export interface LogsRumPlugin extends RumPlugin {
   logger: Logger
   createLogger: (name: string, conf?: LoggerConfiguration) => Logger
 }
@@ -47,10 +48,9 @@ export interface LogsPlugin extends RumPlugin {
 type HandleLog = (...args: [...Parameters<ConstructorParameters<typeof Logger>[0]>, CommonContext?, TimeStamp?]) => void
 
 // Capture starts when the code loads, like standalone Logs, so no early data is missed
-// eslint-disable-next-line local-rules/disallow-side-effects
 export const bufferedData = startBufferingData()
 
-export function logsPlugin(options: LogsPluginOptions = {}): LogsPlugin {
+export function logsPlugin(options: LogsPluginOptions = {}): LogsRumPlugin {
   bufferedData.restrictConsoleApis(
     options.forwardConsoleLogs === 'all' ? Object.values(ConsoleApiName) : (options.forwardConsoleLogs ?? [])
   )
@@ -79,14 +79,16 @@ export function logsPlugin(options: LogsPluginOptions = {}): LogsPlugin {
       session_sample_rate: options.sessionSampleRate,
     }),
     logger,
-    createLogger: (name, conf = {}) =>
-      new Logger(
-        (...params) => handleLog(...params),
-        sanitize(name),
-        conf.handler,
-        conf.level,
-        sanitize(conf.context) as object
-      ),
+    createLogger: monitor(
+      (name, conf = {}) =>
+        new Logger(
+          (...params) => handleLog(...params),
+          sanitize(name),
+          conf.handler,
+          conf.level,
+          sanitize(conf.context) as object
+        )
+    ),
     onInit(onInitOptions) {
       publicApi = onInitOptions.publicApi
       isTrackingConsentGranted = onInitOptions.isTrackingConsentGranted
@@ -99,6 +101,9 @@ export function logsPlugin(options: LogsPluginOptions = {}): LogsPlugin {
       }
     },
     onRumStart({ sessionManager, startBatch }) {
+      // RUM drains the call queue anyway, so the pre-start version would notify it again forever
+      handleLog = noop
+
       if (!startBatch) {
         display.error('The Logs plugin needs the same version of the RUM SDK.')
         return

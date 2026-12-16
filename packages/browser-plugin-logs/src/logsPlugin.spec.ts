@@ -92,6 +92,14 @@ describe('logsPlugin', () => {
     expect(restrictConsoleApis).toHaveBeenCalledWith(['error'])
   })
 
+  it('should stop listening to all console levels by default', () => {
+    const restrictConsoleApis = vi.spyOn(bufferedData, 'restrictConsoleApis')
+
+    logsPlugin()
+
+    expect(restrictConsoleApis).toHaveBeenCalledWith([])
+  })
+
   it('should keep all console levels when forwarding all', () => {
     const restrictConsoleApis = vi.spyOn(bufferedData, 'restrictConsoleApis')
 
@@ -101,6 +109,39 @@ describe('logsPlugin', () => {
   })
 
   describe('onRumStart', () => {
+    describe.each([
+      {
+        title: 'without startBatch',
+        options: {},
+        withStartBatch: false,
+      },
+      {
+        title: 'with an invalid option',
+        options: { sessionSampleRate: 'x' as any },
+        withStartBatch: true,
+      },
+    ])('$title', ({ options, withStartBatch }) => {
+      it('should not queue logger calls once RUM drained the queue', async () => {
+        vi.spyOn(display, 'error').mockImplementation(() => undefined)
+        const { plugin, registerCallQueue, add, startBatch } = setup(options)
+
+        plugin.onRumStart!({
+          sessionManager: createSessionManagerMockWithSampleRate(100),
+          startBatch: withStartBatch ? startBatch : undefined,
+        } as unknown as OnRumStartOptions)
+        const queue = registerCallQueue.mock.calls[0][0]
+        const runCall = vi.fn((call: () => void) => call())
+        queue.subscribe(runCall)
+        queue.unbuffer()
+        await Promise.resolve()
+
+        plugin.logger.info('foo')
+
+        expect(runCall).not.toHaveBeenCalled()
+        expect(add).not.toHaveBeenCalled()
+      })
+    })
+
     it('should send logger calls through the RUM batch', () => {
       const { plugin, add, startBatch, start } = setup()
       start()
