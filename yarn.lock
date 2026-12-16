@@ -707,6 +707,23 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@datadog/browser-plugin-logs@workspace:packages/browser-plugin-logs":
+  version: 0.0.0-use.local
+  resolution: "@datadog/browser-plugin-logs@workspace:packages/browser-plugin-logs"
+  dependencies:
+    "@datadog/browser-core": "workspace:*"
+    "@datadog/browser-logs": "workspace:*"
+    "@datadog/browser-rum-core": "workspace:*"
+    "@datadog/js-core": "workspace:*"
+    vitest: "npm:5.1.2"
+  peerDependencies:
+    "@datadog/browser-core": "workspace:*"
+    "@datadog/browser-logs": "workspace:*"
+    "@datadog/browser-rum-core": "workspace:*"
+    "@datadog/js-core": "workspace:*"
+  languageName: unknown
+  linkType: soft
+
 "@datadog/browser-plugin-wasm@workspace:packages/browser-plugin-wasm":
   version: 0.0.0-use.local
   resolution: "@datadog/browser-plugin-wasm@workspace:packages/browser-plugin-wasm"
