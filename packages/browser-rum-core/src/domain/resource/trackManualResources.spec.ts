@@ -1,7 +1,9 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
 import type { Duration, ServerDuration } from '@datadog/js-core/time'
 import { ResourceType } from '@datadog/browser-core'
 import type { Clock } from '@datadog/browser-core/test'
-import { mockClock } from '@datadog/browser-core/test'
+import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import { collectAndValidateRawRumEvents } from '../../../test'
 import type { RawRumResourceEvent, RawRumEvent } from '../../rawRumEvent.types'
 import { RumEventType } from '../../rawRumEvent.types'
@@ -25,6 +27,9 @@ describe('trackManualResources', () => {
     const manualResources = trackManualResources(lifeCycle, resourceTracker)
     startResource = manualResources.startResource
     stopResource = manualResources.stopResource
+    registerCleanupTask(() => {
+      resourceTracker.stopAll()
+    })
 
     rawRumEvents = collectAndValidateRawRumEvents(lifeCycle)
   })
@@ -35,12 +40,12 @@ describe('trackManualResources', () => {
       clock.tick(500)
       stopResource('https://api.example.com/data')
 
-      expect(rawRumEvents).toHaveSize(1)
+      expect(rawRumEvents).toHaveLength(1)
       expect(rawRumEvents[0].duration).toBe(500 as Duration)
       expect(rawRumEvents[0].rawRumEvent).toEqual(
-        jasmine.objectContaining({
+        expect.objectContaining({
           type: RumEventType.RESOURCE,
-          resource: jasmine.objectContaining({
+          resource: expect.objectContaining({
             url: 'https://api.example.com/data',
             type: ResourceType.OTHER,
           }),
@@ -53,7 +58,7 @@ describe('trackManualResources', () => {
       clock.tick(500)
       stopResource('https://api.example.com/data')
 
-      expect(rawRumEvents).toHaveSize(1)
+      expect(rawRumEvents).toHaveLength(1)
       const resourceEvent = rawRumEvents[0].rawRumEvent as RawRumResourceEvent
       expect(resourceEvent.resource.duration).toBe((500 * 1e6) as ServerDuration)
     })
@@ -64,7 +69,7 @@ describe('trackManualResources', () => {
       startResource('https://api.example.com/data')
       stopResource('https://api.example.com/data')
 
-      expect(rawRumEvents).toHaveSize(1)
+      expect(rawRumEvents).toHaveLength(1)
       const resourceEvent = rawRumEvents[0].rawRumEvent as RawRumResourceEvent
       expect(resourceEvent.resource.type).toBe(ResourceType.OTHER)
     })
@@ -74,7 +79,7 @@ describe('trackManualResources', () => {
           startResource('https://api.example.com/data', { type: resourceType })
           stopResource('https://api.example.com/data')
 
-          expect(rawRumEvents).toHaveSize(1)
+          expect(rawRumEvents).toHaveLength(1)
           const resourceEvent = rawRumEvents[0].rawRumEvent as RawRumResourceEvent
           expect(resourceEvent.resource.type).toBe(resourceType)
         })
@@ -85,7 +90,7 @@ describe('trackManualResources', () => {
       startResource('https://api.example.com/data', { type: ResourceType.XHR })
       stopResource('https://api.example.com/data', { type: ResourceType.FETCH })
 
-      expect(rawRumEvents).toHaveSize(1)
+      expect(rawRumEvents).toHaveLength(1)
       const resourceEvent = rawRumEvents[0].rawRumEvent as RawRumResourceEvent
       expect(resourceEvent.resource.type).toBe(ResourceType.FETCH)
     })
@@ -94,7 +99,7 @@ describe('trackManualResources', () => {
       startResource('https://api.example.com/data', { type: ResourceType.IMAGE })
       stopResource('https://api.example.com/data')
 
-      expect(rawRumEvents).toHaveSize(1)
+      expect(rawRumEvents).toHaveLength(1)
       const resourceEvent = rawRumEvents[0].rawRumEvent as RawRumResourceEvent
       expect(resourceEvent.resource.type).toBe(ResourceType.IMAGE)
     })
@@ -105,7 +110,7 @@ describe('trackManualResources', () => {
       startResource('https://api.example.com/data', { method: 'POST' })
       stopResource('https://api.example.com/data', { statusCode: 200 })
 
-      expect(rawRumEvents).toHaveSize(1)
+      expect(rawRumEvents).toHaveLength(1)
       const resourceEvent = rawRumEvents[0].rawRumEvent as RawRumResourceEvent
       expect(resourceEvent.resource.method).toBe('POST')
       expect(resourceEvent.resource.status_code).toBe(200)
@@ -117,7 +122,7 @@ describe('trackManualResources', () => {
       startResource('https://api.example.com/data')
       stopResource('https://api.example.com/data', { size: 1234 })
 
-      expect(rawRumEvents).toHaveSize(1)
+      expect(rawRumEvents).toHaveLength(1)
       const resourceEvent = rawRumEvents[0].rawRumEvent as RawRumResourceEvent
       expect(resourceEvent.resource.size).toBe(1234)
     })
@@ -126,7 +131,7 @@ describe('trackManualResources', () => {
       startResource('https://api.example.com/data')
       stopResource('https://api.example.com/data')
 
-      expect(rawRumEvents).toHaveSize(1)
+      expect(rawRumEvents).toHaveLength(1)
       const resourceEvent = rawRumEvents[0].rawRumEvent as RawRumResourceEvent
       expect(resourceEvent.resource.size).toBeUndefined()
     })
@@ -143,7 +148,7 @@ describe('trackManualResources', () => {
       clock.tick(100)
       stopResource('https://api.example.com/data', { resourceKey: 'request1' })
 
-      expect(rawRumEvents).toHaveSize(2)
+      expect(rawRumEvents).toHaveLength(2)
       expect(rawRumEvents[0].duration).toBe(100 as Duration)
       expect(rawRumEvents[1].duration).toBe(200 as Duration)
     })
@@ -155,7 +160,7 @@ describe('trackManualResources', () => {
       stopResource('https://api.example.com/foo/bar')
       stopResource('https://api.example.com/foo', { resourceKey: 'bar' })
 
-      expect(rawRumEvents).toHaveSize(2)
+      expect(rawRumEvents).toHaveLength(2)
       expect((rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.url).toBe('https://api.example.com/foo/bar')
       expect((rawRumEvents[1].rawRumEvent as RawRumResourceEvent).resource.url).toBe('https://api.example.com/foo')
     })
@@ -166,7 +171,7 @@ describe('trackManualResources', () => {
       startResource('https://api.example.com/data', { context: { startKey: 'value1' } })
       stopResource('https://api.example.com/data', { context: { stopKey: 'value2' } })
 
-      expect(rawRumEvents).toHaveSize(1)
+      expect(rawRumEvents).toHaveLength(1)
       const resourceEvent = rawRumEvents[0].rawRumEvent as RawRumResourceEvent
       expect(resourceEvent.context).toEqual({
         startKey: 'value1',
@@ -214,12 +219,12 @@ describe('trackManualResources', () => {
 
   describe('start and end notifications', () => {
     const URL = 'https://api.example.com/data'
-    let startedSpy: jasmine.Spy
-    let endedSpy: jasmine.Spy
+    let startedSpy: Mock
+    let endedSpy: Mock
 
     beforeEach(() => {
-      startedSpy = jasmine.createSpy()
-      endedSpy = jasmine.createSpy()
+      startedSpy = vi.fn()
+      endedSpy = vi.fn()
       lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_STARTED, startedSpy)
       lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ENDED, endedSpy)
     })
@@ -229,17 +234,17 @@ describe('trackManualResources', () => {
       stopResource(URL)
 
       const resourceId = (rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.id
-      expect(startedSpy).toHaveBeenCalledOnceWith({ id: resourceId, includeInActivity: true })
-      expect(endedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
+      expect(startedSpy).toHaveBeenCalledExactlyOnceWith({ id: resourceId, includeInActivity: true })
+      expect(endedSpy).toHaveBeenCalledExactlyOnceWith({ id: resourceId })
     })
 
     it('should notify the end of the replaced resource when a resource starts with the same key', () => {
       startResource(URL)
-      const replacedId = startedSpy.calls.mostRecent().args[0].id
+      const replacedId = startedSpy.mock.lastCall![0].id
 
       startResource(URL)
 
-      expect(endedSpy).toHaveBeenCalledOnceWith({ id: replacedId })
+      expect(endedSpy).toHaveBeenCalledExactlyOnceWith({ id: replacedId })
     })
 
     ;[undefined, false].forEach((includeInActivity) => {
@@ -248,8 +253,8 @@ describe('trackManualResources', () => {
         stopResource(URL)
 
         const resourceId = (rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.id
-        expect(startedSpy).toHaveBeenCalledOnceWith({ id: resourceId, includeInActivity: false })
-        expect(endedSpy).toHaveBeenCalledOnceWith({ id: resourceId })
+        expect(startedSpy).toHaveBeenCalledExactlyOnceWith({ id: resourceId, includeInActivity: false })
+        expect(endedSpy).toHaveBeenCalledExactlyOnceWith({ id: resourceId })
       })
     })
   })
@@ -259,8 +264,17 @@ describe('trackManualResources', () => {
       startResource('https://api.example.com/data', { resourceKey: 'key1' })
       stopResource(undefined as any, { resourceKey: 'key1' })
 
-      expect(rawRumEvents).toHaveSize(1)
+      expect(rawRumEvents).toHaveLength(1)
       expect((rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.url).toBe('https://api.example.com/data')
     })
+  })
+
+  it('should return the stopped resource URL, method, and status', () => {
+    const url = 'https://api.example.com/data'
+    startResource(url, { resourceKey: 'save-42', method: 'POST' })
+
+    const resource = stopResource('https://different.example.com', { resourceKey: 'save-42', statusCode: 503 })
+
+    expect(resource).toEqual({ url, method: 'POST', statusCode: 503 })
   })
 })

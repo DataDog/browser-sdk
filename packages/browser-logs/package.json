@@ -1,6 +1,6 @@
 {
   "name": "@datadog/browser-logs",
-  "version": "7.20.0",
+  "version": "7.22.0",
   "license": "Apache-2.0",
   "main": "cjs/entries/main.js",
   "module": "esm/entries/main.mjs",
@@ -42,6 +42,6 @@
     "access": "public"
   },
   "devDependencies": {
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }

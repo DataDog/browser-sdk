@@ -47,3 +47,7 @@ rules:
   - require: reviewers-approval
     enforcement: disabled
   - require: all-files-are-owned
+  # Unit tests use the Vitest API since #5300: block pull requests based on an older commit, which still
+  # use the Jasmine API (see scripts/test/jasmine-to-vitest.ts to convert them)
+  - require: min-base-sha
+    min_base_sha: 7459e220c03a9d14ce6d590c6857d444577632e3

@@ -8,14 +8,17 @@ import { RumEventType } from '../../rawRumEvent.types'
 import type { LifeCycle, RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
 import type { RumErrorEventDomainContext } from '../../domainContext.types'
+import type { ResourceStopResult } from '../resource/trackManualResources'
+import { sanitizeIfLongDataUrl } from '../resource/resourceUtils'
 import { trackReportError } from './trackReportError'
 
 export interface ProvidedError {
   startClocks: ClocksState
   error: unknown
   context?: Context
-  handlingStack: string
+  handlingStack?: string
   componentStack?: string
+  resource?: ResourceStopResult
 }
 
 export function startErrorCollection(lifeCycle: LifeCycle, bufferedDataObservable: Observable<BufferedData>) {
@@ -42,17 +45,18 @@ export function doStartErrorCollection(lifeCycle: LifeCycle) {
   })
 
   return {
-    addError: ({ error, handlingStack, componentStack, startClocks, context }: ProvidedError) => {
+    addError: ({ error, handlingStack, componentStack, startClocks, context, resource }: ProvidedError) => {
       const rawError = computeRawError({
         originalError: error,
         handlingStack,
         componentStack,
         startClocks,
         nonErrorPrefix: NonErrorPrefix.PROVIDED,
-        source: ErrorSource.CUSTOM,
+        source: resource ? ErrorSource.NETWORK : ErrorSource.CUSTOM,
         handling: ErrorHandling.HANDLED,
       })
       rawError.context = combine(rawError.context, context)
+      rawError.resource = resource && getErrorResource(resource)
 
       lifeCycle.notify(LifeCycleEventType.RAW_ERROR_COLLECTED, { error: rawError })
     },
@@ -73,6 +77,13 @@ function processError(error: RawError): RawRumEventCollectedData<RawRumErrorEven
       handling: error.handling,
       causes: error.causes,
       source_type: 'browser',
+      resource: error.resource
+        ? {
+            method: error.resource.method,
+            url: error.resource.url,
+            status_code: error.resource.statusCode,
+          }
+        : undefined,
       fingerprint: error.fingerprint,
       csp: error.csp,
     },
@@ -87,4 +98,12 @@ function processError(error: RawError): RawRumEventCollectedData<RawRumErrorEven
   }
 
   return { rawRumEvent, startClocks: error.startClocks, domainContext }
+}
+
+function getErrorResource(resource: ResourceStopResult): RawError['resource'] {
+  return {
+    method: resource.method,
+    url: sanitizeIfLongDataUrl(resource.url),
+    statusCode: resource.statusCode ?? 0,
+  }
 }

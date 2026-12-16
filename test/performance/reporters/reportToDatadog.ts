@@ -1,6 +1,6 @@
 import { DATADOG_SITE } from '../configuration'
 import type { Metrics } from '../profiling.type'
-import { fetchHandlingError } from '../../../scripts/lib/executionUtils'
+import { fetchHandlingError } from '../../../scripts/lib/fetchUtils'
 import { getOrg2ApiKey } from '../../../scripts/lib/secrets'
 
 interface DatadogSeries {

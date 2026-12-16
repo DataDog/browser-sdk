@@ -1,12 +1,13 @@
-import { globalObject, generateUUID } from '@datadog/js-core/util'
+import { generateUUID } from '@datadog/js-core/util'
 import { timeStampNow } from '@datadog/js-core/time'
-import { monitorError } from '@datadog/js-core/monitor'
+import { callMonitored, monitorError } from '@datadog/js-core/monitor'
 import { computeStackTrace, isError } from '@datadog/browser-core'
 import type { StackTrace } from '@datadog/browser-core'
-import type { BrowserWindow } from '../entries/main'
-import { captureArguments, isDebuggerTransportInitialized, queueExceptionSnapshot } from './api'
+import { captureArguments, isDebuggerTransportInitialized, onThrow, queueExceptionSnapshot } from './api'
 import type { ExceptionSnapshot } from './api'
 import type { CaptureContext } from './capture'
+import type { InvocationHandle } from './invocation'
+import type { InitializedProbe } from './probes'
 import { formatThrowable, formatUnknownError, safeReadErrorProperty } from './error'
 import { mapStackFrames } from './stacktrace'
 
@@ -65,7 +66,6 @@ let capturesInWindow = 0
 let captureBudgetMs = CAPTURE_BUDGET_MS_PER_SECOND
 let captureBudgetUpdatedAt = -Infinity
 let pluginRegistered = false
-let debuggerStarted = false
 let catchInProgress = false
 let isSessionTracked: () => boolean = () => true
 
@@ -77,15 +77,6 @@ let isSessionTracked: () => boolean = () => true
 export function registerExceptionReplayPlugin(isTracked: () => boolean): void {
   pluginRegistered = true
   isSessionTracked = isTracked
-  installCatchHook()
-}
-
-/**
- * Called when the Live Debugger SDK is initialized, which provides the transport for snapshots.
- */
-export function startExceptionReplay(): void {
-  debuggerStarted = true
-  installCatchHook()
 }
 
 export function resetExceptionReplay(): void {
@@ -96,27 +87,22 @@ export function resetExceptionReplay(): void {
   captureBudgetMs = CAPTURE_BUDGET_MS_PER_SECOND
   captureBudgetUpdatedAt = -Infinity
   pluginRegistered = false
-  debuggerStarted = false
   isSessionTracked = () => true
-  delete (globalObject as BrowserWindow).$dd_catch
-}
-
-// Instrumented code only calls `$dd_catch` once it's defined, so Exception Replay costs nothing
-// until both the plugin and the transport are there.
-function installCatchHook(): void {
-  if (pluginRegistered && debuggerStarted) {
-    ;(globalObject as BrowserWindow).$dd_catch = onCatch
-  }
 }
 
 /**
- * Called by instrumented code built with Exception Replay enabled, for every exception that leaves
- * an instrumented function, whether or not a probe is active. An exception reaches the innermost
- * function first.
+ * Called by instrumented code built with Exception Replay enabled, as `$dd_catch(functionId, error,
+ * self, args, handle)`, for every exception that leaves an instrumented function, whether or not a
+ * probe is active. An exception reaches the innermost function first. `DD_DEBUGGER.init()` defines
+ * it along with the other hooks.
  *
- * Captures the arguments of the function's frame, and keeps them with the exception until RUM
- * reports it (see {@link collectExceptionReplay}). The captures of exceptions that are never
- * reported are garbage collected with them.
+ * These builds call it instead of `$dd_throw`, so it first reports the exception to the probes that
+ * captured the call, as {@link onThrow} does, whether or not Exception Replay runs.
+ *
+ * Then, once the Exception Replay plugin is registered on the RUM Browser SDK, it captures the
+ * arguments of the function's frame, and keeps them with the exception until RUM reports it (see
+ * {@link collectExceptionReplay}). The captures of exceptions that are never reported are garbage
+ * collected with them.
  *
  * Never throws: it runs in the instrumented function's catch block, before the exception is
  * rethrown.
@@ -124,9 +110,34 @@ function installCatchHook(): void {
  * @param functionId - ID of the instrumented function
  * @param error - The thrown value
  * @param self - The 'this' context
- * @param args - Function arguments
+ * @param args - Function arguments, `undefined` when the function has no parameters
+ * @param handle - What `onEntry` returned for the call: a handle when a probe captured it,
+ * otherwise falsy. Still the function's probes if `onEntry` threw.
  */
-export function onCatch(functionId: string, error: unknown, self: unknown, args: Record<string, unknown> = {}): void {
+export function onCatch(
+  functionId: string,
+  error: unknown,
+  self: unknown,
+  args?: Record<string, unknown>,
+  handle?: InvocationHandle | InitializedProbe[]
+): void {
+  // The probes come first: none of Exception Replay's checks apply to them. Capturing for them reads
+  // application values too, so Exception Replay ignores the exceptions that capture throws.
+  if (handle && !Array.isArray(handle)) {
+    const wasCatchInProgress = catchInProgress
+    catchInProgress = true
+    try {
+      callMonitored(onThrow, undefined, [handle, error, args, self])
+    } finally {
+      // `callMonitored` can still throw when displaying the error in debug mode
+      catchInProgress = wasCatchInProgress
+    }
+  }
+
+  if (!pluginRegistered) {
+    return
+  }
+
   // Capturing reads application values, whose getters can run instrumented code that throws. Those
   // exceptions come from the capture itself, so they're ignored.
   if (catchInProgress) {
@@ -170,7 +181,7 @@ export function onCatch(functionId: string, error: unknown, self: unknown, args:
       exception.frames.push({
         functionId,
         timestamp: timeStampNow(),
-        arguments: captureArguments(args, self, {}, captureCtx),
+        arguments: captureArguments(args ?? {}, self, {}, captureCtx),
         callStack: new Error(),
       })
     } finally {
@@ -321,16 +332,12 @@ function prepareSnapshots(error: object, exception: CapturedException): Exceptio
     }
 
     const snapshotId = generateUUID()
-    const separatorIndex = frame.functionId.lastIndexOf(';')
     snapshots.push({
       id: snapshotId,
       exceptionId,
       timestamp: frame.timestamp,
       message,
-      location: {
-        type: frame.functionId.slice(0, separatorIndex),
-        method: frame.functionId.slice(separatorIndex + 1),
-      },
+      functionId: frame.functionId,
       stack: mapStackFrames(callFrames, 1),
       arguments: frame.arguments,
       throwable,

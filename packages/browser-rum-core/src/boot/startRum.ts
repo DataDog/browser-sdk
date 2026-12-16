@@ -205,13 +205,13 @@ export function startRumEventCollection(
 
   cleanupTasks.push(stopViewCollection)
 
-  const resourceCollection = startResourceCollection(lifeCycle, configuration)
+  const { addError } = startErrorCollection(lifeCycle, bufferedDataObservable)
+
+  const resourceCollection = startResourceCollection(lifeCycle, configuration, addError)
   cleanupTasks.push(resourceCollection.stop)
 
   const { stop: stopLongTaskCollection } = startLongTaskCollection(lifeCycle, configuration)
   cleanupTasks.push(stopLongTaskCollection)
-
-  const { addError } = startErrorCollection(lifeCycle, bufferedDataObservable)
 
   startRequestCollection(lifeCycle, configuration, sessionManager, userContext, accountContext, bufferedDataObservable)
 

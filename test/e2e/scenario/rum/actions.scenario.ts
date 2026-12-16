@@ -8,7 +8,7 @@ function hasActionId(event: { action?: { id?: string | string[] } }, actionId: s
 
 test.describe('action collection', () => {
   createTest('track a click action')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button>click me</button>
       <script>
@@ -66,7 +66,7 @@ test.describe('action collection', () => {
     })
 
   createTest('compute action target information before the UI changes')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button style="position: relative">click me</button>
       <script>
@@ -90,7 +90,7 @@ test.describe('action collection', () => {
     })
 
   createTest('does not report a click on the body when the target element changes between mousedown and mouseup')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button style="position: relative">click me</button>
       <script>
@@ -113,7 +113,7 @@ test.describe('action collection', () => {
     })
 
   createTest('associate a request to its action')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button>click me</button>
       <script>
@@ -160,7 +160,7 @@ test.describe('action collection', () => {
     })
 
   createTest('associate a long tasks to its action')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button>click me</button>
       <script>
@@ -217,7 +217,7 @@ test.describe('action collection', () => {
     })
 
   createTest('increment the view.action.count of the view active when the action started')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button>click me</button>
       <script>
@@ -242,7 +242,7 @@ test.describe('action collection', () => {
     })
 
   createTest('collect an "error click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button>click me</button>
       <script>
@@ -271,7 +271,7 @@ test.describe('action collection', () => {
     })
 
   createTest('collect a "dead click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html` <button>click me</button> `)
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       const button = page.locator('button')
@@ -313,7 +313,7 @@ test.describe('action collection', () => {
     })
 
   createTest('do not consider a click on a checkbox as "dead_click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html` <input type="checkbox" /> `)
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       const input = page.locator('input')
@@ -326,7 +326,7 @@ test.describe('action collection', () => {
     })
 
   createTest('do not consider a click to change the value of a "range" input as "dead_click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html` <input type="range" /> `)
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       const input = page.locator('input')
@@ -339,7 +339,7 @@ test.describe('action collection', () => {
     })
 
   createTest('consider a click on an already checked "radio" input as "dead_click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html` <input type="radio" checked /> `)
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       const input = page.locator('input')
@@ -352,7 +352,7 @@ test.describe('action collection', () => {
     })
 
   createTest('do not consider a click on text input as "dead_click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html` <input type="text" /> `)
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       const input = page.locator('input')
@@ -365,7 +365,7 @@ test.describe('action collection', () => {
     })
 
   createTest('do not consider a click on a label referring to a text input as "dead_click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html` <input type="text" id="my-input" /><label for="my-input">Click me</label> `)
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       const label = page.locator('label')
@@ -378,7 +378,7 @@ test.describe('action collection', () => {
     })
 
   createTest('do not consider clicks leading to scrolls as "dead_click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <div style="height: 200vh;">
         <button>click me</button>
@@ -402,7 +402,7 @@ test.describe('action collection', () => {
     })
 
   createTest('do not consider clicks leading to scrolls as "rage_click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <div style="height: 200vh;">
         <button>click me</button>
@@ -428,7 +428,7 @@ test.describe('action collection', () => {
     })
 
   createTest('do not consider a click that open a new window as "dead_click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button>click me</button>
       <script>
@@ -450,7 +450,7 @@ test.describe('action collection', () => {
     })
 
   createTest('collect a "rage click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button>click me</button>
       <script>
@@ -486,7 +486,7 @@ test.describe('action collection', () => {
     })
 
   createTest('collect multiple frustrations in one action')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button>click me</button>
       <script>
@@ -514,7 +514,7 @@ test.describe('action collection', () => {
 
   // We don't use the playwright's `page.locator('button').click()` here because it makes the test slower
   createTest('dont crash when clicking on a button')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button>click me</button>
       <script>
@@ -547,7 +547,7 @@ test.describe('action collection', () => {
 
 test.describe('action collection with shadow DOM', () => {
   createTest('get action name from element inside shadow DOM')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <my-button id="shadow-host"></my-button>
       <script>
@@ -575,7 +575,7 @@ test.describe('action collection with shadow DOM', () => {
     })
 
   createTest('traverse shadow boundary for data-dd-action-name')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <my-button id="shadow-host" data-dd-action-name="Custom Shadow Action"></my-button>
       <script>
@@ -602,7 +602,7 @@ test.describe('action collection with shadow DOM', () => {
     })
 
   createTest('selector includes stable attributes from inside shadow DOM')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <my-button id="shadow-host"></my-button>
       <script>
@@ -788,7 +788,6 @@ test.describe('custom actions with startAction/stopAction', () => {
 test.describe('action collection with composed path selector', () => {
   createTest('should return a composed_path_selector if flag is enabled')
     .withRum({
-      trackUserInteractions: true,
       enableExperimentalFeatures: ['composed_path_selector'],
     })
     .withBody(html`
@@ -809,7 +808,6 @@ test.describe('action collection with composed path selector', () => {
 
   createTest('should collect unmasked attributes and drop masked ones')
     .withRum({
-      trackUserInteractions: true,
       defaultPrivacyLevel: 'mask',
     })
     .withBody(html`

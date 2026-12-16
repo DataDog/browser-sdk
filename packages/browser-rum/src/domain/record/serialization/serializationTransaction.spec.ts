@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest'
 import type { TimeStamp } from '@datadog/js-core/time'
 import { ChangeType, RecordType, StringRole } from '../../../types'
 import { createString } from '../encoding'
@@ -9,7 +10,7 @@ import { SerializationKind, serializeInTransaction, type SerializationTransactio
 describe('SerializationTransaction', () => {
   // The checks below are assertions about the types SerializationTransaction accepts rather than
   // about behavior at runtime, so they are enforced by `yarn typecheck` and there is nothing for
-  // Jasmine to run. Each expected-error directive is the guard: if the call it covers starts
+  // the test runner to run. Each expected-error directive is the guard: if the call it covers starts
   // compiling, tsc reports the directive as unused and the build fails.
   //
   // They matter because both kinds of regression are silent. A string that reaches the encoder
@@ -96,8 +97,8 @@ describe('SerializationTransaction', () => {
   })
 
   it('emits a Change record with ImageContent', () => {
-    const emitRecord = jasmine.createSpy<EmitRecordCallback>()
-    const emitStats = jasmine.createSpy<EmitStatsCallback>()
+    const emitRecord = vi.fn<EmitRecordCallback>()
+    const emitStats = vi.fn<EmitStatsCallback>()
     const scope = createRecordingScopeForTesting()
     const nodeId = 42 as NodeId
     const resourceHash = '100x100-abc123'
@@ -111,7 +112,7 @@ describe('SerializationTransaction', () => {
         transaction.setImageContent(nodeId, createString(StringRole.ResourceId, resourceHash))
       }
     )
-    expect(emitRecord).toHaveBeenCalledOnceWith({
+    expect(emitRecord).toHaveBeenCalledExactlyOnceWith({
       type: RecordType.Change,
       timestamp: 123,
       data: [

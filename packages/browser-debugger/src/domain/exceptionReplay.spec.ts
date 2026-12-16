@@ -1,29 +1,34 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
 import { computeStackTrace } from '@datadog/browser-core'
 import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import type { Clock } from '@datadog/browser-core/test'
-import type { BrowserWindow } from '../entries/main'
-import { initDebuggerTransport, resetDebuggerTransport } from './api'
+import { initDebuggerTransport, onEntry, onReturn, resetDebuggerTransport } from './api'
 import {
   collectExceptionReplay,
   onCatch,
   registerExceptionReplayPlugin,
   resetExceptionReplay,
   sendExceptionReplay,
-  startExceptionReplay,
 } from './exceptionReplay'
-import { checkGlobalSnapshotBudget, clearProbes } from './probes'
+import type { InvocationHandle } from './invocation'
+import { addProbe, checkGlobalSnapshotBudget, clearProbes, getProbes } from './probes'
+import type { InitializedProbe } from './probes'
+import { createProbe } from './probe.specHelper'
 
-const browserWindow = window as BrowserWindow
+// The build plugin generates opaque hashes as function IDs, like these
+const THROWING_FUNCTION_ID = 'm1pJX-uI2AIf'
+const CALLING_FUNCTION_ID = 'Qc4vT9_wLs0e'
 
 interface SentSnapshot {
   id: string
   exceptionId: string
-  probe: { location: { type: string; method: string } }
+  probe: { location: { functionId: string } }
   captures: { return: { arguments: Record<string, unknown>; throwable: { message: string } } }
 }
 
 describe('exceptionReplay', () => {
-  let mockBatchAdd: jasmine.Spy
+  let mockBatchAdd: Mock
 
   function initTransport(overrides: Record<string, unknown> = {}) {
     resetDebuggerTransport()
@@ -40,7 +45,7 @@ describe('exceptionReplay', () => {
     try {
       throw new Error(`boom ${value}`)
     } catch (e) {
-      onCatch('src/throwing.ts;throwingFunction', e, undefined, { value, secret })
+      onCatch(THROWING_FUNCTION_ID, e, undefined, { value, secret })
       throw e
     }
   }
@@ -49,7 +54,7 @@ describe('exceptionReplay', () => {
     try {
       return throwingFunction(a + b)
     } catch (e) {
-      onCatch('src/calling.ts;callingFunction', e, undefined, { a, b })
+      onCatch(CALLING_FUNCTION_ID, e, undefined, { a, b })
       throw e
     }
   }
@@ -130,46 +135,23 @@ describe('exceptionReplay', () => {
   }
 
   function sentSnapshots(): SentSnapshot[] {
-    return mockBatchAdd.calls
-      .allArgs()
-      .map(([payload]) => (payload as { debugger: { snapshot: SentSnapshot } }).debugger.snapshot)
+    return mockBatchAdd.mock.calls.map(
+      ([payload]) => (payload as { debugger: { snapshot: SentSnapshot } }).debugger.snapshot
+    )
   }
 
   beforeEach(() => {
     clearProbes()
-    mockBatchAdd = jasmine.createSpy('batchAdd')
+    mockBatchAdd = vi.fn()
     initTransport()
     ;(window as any).DD_DEBUGGER = { version: '0.0.1' }
     registerExceptionReplayPlugin(() => true)
-    startExceptionReplay()
 
     registerCleanupTask(() => {
       delete (window as any).DD_DEBUGGER
       resetExceptionReplay()
       resetDebuggerTransport()
       clearProbes()
-    })
-  })
-
-  describe('catch hook installation', () => {
-    beforeEach(() => {
-      resetExceptionReplay()
-    })
-
-    it('should install the catch hook once the plugin is registered and the debugger is started', () => {
-      registerExceptionReplayPlugin(() => true)
-      expect(browserWindow.$dd_catch).toBeUndefined()
-
-      startExceptionReplay()
-      expect(browserWindow.$dd_catch).toBe(onCatch)
-    })
-
-    it('should install the catch hook when the debugger starts before the plugin is registered', () => {
-      startExceptionReplay()
-      expect(browserWindow.$dd_catch).toBeUndefined()
-
-      registerExceptionReplayPlugin(() => true)
-      expect(browserWindow.$dd_catch).toBe(onCatch)
     })
   })
 
@@ -193,12 +175,12 @@ describe('exceptionReplay', () => {
     reportError(error)
 
     const [throwingSnapshot, callingSnapshot] = sentSnapshots()
-    expect(throwingSnapshot.probe.location).toEqual({ type: 'src/throwing.ts', method: 'throwingFunction' })
+    expect(throwingSnapshot.probe.location).toEqual({ functionId: THROWING_FUNCTION_ID })
     expect(throwingSnapshot.captures.return.arguments.value).toEqual({ type: 'number', value: '3' })
     expect(throwingSnapshot.captures.return.throwable.message).toBe('boom 3')
-    expect(callingSnapshot.probe.location).toEqual({ type: 'src/calling.ts', method: 'callingFunction' })
+    expect(callingSnapshot.probe.location).toEqual({ functionId: CALLING_FUNCTION_ID })
     expect(callingSnapshot.captures.return.arguments).toEqual(
-      jasmine.objectContaining({ a: { type: 'number', value: '1' }, b: { type: 'number', value: '2' } })
+      expect.objectContaining({ a: { type: 'number', value: '1' }, b: { type: 'number', value: '2' } })
     )
   })
 
@@ -207,21 +189,22 @@ describe('exceptionReplay', () => {
 
     reportError(error)
 
-    const payload = mockBatchAdd.calls.mostRecent().args[0]
+    const payload = mockBatchAdd.mock.lastCall![0]
     expect(payload).toEqual(
-      jasmine.objectContaining({
+      expect.objectContaining({
         message: 'Error: boom 1',
         service: 'test-service',
-        ddtags: jasmine.stringContaining('env:test-env'),
-        logger: jasmine.objectContaining({ name: 'src/throwing.ts', method: 'throwingFunction', version: '0.0.1' }),
+        ddtags: expect.stringContaining('env:test-env'),
+        // The function ID is opaque, so the SDK doesn't know the function's file and name
+        logger: { version: '0.0.1', thread_name: 'main' },
       })
     )
     expect(payload.debugger.snapshot).toEqual(
-      jasmine.objectContaining({
+      expect.objectContaining({
         language: 'javascript',
-        probe: { id: jasmine.any(String), version: 0, location: jasmine.any(Object) },
-        stack: jasmine.arrayContaining([
-          jasmine.objectContaining({ function: jasmine.stringContaining('throwingFunction') }),
+        probe: { id: expect.any(String), version: 0, location: expect.any(Object) },
+        stack: expect.arrayContaining([
+          expect.objectContaining({ function: expect.stringContaining('throwingFunction') }),
         ]),
       })
     )
@@ -313,7 +296,7 @@ describe('exceptionReplay', () => {
     if (await hasAsyncCallersOnAwaitLine()) {
       expect(indexes).toEqual([0, 1])
     } else {
-      expect([[0], [0, 1]]).toContain(indexes)
+      expect([[0], [0, 1]]).toContainEqual(indexes)
     }
   })
 
@@ -404,7 +387,7 @@ describe('exceptionReplay', () => {
     const dropped = catchError(() => throwingFunction(1))
     expect(collectExceptionReplay(dropped)).toBeDefined()
     expect(reportError(catchError(() => throwingFunction(2)))).toBeDefined()
-    mockBatchAdd.calls.reset()
+    mockBatchAdd.mockClear()
 
     expect(reportError(dropped)).toBeUndefined()
     expect(mockBatchAdd).not.toHaveBeenCalled()
@@ -413,7 +396,6 @@ describe('exceptionReplay', () => {
   it('should not capture exceptions in sessions that RUM does not track', () => {
     resetExceptionReplay()
     registerExceptionReplayPlugin(() => false)
-    startExceptionReplay()
 
     expect(reportError(catchError(() => throwingFunction(1)))).toBeUndefined()
   })
@@ -422,7 +404,6 @@ describe('exceptionReplay', () => {
     let tracked = true
     resetExceptionReplay()
     registerExceptionReplayPlugin(() => tracked)
-    startExceptionReplay()
 
     function withdrawingFunction() {
       try {
@@ -444,7 +425,6 @@ describe('exceptionReplay', () => {
     let tracked = true
     resetExceptionReplay()
     registerExceptionReplayPlugin(() => tracked)
-    startExceptionReplay()
     const assembledError = catchError(() => throwingFunction(1))
     const reassembledError = catchError(() => throwingFunction(2))
     const capturedError = catchError(() => throwingFunction(3))
@@ -491,10 +471,10 @@ describe('exceptionReplay', () => {
     const error = catchError(() => callingFunction(1, 2))
 
     const attributes = reportError(error)
-    const callCount = mockBatchAdd.calls.count()
+    const callCount = mockBatchAdd.mock.calls.length
 
     expect(reportError(error)).toBe(attributes)
-    expect(mockBatchAdd.calls.count()).toBe(callCount)
+    expect(mockBatchAdd.mock.calls.length).toBe(callCount)
   })
 
   it('should stop capturing frames once the exception is reported', () => {
@@ -561,13 +541,13 @@ describe('exceptionReplay', () => {
     // RUM doesn't report the stack of an object that isn't an `Error`, even if it has one
     const thrown = { message: 'boom', stack: new Error('boom').stack }
 
-    onCatch('src/throwing.ts;throwingFunction', thrown, undefined, {})
+    onCatch(THROWING_FUNCTION_ID, thrown, undefined, {})
 
     expect(reportError(thrown)).toBeUndefined()
   })
 
   it('should ignore thrown values that are not objects', () => {
-    expect(() => onCatch('src/throwing.ts;throwingFunction', 'boom', undefined, {})).not.toThrow()
+    expect(() => onCatch(THROWING_FUNCTION_ID, 'boom', undefined, {})).not.toThrow()
 
     expect(reportError('boom')).toBeUndefined()
   })
@@ -601,7 +581,7 @@ describe('exceptionReplay', () => {
     const error = catchError(() => callingFunction(1, 2))
 
     expect(reportError(error)!.frames.length).toBe(2)
-    expect(checkGlobalSnapshotBudget(performance.now(), true)).toBeTrue()
+    expect(checkGlobalSnapshotBudget(performance.now(), true)).toBe(true)
   })
 
   it('should not capture an exception with the same fingerprint for an hour after reporting it', () => {
@@ -699,5 +679,195 @@ describe('exceptionReplay', () => {
 
     clock.tick(600)
     expect(reportError(catchError(() => throwingFunction(2)))).toBeDefined()
+  })
+
+  // Builds with Exception Replay call the catch hook instead of the throw hook
+  describe('probes', () => {
+    const PROBED_FUNCTION_ID = 'Zk2rN7cQe-1u'
+    const GETTER_FUNCTION_ID = 'Hb8sW3yPq_2d'
+    const thisArg = { name: 'receiver' }
+
+    // Like the code that the build plugin generates with Exception Replay
+    function probedFunction(value: number, thrown: unknown = new Error('boom')) {
+      let handle: InvocationHandle | InitializedProbe[] | undefined = getProbes(PROBED_FUNCTION_ID)
+      try {
+        if (handle) {
+          handle = onEntry(handle, thisArg, { value })
+        }
+        throw thrown
+      } catch (e) {
+        onCatch(PROBED_FUNCTION_ID, e, thisArg, { value }, handle)
+        throw e
+      }
+    }
+
+    interface ProbeSnapshot {
+      captures: {
+        entry: { arguments: Record<string, unknown> }
+        return: { arguments: Record<string, unknown>; throwable: { message: string; stacktrace: unknown[] } }
+      }
+    }
+
+    function probeSnapshot() {
+      expect(mockBatchAdd).toHaveBeenCalledTimes(1)
+      return mockBatchAdd.mock.lastCall![0].debugger.snapshot as ProbeSnapshot
+    }
+
+    beforeEach(() => {
+      addProbe(createProbe({ where: { functionId: PROBED_FUNCTION_ID } }))
+    })
+
+    it('should report the exception to the probes that captured the call', () => {
+      const error = catchError(() => probedFunction(1))
+
+      expect(probeSnapshot().captures.return).toEqual({
+        arguments: {
+          value: { type: 'number', value: '1' },
+          this: { type: 'Object', fields: { name: { type: 'string', value: 'receiver' } } },
+        },
+        throwable: expect.objectContaining({ message: 'boom' }),
+      })
+      expect(reportError(error)!.frames.length).toBe(1)
+    })
+
+    it('should report the exception to the probes when Exception Replay is not enabled', () => {
+      resetExceptionReplay()
+
+      const error = catchError(() => probedFunction(1))
+
+      expect(probeSnapshot().captures.return.throwable.message).toBe('boom')
+      expect(reportError(error)).toBeUndefined()
+    })
+
+    it('should report the exception to the probes in sessions that RUM does not track', () => {
+      resetExceptionReplay()
+      registerExceptionReplayPlugin(() => false)
+
+      catchError(() => probedFunction(1))
+
+      expect(probeSnapshot().captures.return.throwable.message).toBe('boom')
+    })
+
+    it('should report a thrown value that is not an error to the probes', () => {
+      catchError(() => probedFunction(1, 'not an error'))
+
+      expect(probeSnapshot().captures.return.throwable).toEqual({ message: 'not an error', stacktrace: [] })
+    })
+
+    it('should report the exception to the probes of a call made while Exception Replay captures a frame', () => {
+      let nestedError: unknown
+      function throwingFunctionWithGetter() {
+        try {
+          throw new Error('outer')
+        } catch (e) {
+          onCatch(GETTER_FUNCTION_ID, e, undefined, {
+            get value() {
+              nestedError = catchError(() => probedFunction(1))
+              return 1
+            },
+          })
+          throw e
+        }
+      }
+
+      const error = catchError(throwingFunctionWithGetter)
+
+      expect(probeSnapshot().captures.return.throwable.message).toBe('boom')
+      // Reporting to the probes leaves Exception Replay ignoring the exceptions its capture throws
+      expect(reportError(nestedError)).toBeUndefined()
+      expect(reportError(error)!.frames.length).toBe(1)
+    })
+
+    it('should capture the arguments and the receiver that the catch hook gets', () => {
+      const handle = onEntry(getProbes(PROBED_FUNCTION_ID)!, undefined, { value: 1 })
+
+      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 2 }, handle)
+
+      const captures = probeSnapshot().captures
+      expect(captures.entry.arguments.value).toEqual({ type: 'number', value: '1' })
+      expect(captures.return.arguments).toEqual({
+        value: { type: 'number', value: '2' },
+        this: { type: 'Object', fields: { name: { type: 'string', value: 'receiver' } } },
+      })
+    })
+
+    it('should not capture the exceptions thrown while capturing for the probes', () => {
+      const nestedErrors: unknown[] = []
+      function probedFunctionWithGetter() {
+        let handle: InvocationHandle | InitializedProbe[] | undefined = getProbes(PROBED_FUNCTION_ID)
+        try {
+          if (handle) {
+            handle = onEntry(handle, thisArg)
+          }
+          throw new Error('boom')
+        } catch (e) {
+          onCatch(
+            PROBED_FUNCTION_ID,
+            e,
+            thisArg,
+            {
+              get value() {
+                // Capturing this argument runs instrumented code that throws
+                nestedErrors.push(catchError(() => throwingFunction(1)))
+                return 1
+              },
+            },
+            handle
+          )
+          throw e
+        }
+      }
+
+      const error = catchError(probedFunctionWithGetter)
+
+      expect(nestedErrors.length).toBeGreaterThan(0)
+      expect(nestedErrors.map(reportError)).toEqual(nestedErrors.map(() => undefined))
+      expect(reportError(error)!.frames.length).toBe(1)
+    })
+
+    it('should still capture the frame for Exception Replay when reporting to the probes fails', () => {
+      mockBatchAdd.mockImplementation(() => {
+        throw new Error('batch')
+      })
+
+      const error = catchError(() => probedFunction(1))
+
+      expect((error as Error).message).toBe('boom')
+      expect(collectExceptionReplay(error)!.frames.length).toBe(1)
+    })
+
+    it('should report a call once when the return hook already reported it', () => {
+      const handle = onEntry(getProbes(PROBED_FUNCTION_ID)!, thisArg, { value: 1 })!
+      onReturn(handle, 'result')
+      mockBatchAdd.mockClear()
+
+      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 1 }, handle)
+
+      expect(mockBatchAdd).not.toHaveBeenCalled()
+    })
+
+    it('should release the arguments and the receiver of the handle', () => {
+      const handle = onEntry(getProbes(PROBED_FUNCTION_ID)!, thisArg, { value: 1 })!
+
+      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 1 }, handle)
+
+      expect(handle).toEqual({ entries: [undefined], self: undefined, args: undefined })
+    })
+
+    it('should not report to probes when no probe captured the call', () => {
+      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 1 }, undefined)
+
+      expect(mockBatchAdd).not.toHaveBeenCalled()
+    })
+
+    it('should ignore a handle that is still the probes of the function', () => {
+      const probes = getProbes(PROBED_FUNCTION_ID)!
+      const registeredProbes = [...probes]
+
+      onCatch(PROBED_FUNCTION_ID, new Error('boom'), thisArg, { value: 1 }, probes)
+
+      expect(mockBatchAdd).not.toHaveBeenCalled()
+      expect(getProbes(PROBED_FUNCTION_ID)).toEqual(registeredProbes)
+    })
   })
 })

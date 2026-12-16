@@ -31,6 +31,7 @@ describe('publish-github-release', () => {
   const publishGitHubReleaseMock =
     mock.fn<(releaseId: number, options: { makeLatest: boolean }) => Promise<GitHubRelease>>()
   const createGitHubReleaseMock = mock.fn<(params: { version: string; body: string }) => Promise<GitHubRelease>>()
+  const sendDoraDeploymentsMock = mock.fn<() => void>()
 
   let main: (options?: { changelogPath?: string }) => Promise<void>
   let getReleaseBodyFromChangelog: (changelog: string, tag: string) => string
@@ -43,6 +44,9 @@ describe('publish-github-release', () => {
       findGitHubRelease: findGitHubReleaseMock,
       publishGitHubRelease: publishGitHubReleaseMock,
       createGitHubRelease: createGitHubReleaseMock,
+    })
+    await mockModule(path.resolve(import.meta.dirname, '../deploy/lib/doraDeployment.ts'), {
+      sendDoraDeployments: sendDoraDeploymentsMock,
     })
     ;({ main, getReleaseBodyFromChangelog } = await import('./publish-github-release.ts'))
 
@@ -60,6 +64,7 @@ describe('publish-github-release', () => {
     findGitHubReleaseMock.mock.resetCalls()
     publishGitHubReleaseMock.mock.resetCalls()
     createGitHubReleaseMock.mock.resetCalls()
+    sendDoraDeploymentsMock.mock.resetCalls()
 
     findGitHubReleaseMock.mock.mockImplementation((tag) =>
       Promise.resolve(releases.find((release) => release.tag_name === tag))
@@ -90,6 +95,7 @@ describe('publish-github-release', () => {
       [1, { makeLatest: true }],
     ])
     assert.equal(createGitHubReleaseMock.mock.callCount(), 0)
+    assert.equal(sendDoraDeploymentsMock.mock.callCount(), 1)
   })
 
   it('does not publish releases that are already published', async () => {
@@ -99,6 +105,7 @@ describe('publish-github-release', () => {
 
     assert.deepEqual(getPublishCalls(), [])
     assert.equal(createGitHubReleaseMock.mock.callCount(), 0)
+    assert.equal(sendDoraDeploymentsMock.mock.callCount(), 0)
   })
 
   it('publishes the SDK draft when js-core has no release', async () => {
@@ -124,6 +131,7 @@ describe('publish-github-release', () => {
         ],
       ]
     )
+    assert.equal(sendDoraDeploymentsMock.mock.callCount(), 1)
   })
 
   describe('getReleaseBodyFromChangelog', () => {
