@@ -24,6 +24,7 @@ import { startErrorCollection } from '../domain/error/errorCollection'
 import { startResourceCollection } from '../domain/resource/resourceCollection'
 import { startViewCollection } from '../domain/view/viewCollection'
 import { startRumBatch } from '../transport/startRumBatch'
+import { startPluginBatches } from '../transport/startPluginBatches'
 import { startRumEventBridge } from '../transport/startRumEventBridge'
 import { startUrlContexts } from '../domain/contexts/urlContexts'
 import { createLocationChangeObservable } from '../browser/locationChangeObservable'
@@ -80,6 +81,9 @@ export function startRum(
     addTelemetryDebug('Error reported to customer', { 'error.message': message })
   }
 
+  const pluginBatches = startPluginBatches(configuration, reportError, sessionManager.expireObservable, createEncoder)
+  cleanupTasks.push(pluginBatches.stop)
+
   if (!canUseEventBridge()) {
     const batch = startRumBatch(configuration, lifeCycle, reportError, sessionManager.expireObservable, createEncoder)
     const preparePageExitSubscription = batch.prepareUrgentFlushObservable.subscribe((reason) => {
@@ -118,6 +122,7 @@ export function startRum(
     ...startRumEventCollectionResult,
     lifeCycle,
     sessionManager,
+    startBatch: pluginBatches.startBatch,
     stopSession: () => sessionManager.expire(),
     telemetry,
     stop: () => {

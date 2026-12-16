@@ -354,6 +354,7 @@ export function createPreStartStrategy(
       callPluginsOnRumStart([plugin], {
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        startBatch: startRumResult.startBatch,
         sessionManager: startRumResult.sessionManager,
       })
     )
