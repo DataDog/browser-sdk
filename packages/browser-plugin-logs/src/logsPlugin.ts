@@ -39,7 +39,9 @@ export type LogsPluginOptions = Pick<
  * @experimental
  */
 export interface LogsRumPlugin extends RumPlugin {
+  /** The default logger, like `DD_LOGS.logger`. */
   logger: Logger
+  /** Creates a named logger, like `DD_LOGS.createLogger()`. */
   createLogger: (name: string, conf?: LoggerConfiguration) => Logger
 }
 
@@ -48,6 +50,23 @@ type HandleLog = ReturnType<typeof startLogsEventCollection>['handleLog']
 // Capture starts when the code loads, like standalone Logs, so no early data is missed
 export const bufferedData = startBufferingData()
 
+/**
+ * Creates the Logs plugin, which runs Logs inside the RUM SDK and sends logs through RUM's
+ * batch.
+ *
+ * Most of the Logs configuration comes from RUM's init configuration, plus the given options.
+ * `service` defaults to RUM's `service`, then to RUM's `applicationId`. `sessionSampleRate`
+ * defaults to RUM's `sessionSampleRate`, not to Logs' default of 100. RUM's `beforeSend` does
+ * not apply to logs: use the `beforeSend` option instead.
+ *
+ * @experimental
+ * @example
+ * ```js
+ * const logs = logsPlugin({ forwardConsoleLogs: ['error'] })
+ * datadogRum.init({ ..., plugins: [logs] })
+ * logs.logger.info('Hello from the Logs plugin')
+ * ```
+ */
 export function logsPlugin(options: LogsPluginOptions = {}): LogsRumPlugin {
   bufferedData.restrictConsoleApis(
     options.forwardConsoleLogs === 'all' ? Object.values(ConsoleApiName) : (options.forwardConsoleLogs ?? [])
