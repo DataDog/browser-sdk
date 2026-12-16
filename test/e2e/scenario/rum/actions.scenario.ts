@@ -286,7 +286,7 @@ test.describe('action collection', () => {
     })
 
   createTest('do not consider a click that starts a manual resource with includeInActivity as "dead_click"')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withBody(html`
       <button>click me</button>
       <script>
