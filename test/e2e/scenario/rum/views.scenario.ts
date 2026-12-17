@@ -18,7 +18,7 @@ test.describe('rum views', () => {
   createTest('collects only manual view metrics when trackViewMetricsManually is enabled')
     .withRum({ trackViewMetricsManually: true })
     .withRumSlim()
-    .withBody(html`<button onclick="DD_RUM.addViewLoadingTime()">Set loading time</button>`)
+    .withBody(html`<button onclick="DD_RUM.setViewLoadingTime()">Set loading time</button>`)
     .run(async ({ flushEvents, intakeRegistry, page }) => {
       await page.evaluate(() => {
         window.DD_RUM!.startView('manual loading time')
@@ -111,7 +111,7 @@ test.describe('rum views', () => {
           () =>
             new Promise<void>((resolve) => {
               setTimeout(() => {
-                window.DD_RUM!.addViewLoadingTime()
+                window.DD_RUM!.setViewLoadingTime()
                 resolve()
               }, 200)
             })
@@ -131,11 +131,11 @@ test.describe('rum views', () => {
           () =>
             new Promise<void>((resolve) => {
               setTimeout(() => {
-                window.DD_RUM!.addViewLoadingTime()
+                window.DD_RUM!.setViewLoadingTime()
               }, 200)
 
               setTimeout(() => {
-                window.DD_RUM!.addViewLoadingTime()
+                window.DD_RUM!.setViewLoadingTime()
                 resolve()
               }, 500)
             })
@@ -151,7 +151,7 @@ test.describe('rum views', () => {
     createTest('reports manual loading time when called before init')
       .withRum()
       .withRumInit((configuration) => {
-        window.DD_RUM!.addViewLoadingTime()
+        window.DD_RUM!.setViewLoadingTime()
         window.DD_RUM!.init(configuration)
       })
       .withBody(SPINNER)

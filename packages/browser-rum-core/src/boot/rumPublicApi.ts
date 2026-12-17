@@ -320,14 +320,6 @@ export interface RumPublicApi extends PublicApi {
    *
    * @category Data Collection
    */
-  addViewLoadingTime: () => void
-
-  /**
-   * Manually set the current view's loading time.
-   *
-   * @category Data Collection
-   * @deprecated Use {@link addViewLoadingTime} instead.
-   */
   setViewLoadingTime: () => void
 
   /**
@@ -833,14 +825,6 @@ export function makeRumPublicApi(
     strategy.addOperationStepVital(name, 'end', options, failureReason)
   })
 
-  const addViewLoadingTime = monitor(() => {
-    const callTimestamp = timeStampNow()
-    strategy.setLoadingTime(callTimestamp)
-    addTelemetryUsage({
-      feature: 'addViewLoadingTime',
-    })
-  })
-
   const rumPublicApi: RumPublicApi = makePublicApi<RumPublicApi>({
     init: (initConfiguration, initContext) => {
       const errorStack = new Error().stack
@@ -972,7 +956,13 @@ export function makeRumPublicApi(
       strategy.addTiming(sanitize(name)!, time as RelativeTime | TimeStamp | undefined)
     }),
 
-    addViewLoadingTime,
+    setViewLoadingTime: monitor(() => {
+      const callTimestamp = timeStampNow()
+      strategy.setLoadingTime(callTimestamp)
+      addTelemetryUsage({
+        feature: 'addViewLoadingTime',
+      })
+    }),
 
     setGlobalContext: defineContextMethod(
       getStrategy,
@@ -1136,7 +1126,6 @@ export function makeRumPublicApi(
     startFeatureOperation: startOperation,
     succeedFeatureOperation: succeedOperation,
     failFeatureOperation: failOperation,
-    setViewLoadingTime: addViewLoadingTime,
 
     DEFAULT_TRACKED_RESOURCE_HEADERS,
   })

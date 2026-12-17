@@ -899,7 +899,7 @@ describe('rum public api', () => {
     })
   })
 
-  describe('addViewLoadingTime', () => {
+  describe('setViewLoadingTime', () => {
     let setLoadingTimeSpy: Mock<ReturnType<StartRum>['setLoadingTime']>
     let rumPublicApi: RumPublicApi
 
@@ -915,20 +915,16 @@ describe('rum public api', () => {
     it('should call setLoadingTime with timestamp', async () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
 
-      rumPublicApi.addViewLoadingTime()
+      rumPublicApi.setViewLoadingTime()
 
       await collectAsyncCalls(setLoadingTimeSpy, 1)
       expect(setLoadingTimeSpy).toHaveBeenCalledExactlyOnceWith(expect.any(Number))
     })
 
     it('should not throw when called before init', () => {
-      expect(() => rumPublicApi.addViewLoadingTime()).not.toThrow()
+      expect(() => rumPublicApi.setViewLoadingTime()).not.toThrow()
 
       expect(setLoadingTimeSpy).not.toHaveBeenCalled()
-    })
-
-    it('should be aliased by the deprecated setViewLoadingTime', () => {
-      expect(rumPublicApi.setViewLoadingTime).toBe(rumPublicApi.addViewLoadingTime)
     })
   })
 
