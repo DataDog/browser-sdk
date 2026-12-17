@@ -27,6 +27,11 @@ export interface StartOptions {
   isChildEvent?: (
     id: string
   ) => (event: RumActionEvent | RumErrorEvent | RumLongTaskEvent | RumResourceEvent) => boolean
+  /**
+   * Called once when the event is no longer pending, whatever the reason: stop, discard, start with the same key,
+   * session renewal or stopAll
+   */
+  onEnd?: (id: string) => void
 }
 
 export interface EventTracker<TData> {
@@ -45,6 +50,7 @@ export interface TrackedEventData<TData> {
   data: TData
   historyEntry: ValueHistoryEntry<string>
   eventCounts?: ReturnType<typeof trackEventCounts>
+  onEnd?: (id: string) => void
 }
 
 export function startEventTracker<TData>(lifeCycle: LifeCycle): EventTracker<TData> {
@@ -57,6 +63,7 @@ export function startEventTracker<TData>(lifeCycle: LifeCycle): EventTracker<TDa
     keyedEvents.delete(event.key)
 
     event.eventCounts?.stop()
+    event.onEnd?.(event.id)
   }
 
   function discardAll() {
@@ -92,6 +99,7 @@ export function startEventTracker<TData>(lifeCycle: LifeCycle): EventTracker<TDa
       data,
       historyEntry,
       eventCounts,
+      onEnd: options?.onEnd,
     }
 
     keyedEvents.set(key, trackedEventData)

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RelativeTime, Duration, TimeStamp } from '@datadog/js-core/time'
 import { clocksNow } from '@datadog/js-core/time'
 import type { Clock } from '@datadog/browser-core/test'
@@ -174,6 +174,27 @@ describe('eventTracker', () => {
       lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
 
       expect(tracker.findId()).toEqual([])
+    })
+  })
+
+  describe('onEnd', () => {
+    ;[
+      { exit: 'stopped', endEvent: () => tracker.stop('key1', clocksNow()) },
+      { exit: 'discarded', endEvent: () => tracker.discard('key1') },
+      { exit: 'replaced by a new event with the same key', endEvent: () => tracker.start('key1', clocksNow(), {}) },
+      { exit: 'dropped on session renewal', endEvent: () => lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED) },
+      { exit: 'dropped by stopAll', endEvent: () => tracker.stopAll() },
+    ].forEach(({ exit, endEvent }) => {
+      it(`should call onEnd once with the event id when the event is ${exit}`, () => {
+        const onEnd = vi.fn()
+        const { id } = tracker.start('key1', clocksNow(), { value: 'data' }, { onEnd })
+
+        endEvent()
+        expect(onEnd).toHaveBeenCalledExactlyOnceWith(id)
+
+        tracker.stopAll()
+        expect(onEnd).toHaveBeenCalledTimes(1)
+      })
     })
   })
 })
