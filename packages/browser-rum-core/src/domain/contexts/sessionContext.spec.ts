@@ -158,6 +158,18 @@ describe('session context', () => {
     expect(event.session!.has_webdriver_automation).toBeUndefined()
   })
 
+  it('should not set has_webdriver_automation on non-view events when navigator.webdriver is true', () => {
+    setNavigatorWebdriver(true)
+    const { hook } = setup()
+
+    const event = hook.trigger({
+      eventType: 'action',
+      startTime: 0 as RelativeTime,
+    } as AssembleHookParams) as DefaultRumEventAttributes
+
+    expect(event.session!.has_webdriver_automation).toBeUndefined()
+  })
+
   it('should discard the event if no session', () => {
     const { hook, sessionManager } = setup()
     sessionManager.setNotTracked()
