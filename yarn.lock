@@ -9205,7 +9205,6 @@ __metadata:
     chrome-webstore-upload: "npm:6.0.1"
     cors: "npm:2.8.6"
     dd-trace: "npm:6.27.0"
-    emoji-name-map: "npm:2.0.3"
     eslint: "npm:10.16.0"
     eslint-import-resolver-typescript: "npm:4.4.5"
     eslint-plugin-import-x: "npm:4.18.1"
@@ -11148,13 +11147,6 @@ __metadata:
   dependencies:
     shimmer: "npm:^1.2.0"
   checksum: 10c0/d16f4f2da4b46cee09c900260d8527c58b32b6e1288c734a561f867dac8bf4da7f6aa429b6db1e5a90f688d754d86456bd22ee99f2fac4d9d955ef6ef8c19e55
-  languageName: node
-  linkType: hard
-
-"emoji-name-map@npm:2.0.3":
-  version: 2.0.3
-  resolution: "emoji-name-map@npm:2.0.3"
-  checksum: 10c0/fc9e2073c59b4c3e5c08d66556f510d91d82866b1dfa49a1028a6f2afce39bee60180e900aa49bd6b3b9fa1af7fd00ffc5e9e5cca1b732def34360879303bf59
   languageName: node
   linkType: hard
 

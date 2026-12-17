@@ -53,7 +53,6 @@ dev,chrome-webstore-upload,MIT,Copyright Federico Brigante <me@fregante.com> (ht
 dev,busboy,MIT,Copyright Brian White
 dev,cors,MIT,Copyright 2013 Troy Goode
 dev,dd-trace,(Apache-2.0 OR BSD-3-Clause),Copyright 2016-Present Datadog, Inc.
-dev,emoji-name-map,MIT,Copyright 2016-19 Ionică Bizău <bizauionica@gmail.com> (https://ionicabizau.net)
 dev,eslint,MIT,Copyright JS Foundation and other contributors
 dev,eslint-plugin-import-x,MIT,Copyright (c) 2015 Ben Mosher
 dev,eslint-import-resolver-typescript,ISC,Copyright 2021 Alex Gorbatchev <alex.gorbatchev@gmail.com>

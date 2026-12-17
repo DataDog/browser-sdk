@@ -106,9 +106,9 @@ stages:
     refs:
       - schedules
     variables:
-      # Release commits: `vX.Y.Z` (legacy release script) or `chore(release): vX.Y.Z` (release-please)
+      # Release commits (`chore(release): vX.Y.Z`, created by release-please)
       # Quoted: the `: ` in the pattern would otherwise make YAML parse this item as a mapping.
-      - '$CI_COMMIT_TITLE =~ /^(v[0-9.]+|chore\(release\): v[0-9.]+)/'
+      - '$CI_COMMIT_TITLE =~ /^chore\(release\): v[0-9.]+/'
 
 .tags:
   only:
