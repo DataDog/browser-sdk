@@ -858,6 +858,19 @@ Error: foo
     })
   })
 
+  it('should not treat a function name that looks like an extension scheme as a URL', () => {
+    const stackFrames = computeStackTrace(CapturedExceptions.FIREFOX_FUNCTION_NAME_LOOKS_LIKE_EXTENSION)
+
+    expect(stackFrames.stack.length).toEqual(1)
+    expect(stackFrames.stack[0]).toEqual({
+      args: [],
+      column: 5,
+      func: 'moz-extensionFooBar',
+      line: 10,
+      url: 'https://example.com/js/app.js',
+    })
+  })
+
   it('should parse Firefox errors with eval URLs', () => {
     const stackFrames = computeStackTrace(CapturedExceptions.FIREFOX_43_EVAL)
 

@@ -168,6 +168,10 @@ export const FIREFOX_SOURCE_URL = {
 @https://example.com/js/app.js:12:5`,
 }
 
+export const FIREFOX_FUNCTION_NAME_LOOKS_LIKE_EXTENSION = {
+  stack: 'moz-extensionFooBar@https://example.com/js/app.js:10:5',
+}
+
 export const SAFARI_6 = {
   line: 48,
   message: "'null' is not an object (evaluating 'x.undef')",
