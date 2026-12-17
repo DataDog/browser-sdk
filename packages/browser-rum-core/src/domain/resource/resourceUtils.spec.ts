@@ -305,6 +305,18 @@ describe('computeResourceEntryDuration', () => {
       )
     ).toBe(100 as Duration)
   })
+
+  it('should return 0 for navigation timing entries with timings before the time origin', () => {
+    expect(
+      computeResourceEntryDuration(
+        createPerformanceEntry(RumPerformanceEntryType.NAVIGATION, {
+          startTime: 0 as RelativeTime,
+          fetchStart: -9 as RelativeTime,
+          responseEnd: -4 as RelativeTime,
+        })
+      )
+    ).toBe(0 as Duration)
+  })
 })
 
 describe('shouldTrackResource', () => {

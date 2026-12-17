@@ -1239,7 +1239,7 @@ describe('resourceCollection', () => {
 
       const navigationEntry = getNavigationEntry()
       expect((rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.duration).toBe(
-        toServerDuration(elapsed(navigationEntry.startTime, navigationEntry.responseEnd))
+        toServerDuration(Math.max(0, elapsed(navigationEntry.startTime, navigationEntry.responseEnd)) as Duration)
       )
     })
   })

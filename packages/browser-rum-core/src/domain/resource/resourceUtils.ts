@@ -70,9 +70,14 @@ export function isResourceEntryRequestType(entry: ResourceLikeEntry): entry is R
 export function computeResourceEntryDuration(entry: ResourceLikeEntry): Duration {
   const { duration, startTime, responseEnd } = entry
   // For navigation timing, `duration` is the page load time rather than the response time,
-  // so use `responseEnd - startTime` instead. Same fallback applies for Safari where duration
-  // is always 0 for cross-origin resources blocked by cross origin policies.
-  if (entry.initiatorType === 'navigation' || (duration === 0 && startTime < responseEnd)) {
+  // so use `responseEnd - startTime` instead.
+  if (entry.initiatorType === 'navigation') {
+    // Firefox can report navigation timings before the time origin (ex: responseEnd: -4,
+    // startTime: 0). Clamp the duration to 0 in this case, so it is never negative.
+    return Math.max(0, elapsed(startTime, responseEnd)) as Duration
+  }
+  // Safari reports a duration of 0 for cross-origin resources blocked by cross origin policies.
+  if (duration === 0 && startTime < responseEnd) {
     return elapsed(startTime, responseEnd)
   }
 
