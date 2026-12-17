@@ -55,7 +55,7 @@ function checkPendingRelease({ pullRequestNumber, sha, notes }: PendingRelease):
     command`git fetch origin ${sha}`.run()
   }
 
-  const commits = getCommits(`${findPreviousReleaseSha(sha)}..${sha}^`)
+  const commits = getCommits(`${findPreviousReleaseTag(sha)}..${sha}^`)
   const missingCommits = findMissingCommits(notes, commits, getVisibleTypes())
   if (missingCommits.length === 0) {
     printLog(`Release pull request #${pullRequestNumber} lists every commit`)
@@ -79,28 +79,10 @@ function commitExists(sha: string): boolean {
 }
 
 /**
- * The previous Browser SDK release: the closest `vX.Y.Z` tag on main, or `last-release-sha` before
- * the first release made by release-please (legacy tags are not on main).
+ * The previous Browser SDK release: the closest `vX.Y.Z` tag on main.
  */
-function findPreviousReleaseSha(releaseSha: string): string {
-  const lastReleaseSha = releasePleaseConfig['last-release-sha']
-  let tag: string
-  try {
-    tag = command`git describe --tags --abbrev=0 --match ${RELEASE_TAG_PATTERN} ${releaseSha}^`.run().trim()
-  } catch {
-    return lastReleaseSha // no release tag on main yet
-  }
-  const tagSha = command`git rev-list -n 1 ${tag}`.run().trim()
-  return isAncestor(lastReleaseSha, tagSha) ? tagSha : lastReleaseSha
-}
-
-function isAncestor(ancestor: string, descendant: string): boolean {
-  try {
-    command`git merge-base --is-ancestor ${ancestor} ${descendant}`.run()
-    return true
-  } catch {
-    return false
-  }
+function findPreviousReleaseTag(releaseSha: string): string {
+  return command`git describe --tags --abbrev=0 --match ${RELEASE_TAG_PATTERN} ${releaseSha}^`.run().trim()
 }
 
 function getCommits(range: string): GitCommit[] {
