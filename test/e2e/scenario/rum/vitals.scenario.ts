@@ -95,15 +95,15 @@ test.describe('vital collection', () => {
       }
     })
 
-  createTest('should use the startTime option of operations started and ended before init')
+  createTest('should use the stepTime option of operations started and ended before init')
     .withRum()
     .withRumInit((configuration) => {
       const startTime = Math.round(performance.timeOrigin + 100)
       const endTime = Math.round(performance.timeOrigin + 200)
-      window.DD_RUM!.startOperation('succeeded', { startTime })
-      window.DD_RUM!.startOperation('failed', { startTime })
-      window.DD_RUM!.succeedOperation('succeeded', { startTime: endTime })
-      window.DD_RUM!.failOperation('failed', 'error', { startTime: endTime })
+      window.DD_RUM!.startOperation('succeeded', { stepTime: startTime })
+      window.DD_RUM!.startOperation('failed', { stepTime: startTime })
+      window.DD_RUM!.succeedOperation('succeeded', { stepTime: endTime })
+      window.DD_RUM!.failOperation('failed', 'error', { stepTime: endTime })
       window.DD_RUM!.init(configuration)
     })
     .run(async ({ flushEvents, intakeRegistry, page }) => {
@@ -116,19 +116,19 @@ test.describe('vital collection', () => {
       expectOperationSteps(intakeRegistry, { startTime, endTime })
     })
 
-  createTest('should use the startTime option of operations started before init and ended after')
+  createTest('should use the stepTime option of operations started before init and ended after')
     .withRum()
     .withRumInit((configuration) => {
       const startTime = Math.round(performance.timeOrigin + 100)
-      window.DD_RUM!.startOperation('succeeded', { startTime })
-      window.DD_RUM!.startOperation('failed', { startTime })
+      window.DD_RUM!.startOperation('succeeded', { stepTime: startTime })
+      window.DD_RUM!.startOperation('failed', { stepTime: startTime })
       window.DD_RUM!.init(configuration)
     })
     .run(async ({ flushEvents, intakeRegistry, page }) => {
       const { startTime, endTime } = await page.evaluate(() => {
         const endTime = Date.now() - 10
-        window.DD_RUM!.succeedOperation('succeeded', { startTime: endTime })
-        window.DD_RUM!.failOperation('failed', 'error', { startTime: endTime })
+        window.DD_RUM!.succeedOperation('succeeded', { stepTime: endTime })
+        window.DD_RUM!.failOperation('failed', 'error', { stepTime: endTime })
         return { startTime: Math.round(performance.timeOrigin + 100), endTime }
       })
       await flushEvents()
