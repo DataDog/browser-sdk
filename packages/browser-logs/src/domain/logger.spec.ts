@@ -294,9 +294,9 @@ describe('Logger', () => {
     })
 
     it('should forward to the attributes methods', () => {
-      expect(logger.getAttributes()).toEqual({ foo: 'bar' })
+      expect(logger.getContext()).toEqual({ foo: 'bar' })
 
-      logger.setAttributes({ qux: 'qix' })
+      logger.setContext({ qux: 'qix' })
       expect(logger.getAttributes()).toEqual({ qux: 'qix' })
 
       logger.setContextProperty('foo', 'bar')
