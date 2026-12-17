@@ -62,7 +62,7 @@ test.describe('transport', () => {
           window.DD_RUM!.addAction('x'.repeat(8000))
           // The view update that adds this context is throttled until the page exits. It then
           // grows the view in the batch by about 9 KB, which pushes the batch over the limit.
-          window.DD_RUM!.setViewContextProperty('padding', 'y'.repeat(9000))
+          window.DD_RUM!.addViewAttribute('padding', 'y'.repeat(9000))
         })
 
         await flushEvents()
