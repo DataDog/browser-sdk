@@ -1335,6 +1335,7 @@ describe('rum public api', () => {
         method: 'POST',
         context: { requestId: 'abc' },
         tracing: { traceId: '123', spanId: '456', rulePsr: 1 },
+        includeInActivity: true,
       })
       rumPublicApi.stopResource('https://api.example.com/data', {
         type: ResourceType.XHR,
@@ -1353,6 +1354,7 @@ describe('rum public api', () => {
           context: { requestId: 'abc' },
           resourceKey: undefined,
           tracing: { traceId: '123', spanId: '456', rulePsr: 1 },
+          includeInActivity: true,
         }),
         { relative: clock.relative(0), timeStamp: clock.timeStamp(0) }
       )
@@ -1441,6 +1443,7 @@ describe('rum public api', () => {
           method: 'GET',
           context: { count: 123, nested: { foo: 'bar' } },
           resourceKey: 'resource_key',
+          includeInActivity: undefined,
         })
       )
     })
