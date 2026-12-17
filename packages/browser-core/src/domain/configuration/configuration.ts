@@ -109,6 +109,7 @@ export interface InitConfiguration {
    * @deprecated Use {@link InitConfiguration.storeAttributesAcrossPages} instead.
    * @defaultValue false
    */
+  // TODO: remove in the next major version (RUM-16921).
   storeContextsAcrossPages?: boolean | undefined
 
   /**
@@ -303,6 +304,7 @@ export const BROWSER_CORE_SCHEMA = {
   // Booleans
   silentMultipleInit: { type: 'boolean', default: false, strict: false },
   storeAttributesAcrossPages: { type: 'boolean', default: false, strict: false },
+  // TODO: remove in the next major version (RUM-16921).
   storeContextsAcrossPages: { type: 'boolean', default: false, strict: false },
   trackAnonymousUser: { type: 'boolean', default: true, strict: false },
   useSecureSessionCookie: { type: 'boolean', default: false, strict: false },
