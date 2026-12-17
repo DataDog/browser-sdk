@@ -9,8 +9,7 @@ import {
   getGithubCommitToken,
   type OctoStsToken,
 } from './secrets.ts'
-import { findError } from './executionUtils.ts'
-import { FetchError, fetchHandlingError } from './fetchUtils.ts'
+import { fetchHandlingError } from './fetchUtils.ts'
 
 interface GitHubPR {
   // eslint-disable-next-line id-denylist
@@ -40,11 +39,6 @@ export interface GitHubWorkflowRun {
   html_url: string
 }
 
-interface GitHubReleaseParams {
-  version: string
-  body: string
-}
-
 export async function fetchPR(localBranch: string): Promise<GitHubPR | null> {
   using readToken = getGithubReadToken()
   const pr = await callGitHubApi<GitHubPR[]>('GET', `pulls?head=DataDog:${localBranch}`, readToken)
@@ -52,34 +46,6 @@ export async function fetchPR(localBranch: string): Promise<GitHubPR | null> {
     throw new Error('Multiple pull requests found for the branch')
   }
   return pr ? pr[0] : null
-}
-
-/**
- * Create a GitHub release.
- *
- * @param params - The parameters for the GitHub release.
- * @param params.version - The version to create a release for.
- * @param params.body - The body of the release.
- */
-export async function createGitHubRelease({ version, body }: GitHubReleaseParams): Promise<GitHubRelease> {
-  using readToken = getGithubReadToken()
-  try {
-    await callGitHubApi('GET', `releases/tags/${version}`, readToken)
-    throw new Error(`Release ${version} already exists`)
-  } catch (error) {
-    const fetchError = findError(error, FetchError)
-    if (fetchError?.response.status !== 404) {
-      throw error
-    }
-  }
-
-  // content write
-  using releaseToken = getGithubReleaseToken()
-  return await callGitHubApi<GitHubRelease>('POST', 'releases', releaseToken, {
-    tag_name: version,
-    name: version,
-    body,
-  })
 }
 
 /**
