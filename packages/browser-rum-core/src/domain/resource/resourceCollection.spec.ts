@@ -1242,6 +1242,21 @@ describe('resourceCollection', () => {
         toServerDuration(elapsed(navigationEntry.startTime, navigationEntry.responseEnd))
       )
     })
+
+    it('should not collect the document resource if its duration is negative', () => {
+      const navigationEntry = createPerformanceEntry(RumPerformanceEntryType.NAVIGATION, {
+        startTime: 0 as RelativeTime,
+        fetchStart: -9 as RelativeTime,
+        responseEnd: -4 as RelativeTime,
+      })
+      vi.spyOn(performance, 'getEntriesByType').mockReturnValue([navigationEntry])
+      const { triggerOnDomLoaded } = setupResourceCollection()
+
+      triggerOnDomLoaded()
+      runTasks()
+
+      expect(rawRumEvents.length).toBe(0)
+    })
   })
 
   it('collects handle resources in different tasks', () => {

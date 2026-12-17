@@ -137,8 +137,15 @@ function assembleResource(
     return
   }
 
-  const startClocks = relativeToClocks(entry.startTime)
   const duration = computeResourceEntryDuration(entry)
+  // Firefox can report navigation timings before the time origin (ex: responseEnd: -4,
+  // startTime: 0), which gives a negative duration. Dismiss the resource in this case: the intake
+  // ignores resource events with a negative duration anyway.
+  if (duration < 0) {
+    return
+  }
+
+  const startClocks = relativeToClocks(entry.startTime)
 
   const networkHeaders = computeNetworkHeaders(request, configuration)
 
