@@ -29,7 +29,8 @@ import { timeStampNow } from '@datadog/js-core/time'
 const BUFFER_LIMIT = 500
 
 /**
- * Options of {@link logsPlugin}. Every option not listed here comes from RUM's init configuration.
+ * Options of {@link logsPlugin}. Every other Logs option comes from RUM's init configuration, except `plugins`,
+ * which doesn't apply to the plugin.
  *
  * @experimental
  */
