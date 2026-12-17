@@ -1,5 +1,5 @@
 import type { Context } from '@datadog/js-core/util'
-import { clocksNow } from '@datadog/js-core/time'
+import { timeStampNow } from '@datadog/js-core/time'
 import { callMonitored } from '@datadog/js-core/monitor'
 import { createHandlingStack } from '@datadog/browser-core'
 import { addAngularErrorWhenReady } from '../angularPlugin'
@@ -24,16 +24,15 @@ import { addAngularErrorWhenReady } from '../angularPlugin'
  */
 export function addAngularError(error: unknown) {
   const handlingStack = createHandlingStack('angular error')
-  const startClocks = clocksNow()
+  const startTime = timeStampNow()
   callMonitored(() => {
-    addAngularErrorWhenReady({
+    addAngularErrorWhenReady([
       error,
-      handlingStack,
-      startClocks,
-      context: {
+      {
         ...(typeof error === 'object' && error !== null ? (error as { dd_context?: Context }).dd_context : undefined),
         framework: 'angular',
       },
-    })
+      { handlingStack, startTime },
+    ])
   })
 }

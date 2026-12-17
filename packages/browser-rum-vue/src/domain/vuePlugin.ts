@@ -3,9 +3,9 @@ import { callMonitored } from '@datadog/js-core/monitor'
 import { BufferedObservable } from '@datadog/js-core/util'
 import type { Subscription } from '@datadog/js-core/util'
 import { display, toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, StartRumResult } from '@datadog/browser-rum-core'
+import type { RumPlugin, RumPublicApi } from '@datadog/browser-rum-core'
 
-export type VueErrorPayload = Parameters<NonNullable<StartRumResult['addError']>>[0]
+export type VueErrorPayload = Parameters<RumPublicApi['addError']>
 
 // RUM may start late, or never (e.g. during server-side rendering). Until then, buffer plain data
 // rather than callbacks, which would retain the scope they were created in (router, component
@@ -16,6 +16,7 @@ let viewNames: BufferedObservable<string> | undefined
 let errors: BufferedObservable<VueErrorPayload> | undefined
 // onInit may run several times (e.g. init retried after an invalid configuration): keep a single view subscriber
 let viewSubscription: Subscription | undefined
+let errorSubscription: Subscription | undefined
 
 function getViewNames() {
   return (viewNames ??= new BufferedObservable(BUFFER_LIMIT))
@@ -29,7 +30,7 @@ export interface VuePluginConfiguration {
   router?: boolean
 }
 
-export type VuePlugin = Required<RumPlugin>
+export type VuePlugin = Pick<Required<RumPlugin>, 'name' | 'onInit' | 'getConfigurationTelemetry'>
 
 export function vuePlugin(configuration: VuePluginConfiguration = {}): VuePlugin {
   return {
@@ -44,14 +45,11 @@ export function vuePlugin(configuration: VuePluginConfiguration = {}): VuePlugin
         publicApi.startView(viewName)
       })
       getViewNames().unbuffer()
+      errorSubscription?.unsubscribe()
+      errorSubscription = getErrors().subscribe((error) => callMonitored(() => publicApi.addError(...error)))
+      getErrors().unbuffer()
       if (configuration.router) {
         initConfiguration.trackViewsManually = true
-      }
-    },
-    onRumStart({ addError }) {
-      if (addError) {
-        getErrors().subscribe((error) => callMonitored(() => addError(error)))
-        getErrors().unbuffer()
       }
     },
     getConfigurationTelemetry() {
@@ -75,6 +73,8 @@ export function addVueErrorWhenReady(error: VueErrorPayload) {
 export function resetVuePlugin() {
   viewSubscription?.unsubscribe()
   viewSubscription = undefined
+  errorSubscription?.unsubscribe()
+  errorSubscription = undefined
   viewNames = undefined
   errors = undefined
 }

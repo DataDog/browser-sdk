@@ -12,12 +12,27 @@ import type { ResourceStopResult } from '../resource/trackManualResources'
 import { sanitizeIfLongDataUrl } from '../resource/resourceUtils'
 import { trackReportError } from './trackReportError'
 
-export interface ProvidedError {
+export interface ErrorOptions {
+  /** Component hierarchy associated with the error. */
+  componentStack?: string
+  /**
+   * Stack captured where an integration handled the error.
+   *
+   * @internal
+   */
+  handlingStack?: string
+  /**
+   * Error capture time as an epoch timestamp in milliseconds. Defaults to the API call time.
+   *
+   * @internal
+   */
+  startTime?: number
+}
+
+export interface ProvidedError extends Omit<ErrorOptions, 'startTime'> {
   startClocks: ClocksState
   error: unknown
   context?: Context
-  handlingStack?: string
-  componentStack?: string
   resource?: ResourceStopResult
 }
 

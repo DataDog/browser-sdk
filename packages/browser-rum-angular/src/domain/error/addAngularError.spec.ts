@@ -12,14 +12,11 @@ describe('addAngularError', () => {
 
     addAngularError(originalError)
 
-    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith({
-      error: originalError,
-      handlingStack: expect.any(String),
-      startClocks: expect.any(Object),
-      context: {
-        framework: 'angular',
-      },
-    })
+    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      originalError,
+      { framework: 'angular' },
+      { handlingStack: expect.any(String), startTime: expect.any(Number) }
+    )
   })
 
   it('should merge dd_context from the original error with angular error context', async () => {
@@ -33,14 +30,9 @@ describe('addAngularError', () => {
     addAngularError(originalError)
 
     expect(addErrorSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        error: originalError,
-        context: {
-          framework: 'angular',
-          component: 'UserList',
-          param: 42,
-        },
-      })
+      originalError,
+      { framework: 'angular', component: 'UserList', param: 42 },
+      expect.any(Object)
     )
   })
 
@@ -53,12 +45,9 @@ describe('addAngularError', () => {
     addAngularError('string error')
 
     expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        error: 'string error',
-        handlingStack: expect.any(String),
-        startClocks: expect.any(Object),
-        context: { framework: 'angular' },
-      })
+      'string error',
+      { framework: 'angular' },
+      { handlingStack: expect.any(String), startTime: expect.any(Number) }
     )
   })
 
