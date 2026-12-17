@@ -302,15 +302,12 @@ __metadata:
   peerDependencies:
     "@datadog/browser-debugger": "*"
     "@datadog/browser-logs": "*"
-    "@datadog/browser-plugin-logs": "*"
     "@datadog/browser-plugin-wasm": "*"
     "@datadog/browser-rum": "*"
   peerDependenciesMeta:
     "@datadog/browser-debugger":
       optional: true
     "@datadog/browser-logs":
-      optional: true
-    "@datadog/browser-plugin-logs":
       optional: true
     "@datadog/browser-plugin-wasm":
       optional: true

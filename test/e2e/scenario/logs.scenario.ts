@@ -1,6 +1,5 @@
 import { ONE_HOUR, ONE_MINUTE } from '@datadog/js-core/time'
 import { SESSION_EXPIRATION_DELAY } from '@datadog/browser-core'
-import type { LogsRumPlugin, LogsPluginOptions } from '@datadog/browser-plugin-logs'
 import { test, expect } from '@playwright/test'
 import { DEFAULT_REQUEST_ERROR_RESPONSE_LENGTH_LIMIT } from '../../../packages/browser-logs/src/domain/networkError/networkErrorCollection'
 import { createTest, createWorker, html, npmSetup } from '../lib/framework'
@@ -13,8 +12,6 @@ declare global {
     myServiceWorker: ServiceWorkerRegistration
     myWorker?: Worker
     DD_WASM_PLUGIN?: () => { name: string }
-    DD_LOGS_PLUGIN?: (options?: LogsPluginOptions) => LogsRumPlugin
-    logsPlugin?: LogsRumPlugin
   }
 }
 
@@ -483,54 +480,4 @@ test.describe('logs', () => {
         expect(intakeRegistry.logsEvents[1].session_id).toBeUndefined()
       })
   })
-})
-
-test.describe('logs plugin', () => {
-  // The plugin package ships no CDN bundle, so it is only available in the npm setup.
-  createTest('send logs through RUM with the RUM context')
-    .withSetup(npmSetup)
-    .withRum({ service: 'rum-service' })
-    .withRumInit((configuration) => {
-      window.logsPlugin = window.DD_LOGS_PLUGIN!()
-      configuration.plugins = [window.logsPlugin]
-      window.DD_RUM!.init(configuration)
-    })
-    .run(async ({ intakeRegistry, flushEvents, page }) => {
-      await page.evaluate(() => {
-        window.logsPlugin!.logger.info('plugin log')
-      })
-      await flushEvents()
-
-      expect(intakeRegistry.logsEvents).toHaveLength(1)
-      expect(intakeRegistry.rumViewEvents.length).toBeGreaterThan(0)
-      const view = intakeRegistry.rumViewEvents[0]
-      expect(intakeRegistry.logsEvents[0]).toMatchObject({
-        message: 'plugin log',
-        status: 'info',
-        service: 'rum-service',
-        session_id: view.session.id,
-        view: { id: view.view.id },
-      })
-    })
-
-  createTest('send console errors with forwardConsoleLogs set to ["error"]')
-    .withSetup(npmSetup)
-    .withRum()
-    .withRumInit((configuration) => {
-      configuration.plugins = [window.DD_LOGS_PLUGIN!({ forwardConsoleLogs: ['error'] })]
-      window.DD_RUM!.init(configuration)
-    })
-    .run(async ({ intakeRegistry, flushEvents, page, withBrowserLogs }) => {
-      await page.evaluate(() => {
-        console.error('boom')
-      })
-      await flushEvents()
-
-      expect(intakeRegistry.logsEvents).toHaveLength(1)
-      expect(intakeRegistry.logsEvents[0].message).toBe('boom')
-      withBrowserLogs((browserLogs) => {
-        // The npm app also bundles the Logs SDK, which makes the plugin warn about the double load
-        expect(browserLogs.map((log) => log.message)).toEqual([expect.stringContaining('Logs plugin'), 'boom'])
-      })
-    })
 })
