@@ -128,13 +128,22 @@ export interface LogsPublicApi extends PublicApi {
    * @category Context - User
    * @param newUser - User information
    */
+  setUserInfo: (newUser: User & { id: string }) => void
+
+  /**
+   * Set user information to all events, stored in `@usr`
+   *
+   * @category Context - User
+   * @deprecated Use {@link setUserInfo} instead.
+   * @param newUser - User information
+   */
   setUser(newUser: User & { id: string }): void
 
   /**
    * Set user information to all events, stored in `@usr`
    *
    * @category Context - User
-   * @deprecated You must specify a user id, favor using {@link setUser} instead
+   * @deprecated Use {@link setUserInfo} instead. You must specify a user id.
    * @param newUser - User information with optional id
    */
   setUser(newUser: User): void
@@ -145,6 +154,15 @@ export interface LogsPublicApi extends PublicApi {
    * See [User session](https://docs.datadoghq.com/logs/log_collection/javascript/#user-context) for further information.
    *
    * @category Context - User
+   * @returns User information
+   */
+  getUserInfo: () => Context
+
+  /**
+   * Get user information
+   *
+   * @category Context - User
+   * @deprecated Use {@link getUserInfo} instead.
    * @returns User information
    */
   getUser: () => Context
@@ -161,11 +179,20 @@ export interface LogsPublicApi extends PublicApi {
   setUserProperty: (key: any, property: any) => void
 
   /**
+   * Remove a user attribute
+   *
+   * @category Context - User
+   * @param key - Key of the attribute to remove
+   * @see [User session](https://docs.datadoghq.com/logs/log_collection/javascript/#user-context) for further information.
+   */
+  removeUserAttribute: (key: any) => void
+
+  /**
    * Remove a user property
    *
    * @category Context - User
+   * @deprecated Use {@link removeUserAttribute} instead.
    * @param key - Key of the property to remove
-   * @see [User session](https://docs.datadoghq.com/logs/log_collection/javascript/#user-context) for further information.
    */
   removeUserProperty: (key: any) => void
 
@@ -176,6 +203,14 @@ export interface LogsPublicApi extends PublicApi {
    *
    * @category Context - User
    */
+  clearUserInfo: () => void
+
+  /**
+   * Clear all user information
+   *
+   * @category Context - User
+   * @deprecated Use {@link clearUserInfo} instead.
+   */
   clearUser: () => void
 
   /**
@@ -184,12 +219,30 @@ export interface LogsPublicApi extends PublicApi {
    * @category Context - Account
    * @param newAccount - Account information
    */
+  setAccountInfo: (newAccount: Account) => void
+
+  /**
+   * Set account information to all events, stored in `@account`
+   *
+   * @category Context - Account
+   * @deprecated Use {@link setAccountInfo} instead.
+   * @param newAccount - Account information
+   */
   setAccount: (newAccount: Account) => void
 
   /**
    * Get account information
    *
    * @category Context - Account
+   * @returns Account information
+   */
+  getAccountInfo: () => Context
+
+  /**
+   * Get account information
+   *
+   * @category Context - Account
+   * @deprecated Use {@link getAccountInfo} instead.
    * @returns Account information
    */
   getAccount: () => Context
@@ -204,9 +257,18 @@ export interface LogsPublicApi extends PublicApi {
   setAccountProperty: (key: string, property: any) => void
 
   /**
+   * Remove an account attribute
+   *
+   * @category Context - Account
+   * @param key - Key of the attribute to remove
+   */
+  removeAccountAttribute: (key: string) => void
+
+  /**
    * Remove an account property
    *
    * @category Context - Account
+   * @deprecated Use {@link removeAccountAttribute} instead.
    * @param key - Key of the property to remove
    */
   removeAccountProperty: (key: string) => void
@@ -215,7 +277,14 @@ export interface LogsPublicApi extends PublicApi {
    * Clear all account information
    *
    * @category Context - Account
-   * @returns Clear all account information
+   */
+  clearAccountInfo: () => void
+
+  /**
+   * Clear all account information
+   *
+   * @category Context - Account
+   * @deprecated Use {@link clearAccountInfo} instead.
    */
   clearAccount: () => void
 
@@ -311,6 +380,39 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
 
   const mainLogger = new Logger((...params) => strategy.handleLog(...params))
 
+  const setUserInfo = defineContextMethod(getStrategy, CustomerContextKey.userContext, ContextManagerMethod.setContext)
+  const getUserInfo = defineContextMethod(getStrategy, CustomerContextKey.userContext, ContextManagerMethod.getContext)
+  const removeUserAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.userContext,
+    ContextManagerMethod.removeContextProperty
+  )
+  const clearUserInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.userContext,
+    ContextManagerMethod.clearContext
+  )
+  const setAccountInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.setContext
+  )
+  const getAccountInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.getContext
+  )
+  const removeAccountAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.removeContextProperty
+  )
+  const clearAccountInfo = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.accountContext,
+    ContextManagerMethod.clearContext
+  )
+
   const logsPublicApi: LogsPublicApi = makePublicApi<LogsPublicApi>({
     logger: mainLogger,
 
@@ -371,9 +473,9 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
 
     getInternalContext: monitor((startTime) => strategy.getInternalContext(startTime)),
 
-    setUser: defineContextMethod(getStrategy, CustomerContextKey.userContext, ContextManagerMethod.setContext),
+    setUserInfo,
 
-    getUser: defineContextMethod(getStrategy, CustomerContextKey.userContext, ContextManagerMethod.getContext),
+    getUserInfo,
 
     setUserProperty: defineContextMethod(
       getStrategy,
@@ -381,17 +483,13 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
       ContextManagerMethod.setContextProperty
     ),
 
-    removeUserProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.userContext,
-      ContextManagerMethod.removeContextProperty
-    ),
+    removeUserAttribute,
 
-    clearUser: defineContextMethod(getStrategy, CustomerContextKey.userContext, ContextManagerMethod.clearContext),
+    clearUserInfo,
 
-    setAccount: defineContextMethod(getStrategy, CustomerContextKey.accountContext, ContextManagerMethod.setContext),
+    setAccountInfo,
 
-    getAccount: defineContextMethod(getStrategy, CustomerContextKey.accountContext, ContextManagerMethod.getContext),
+    getAccountInfo,
 
     setAccountProperty: defineContextMethod(
       getStrategy,
@@ -399,17 +497,20 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
       ContextManagerMethod.setContextProperty
     ),
 
-    removeAccountProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.accountContext,
-      ContextManagerMethod.removeContextProperty
-    ),
+    removeAccountAttribute,
 
-    clearAccount: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.accountContext,
-      ContextManagerMethod.clearContext
-    ),
+    clearAccountInfo,
+
+    // Deprecated aliases — kept for backwards compatibility, forward to the renamed APIs above.
+    // TODO: remove in the next major version (RUM-16921).
+    setUser: setUserInfo,
+    getUser: getUserInfo,
+    removeUserProperty: removeUserAttribute,
+    clearUser: clearUserInfo,
+    setAccount: setAccountInfo,
+    getAccount: getAccountInfo,
+    removeAccountProperty: removeAccountAttribute,
+    clearAccount: clearAccountInfo,
   })
 
   return logsPublicApi

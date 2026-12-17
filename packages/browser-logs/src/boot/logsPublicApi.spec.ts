@@ -69,8 +69,21 @@ describe('logs entry', () => {
 
     logsPublicApi.init(DEFAULT_INIT_CONFIGURATION, { user, account })
 
-    expect(logsPublicApi.getUser()).toEqual(user)
-    expect(logsPublicApi.getAccount()).toEqual(account)
+    expect(logsPublicApi.getUserInfo()).toEqual(user)
+    expect(logsPublicApi.getAccountInfo()).toEqual(account)
+  })
+
+  it('should forward deprecated user and account aliases to the renamed APIs', () => {
+    const { logsPublicApi } = makeLogsPublicApiWithDefaults()
+    logsPublicApi.setUser({ id: 'foo' })
+    expect(logsPublicApi.getUserInfo()).toEqual({ id: 'foo' })
+    expect(logsPublicApi.getUser).toBe(logsPublicApi.getUserInfo)
+    expect(logsPublicApi.removeUserProperty).toBe(logsPublicApi.removeUserAttribute)
+    expect(logsPublicApi.clearUser).toBe(logsPublicApi.clearUserInfo)
+    expect(logsPublicApi.setAccount).toBe(logsPublicApi.setAccountInfo)
+    expect(logsPublicApi.getAccount).toBe(logsPublicApi.getAccountInfo)
+    expect(logsPublicApi.removeAccountProperty).toBe(logsPublicApi.removeAccountAttribute)
+    expect(logsPublicApi.clearAccount).toBe(logsPublicApi.clearAccountInfo)
   })
 
   describe('common context', () => {
@@ -274,7 +287,7 @@ describe('logs entry', () => {
     describe('user', () => {
       it('should call setContext', () => {
         vi.spyOn(userContext, 'setContext').mockReturnValue(undefined)
-        logsPublicApi.setUser(2 as any)
+        logsPublicApi.setUserInfo(2 as any)
         expect(userContext.setContext).toHaveBeenCalledTimes(1)
       })
 
@@ -286,13 +299,13 @@ describe('logs entry', () => {
 
       it('should call removeContextProperty', () => {
         vi.spyOn(userContext, 'removeContextProperty').mockReturnValue(undefined)
-        logsPublicApi.removeUserProperty('foo')
+        logsPublicApi.removeUserAttribute('foo')
         expect(userContext.removeContextProperty).toHaveBeenCalledTimes(1)
       })
 
       it('should call clearContext', () => {
         vi.spyOn(userContext, 'clearContext').mockReturnValue(undefined)
-        logsPublicApi.clearUser()
+        logsPublicApi.clearUserInfo()
         expect(userContext.clearContext).toHaveBeenCalledTimes(1)
       })
     })
@@ -300,7 +313,7 @@ describe('logs entry', () => {
     describe('account', () => {
       it('should call setContext', () => {
         vi.spyOn(accountContext, 'setContext').mockReturnValue(undefined)
-        logsPublicApi.setAccount(2 as any)
+        logsPublicApi.setAccountInfo(2 as any)
         expect(accountContext.setContext).toHaveBeenCalledTimes(1)
       })
 
@@ -312,13 +325,13 @@ describe('logs entry', () => {
 
       it('should call removeContextProperty', () => {
         vi.spyOn(accountContext, 'removeContextProperty').mockReturnValue(undefined)
-        logsPublicApi.removeAccountProperty('foo')
+        logsPublicApi.removeAccountAttribute('foo')
         expect(accountContext.removeContextProperty).toHaveBeenCalledTimes(1)
       })
 
       it('should call clearContext', () => {
         vi.spyOn(accountContext, 'clearContext').mockReturnValue(undefined)
-        logsPublicApi.clearAccount()
+        logsPublicApi.clearAccountInfo()
         expect(accountContext.clearContext).toHaveBeenCalledTimes(1)
       })
     })
