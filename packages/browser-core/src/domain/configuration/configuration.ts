@@ -101,15 +101,6 @@ export interface InitConfiguration {
    *
    * @defaultValue false
    */
-  storeAttributesAcrossPages?: boolean | undefined
-
-  /**
-   * Store global context and user context in localStorage to preserve them along the user navigation.
-   *
-   * @deprecated Use {@link InitConfiguration.storeAttributesAcrossPages} instead.
-   * @defaultValue false
-   */
-  // TODO: remove in the next major version (RUM-16921).
   storeContextsAcrossPages?: boolean | undefined
 
   /**
@@ -303,8 +294,6 @@ export const BROWSER_CORE_SCHEMA = {
 
   // Booleans
   silentMultipleInit: { type: 'boolean', default: false, strict: false },
-  storeAttributesAcrossPages: { type: 'boolean', default: false, strict: false },
-  // TODO: remove in the next major version (RUM-16921).
   storeContextsAcrossPages: { type: 'boolean', default: false, strict: false },
   trackAnonymousUser: { type: 'boolean', default: true, strict: false },
   useSecureSessionCookie: { type: 'boolean', default: false, strict: false },
@@ -360,9 +349,7 @@ export function serializeConfiguration(initConfiguration: InitConfiguration) {
     session_persistence: Array.isArray(initConfiguration.sessionPersistence)
       ? initConfiguration.sessionPersistence[0]
       : initConfiguration.sessionPersistence,
-    store_contexts_across_pages: !!(
-      initConfiguration.storeAttributesAcrossPages || initConfiguration.storeContextsAcrossPages
-    ),
+    store_contexts_across_pages: !!initConfiguration.storeContextsAcrossPages,
     allow_untrusted_events: !!initConfiguration.allowUntrustedEvents,
     tracking_consent: initConfiguration.trackingConsent,
     use_allowed_tracking_origins: Array.isArray(initConfiguration.allowedTrackingOrigins),

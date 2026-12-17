@@ -73,7 +73,7 @@ describe('global context across pages', () => {
   it('when disabled, should store contexts only in memory', () => {
     globalContext = startGlobalContext(
       hook,
-      { storeAttributesAcrossPages: false } as Configuration,
+      { storeContextsAcrossPages: false } as Configuration,
       'some_product_key',
       false
     )
@@ -86,7 +86,7 @@ describe('global context across pages', () => {
   it('when enabled, should maintain the global context in local storage', () => {
     globalContext = startGlobalContext(
       hook,
-      { storeAttributesAcrossPages: true } as Configuration,
+      { storeContextsAcrossPages: true } as Configuration,
       'some_product_key',
       false
     )
@@ -94,17 +94,5 @@ describe('global context across pages', () => {
     globalContext.setContext({ id: 'foo', qux: 'qix' })
     expect(globalContext.getContext()).toEqual({ id: 'foo', qux: 'qix' })
     expect(localStorage.getItem('_dd_c_some_product_key_2')).toBe('{"id":"foo","qux":"qix"}')
-  })
-
-  it('when enabled with the deprecated option, should maintain the global context in local storage', () => {
-    globalContext = startGlobalContext(
-      hook,
-      { storeContextsAcrossPages: true } as Configuration,
-      'some_product_key',
-      false
-    )
-
-    globalContext.setContext({ id: 'foo' })
-    expect(localStorage.getItem('_dd_c_some_product_key_2')).toBe('{"id":"foo"}')
   })
 })

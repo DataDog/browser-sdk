@@ -19,7 +19,7 @@ export interface Account {
 export function startAccountContext(assembleHook: Hook<any, any>, configuration: Configuration, productKey: string) {
   const accountContextManager = buildAccountContextManager()
 
-  if (configuration.storeAttributesAcrossPages || configuration.storeContextsAcrossPages) {
+  if (configuration.storeContextsAcrossPages) {
     storeContextManager(accountContextManager, productKey, CustomerDataType.Account)
   }
 

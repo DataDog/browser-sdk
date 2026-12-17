@@ -17,7 +17,6 @@ export const EXHAUSTIVE_INIT_CONFIGURATION: Required<InitConfiguration> = {
   silentMultipleInit: true,
   sessionPersistence: ['cookie'],
   allowUntrustedEvents: true,
-  storeAttributesAcrossPages: true,
   storeContextsAcrossPages: true,
   trackingConsent: 'not-granted',
   proxy: 'proxy',
@@ -82,11 +81,8 @@ export type MapInitConfigurationKey<Key extends string> =
           | 'replica'
           | 'enableExperimentalFeatures'
       ? never
-      : // Reported under the deprecated option telemetry key
-        Key extends 'storeAttributesAcrossPages'
-        ? 'store_contexts_across_pages'
-        : // Other keys are simply snake cased
-          CamelToSnakeCase<Key>
+      : // Other keys are simply snake cased
+        CamelToSnakeCase<Key>
 
 /**
  * Extracts a sub-set of RawTelemetryConfiguration from the passed InitConfiguration keys, with all

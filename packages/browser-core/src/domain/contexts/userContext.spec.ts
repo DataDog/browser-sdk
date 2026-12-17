@@ -151,7 +151,7 @@ describe('user context across pages', () => {
   it('when disabled, should store contexts only in memory', () => {
     userContext = startUserContext(
       hook,
-      { storeAttributesAcrossPages: false } as Configuration,
+      { storeContextsAcrossPages: false } as Configuration,
       mockSessionManager,
       'some_product_key'
     )
@@ -164,7 +164,7 @@ describe('user context across pages', () => {
   it('when enabled, should maintain the user in local storage', () => {
     userContext = startUserContext(
       hook,
-      { storeAttributesAcrossPages: true } as Configuration,
+      { storeContextsAcrossPages: true } as Configuration,
       mockSessionManager,
       'some_product_key'
     )
