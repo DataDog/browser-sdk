@@ -114,21 +114,25 @@ describe('logsPlugin', () => {
         title: 'without startBatch',
         options: {},
         withStartBatch: false,
+        expectedError: 'same version of the RUM SDK',
       },
       {
         title: 'with an invalid option',
         options: { sessionSampleRate: 'x' as any },
         withStartBatch: true,
+        expectedError: '"sessionSampleRate" must be a number between 0 and 100',
       },
-    ])('$title', ({ options, withStartBatch }) => {
-      it('should not queue logger calls once RUM drained the queue', async () => {
-        vi.spyOn(display, 'error').mockImplementation(() => undefined)
+    ])('$title', ({ options, withStartBatch, expectedError }) => {
+      it('should report the error and not queue logger calls once RUM drained the queue', async () => {
+        const error = vi.spyOn(display, 'error').mockImplementation(() => undefined)
         const { plugin, registerCallQueue, add, startBatch } = setup(options)
 
         plugin.onRumStart!({
           sessionManager: createSessionManagerMockWithSampleRate(100),
           startBatch: withStartBatch ? startBatch : undefined,
         } as unknown as OnRumStartOptions)
+        expect(error).toHaveBeenCalledTimes(1)
+        expect(error.mock.calls[0][0]).toContain(expectedError)
         const queue = registerCallQueue.mock.calls[0][0]
         const runCall = vi.fn((call: () => void) => call())
         queue.subscribe(runCall)
@@ -254,20 +258,6 @@ describe('logsPlugin', () => {
       plugin.logger.info('foo')
 
       expect(callback).toHaveBeenCalledWith({ type: 'logs', payload: expect.objectContaining({ message: 'foo' }) })
-    })
-
-    it('should do nothing without startBatch', () => {
-      const error = vi.spyOn(display, 'error').mockImplementation(() => undefined)
-      const { plugin } = setup()
-
-      expect(() =>
-        plugin.onRumStart!({
-          sessionManager: createSessionManagerMockWithSampleRate(100),
-        } as unknown as OnRumStartOptions)
-      ).not.toThrow()
-
-      expect(error).toHaveBeenCalledTimes(1)
-      expect(error.mock.calls[0][0]).toContain('same version of the RUM SDK')
     })
   })
 

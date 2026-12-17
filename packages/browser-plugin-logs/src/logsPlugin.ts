@@ -28,6 +28,11 @@ import { timeStampNow } from '@datadog/js-core/time'
 
 const BUFFER_LIMIT = 500
 
+/**
+ * Options of {@link logsPlugin}. Every option not listed here comes from RUM's init configuration.
+ *
+ * @experimental
+ */
 export type LogsPluginOptions = Pick<
   LogsInitConfiguration,
   'forwardErrorsToLogs' | 'forwardConsoleLogs' | 'forwardReports' | 'beforeSend' | 'service' | 'sessionSampleRate'
@@ -87,7 +92,9 @@ export function logsPlugin(options: LogsPluginOptions = {}): LogsRumPlugin {
     callQueue.notify(() => handleLog(logsMessage, logger, handlingStack, commonContext, date))
   }
 
-  const logger = new Logger((...params) => handleLog(...params))
+  const forwardLog: HandleLog = (...params) => handleLog(...params)
+
+  const logger = new Logger(forwardLog)
 
   return {
     name: 'logs',
@@ -101,13 +108,7 @@ export function logsPlugin(options: LogsPluginOptions = {}): LogsRumPlugin {
     logger,
     createLogger: monitor(
       (name, conf = {}) =>
-        new Logger(
-          (...params) => handleLog(...params),
-          sanitize(name),
-          conf.handler,
-          conf.level,
-          sanitize(conf.context) as object
-        )
+        new Logger(forwardLog, sanitize(name), conf.handler, conf.level, sanitize(conf.context) as object)
     ),
     onInit(onInitOptions) {
       publicApi = onInitOptions.publicApi
