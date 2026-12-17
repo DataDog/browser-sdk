@@ -86,7 +86,7 @@ export function startResourceCollection(
   // Without a document (e.g. in a Web Worker), there is no page navigation to report
   const { stop: stopRunOnReadyState } = globalObject.document
     ? runOnReadyState('interactive', () => {
-        handleResource(() => assembleResource(getNavigationEntry(), undefined, configuration))
+        handleResource(() => assembleResource(mockable(getNavigationEntry)(), undefined, configuration))
       })
     : { stop: noop }
 
@@ -130,6 +130,15 @@ function assembleResource(
   request: RequestCompleteEvent | undefined,
   configuration: RumConfiguration
 ): RawRumEventCollectedData<RawRumResourceEvent> | undefined {
+  const duration = computeResourceEntryDuration(entry)
+  // Negative durations are unexpected and the intake ignores such resources anyway. Resource
+  // entries with a negative duration are filtered out by the performance observable, but the
+  // navigation duration is computed from `responseEnd`, which Firefox sometimes reports before
+  // the time origin (negative).
+  if (duration < 0) {
+    return
+  }
+
   const tracingInfo = request
     ? computeRequestTracingInfo(request, configuration)
     : computeResourceEntryTracingInfo(entry, configuration)
@@ -138,7 +147,6 @@ function assembleResource(
   }
 
   const startClocks = relativeToClocks(entry.startTime)
-  const duration = computeResourceEntryDuration(entry)
 
   const networkHeaders = computeNetworkHeaders(request, configuration)
 

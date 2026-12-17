@@ -385,6 +385,23 @@ describe('resourceCollection', () => {
     })
   })
 
+  it('should not collect the initial document when its navigation entry ends before the time origin', () => {
+    // Firefox sometimes reports navigation timings relative to a time origin set after the
+    // response ended
+    replaceMockable(getNavigationEntry, () => ({
+      ...createPerformanceEntry(RumPerformanceEntryType.NAVIGATION),
+      fetchStart: -5 as RelativeTime,
+      responseStart: -1 as RelativeTime,
+      responseEnd: -1 as RelativeTime,
+    }))
+    const { triggerOnDomLoaded } = setupResourceCollection()
+
+    triggerOnDomLoaded()
+    runTasks()
+
+    expect(rawRumEvents.length).toBe(0)
+  })
+
   describe('when trackResource is false', () => {
     describe('and resource is not traced', () => {
       it('should not collect a resource from a performance entry', () => {
