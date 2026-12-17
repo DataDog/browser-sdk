@@ -40,11 +40,12 @@ export interface OperationOptions extends VitalOptions {
   operationKey?: string
 
   /**
-   * Operation step time, expects a UNIX timestamp in milliseconds (the number of milliseconds since January 1, 1970).
+   * UNIX timestamp in milliseconds when this step occurred: the operation's start for startOperation,
+   * or its end for succeedOperation and failOperation.
    * Defaults to the time of the call.
    * Must be after the navigation start of the current page, otherwise the step is not collected.
    */
-  startTime?: number
+  stepTime?: number
 }
 
 /** @deprecated Use {@link OperationOptions} instead. */

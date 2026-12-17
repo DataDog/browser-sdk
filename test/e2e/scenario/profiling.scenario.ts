@@ -144,7 +144,7 @@ test.describe('profiling', () => {
       await page.evaluate(() => {
         window.DD_RUM!.startOperation('validOperation')
         window.DD_RUM!.startOperation('preNavigationOperation', {
-          startTime: Math.round(performance.timeOrigin) - 1000,
+          stepTime: Math.round(performance.timeOrigin) - 1000,
         })
       })
       await generateLongTask(page)

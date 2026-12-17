@@ -1503,15 +1503,15 @@ describe('rum public api', () => {
       )
     })
 
-    it('should convert the startTime option to the start clocks of an operation started before init', async () => {
+    it('should convert the stepTime option to the start clocks of an operation started before init', async () => {
       const addOperationStepVitalSpy = vi.fn()
       const { rumPublicApi } = makeRumPublicApiWithDefaults({
         startRumResult: {
           addOperationStepVital: addOperationStepVitalSpy,
         },
       })
-      const startTime = 1707755888000 as TimeStamp
-      rumPublicApi.startOperation('foo', { startTime })
+      const stepTime = 1707755888000 as TimeStamp
+      rumPublicApi.startOperation('foo', { stepTime })
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
       expect(addOperationStepVitalSpy).toHaveBeenCalledWith(
@@ -1519,7 +1519,7 @@ describe('rum public api', () => {
         'start',
         { handlingStack: expect.any(String) },
         undefined,
-        timeStampToClocks(startTime)
+        timeStampToClocks(stepTime)
       )
     })
   })
@@ -1546,18 +1546,18 @@ describe('rum public api', () => {
       )
     })
 
-    it('should convert the startTime option to the start clocks of the end step', async () => {
+    it('should convert the stepTime option to the start clocks of the end step', async () => {
       const addOperationStepVitalSpy = vi.fn()
       const { rumPublicApi } = makeRumPublicApiWithDefaults({
         startRumResult: {
           addOperationStepVital: addOperationStepVitalSpy,
         },
       })
-      const startTime = 1707755888000 as TimeStamp
-      rumPublicApi.succeedOperation('foo', { startTime })
+      const stepTime = 1707755888000 as TimeStamp
+      rumPublicApi.succeedOperation('foo', { stepTime })
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, undefined, timeStampToClocks(startTime))
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, undefined, timeStampToClocks(stepTime))
     })
   })
 
@@ -1581,18 +1581,18 @@ describe('rum public api', () => {
       )
     })
 
-    it('should convert the startTime option to the start clocks of the end step', async () => {
+    it('should convert the stepTime option to the start clocks of the end step', async () => {
       const addOperationStepVitalSpy = vi.fn()
       const { rumPublicApi } = makeRumPublicApiWithDefaults({
         startRumResult: {
           addOperationStepVital: addOperationStepVitalSpy,
         },
       })
-      const startTime = 1707755888000 as TimeStamp
-      rumPublicApi.failOperation('foo', 'error', { startTime })
+      const stepTime = 1707755888000 as TimeStamp
+      rumPublicApi.failOperation('foo', 'error', { stepTime })
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, 'error', timeStampToClocks(startTime))
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', {}, 'error', timeStampToClocks(stepTime))
     })
   })
 
