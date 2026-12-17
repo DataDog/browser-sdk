@@ -262,6 +262,12 @@ describe('BROWSER_CORE_SCHEMA', () => {
 
       expect(serializedConfiguration).toEqual(SERIALIZED_EXHAUSTIVE_INIT_CONFIGURATION)
     })
+
+    it('should serialize storeAttributesAcrossPages as store_contexts_across_pages', () => {
+      expect(
+        serializeConfiguration({ clientToken, storeAttributesAcrossPages: true }).store_contexts_across_pages
+      ).toBe(true)
+    })
   })
 
   describe('serializeInitContext', () => {
