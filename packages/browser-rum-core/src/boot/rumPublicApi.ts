@@ -511,11 +511,19 @@ export interface RumPublicApi extends PublicApi {
 
   /**
    * Start Session Replay recording.
-   * Enable to conditionally start the recording, use the `startSessionReplayRecordingManually:true` init parameter and call `startSessionReplayRecording()`
+   * Enable to conditionally start the recording, use the `startSessionReplayRecordingManually:true` init parameter and call `startRecording()`
    *
    * See [Browser Session Replay](https://docs.datadoghq.com/real_user_monitoring/session_replay/browser) for further information.
    *
    * @category Session Replay
+   */
+  startRecording: (options?: StartRecordingOptions) => void
+
+  /**
+   * Start Session Replay recording.
+   *
+   * @category Session Replay
+   * @deprecated Use {@link startRecording} instead.
    */
   startSessionReplayRecording: (options?: StartRecordingOptions) => void
 
@@ -525,6 +533,14 @@ export interface RumPublicApi extends PublicApi {
    * See [Browser Session Replay](https://docs.datadoghq.com/real_user_monitoring/session_replay/browser) for further information.
    *
    * @category Session Replay
+   */
+  stopRecording: () => void
+
+  /**
+   * Stop Session Replay recording.
+   *
+   * @category Session Replay
+   * @deprecated Use {@link stopRecording} instead.
    */
   stopSessionReplayRecording: () => void
 
@@ -825,6 +841,13 @@ export function makeRumPublicApi(
     strategy.addOperationStepVital(name, 'end', options, failureReason)
   })
 
+  const startRecording = monitor((options?: StartRecordingOptions) => {
+    recorderApi.start(options)
+    addTelemetryUsage({ feature: 'start-session-replay-recording', force: options?.force })
+  })
+
+  const stopRecording = monitor(() => recorderApi.stop())
+
   const rumPublicApi: RumPublicApi = makePublicApi<RumPublicApi>({
     init: (initConfiguration, initContext) => {
       const errorStack = new Error().stack
@@ -1071,12 +1094,9 @@ export function makeRumPublicApi(
 
     getSessionReplayLink: monitor(() => recorderApi.getSessionReplayLink()),
 
-    startSessionReplayRecording: monitor((options?: StartRecordingOptions) => {
-      recorderApi.start(options)
-      addTelemetryUsage({ feature: 'start-session-replay-recording', force: options?.force })
-    }),
+    startRecording,
 
-    stopSessionReplayRecording: monitor(() => recorderApi.stop()),
+    stopRecording,
 
     addDurationVital: (name, options) => {
       const handlingStack = createHandlingStack('vital')
@@ -1126,6 +1146,8 @@ export function makeRumPublicApi(
     startFeatureOperation: startOperation,
     succeedFeatureOperation: succeedOperation,
     failFeatureOperation: failOperation,
+    startSessionReplayRecording: startRecording,
+    stopSessionReplayRecording: stopRecording,
 
     DEFAULT_TRACKED_RESOURCE_HEADERS,
   })

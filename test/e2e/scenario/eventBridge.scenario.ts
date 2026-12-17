@@ -175,7 +175,7 @@ test.describe('bridge present', () => {
 
       const preStopRecordsCount = intakeRegistry.replayRecords.length
       await page.evaluate(() => {
-        window.DD_RUM!.stopSessionReplayRecording()
+        window.DD_RUM!.stopRecording()
 
         // trigger a new record
         document.body.appendChild(document.createElement('li'))

@@ -625,7 +625,7 @@ test.describe('recorder', () => {
         await scroll({ windowY: 100, containerX: 10 })
 
         await page.evaluate(() => {
-          window.DD_RUM!.startSessionReplayRecording()
+          window.DD_RUM!.startRecording()
         })
 
         // wait for recorder to be properly started
@@ -685,7 +685,7 @@ test.describe('recorder', () => {
       .withRum({ sessionReplaySampleRate: 0 })
       .run(async ({ intakeRegistry, page, flushEvents }) => {
         await page.evaluate(() => {
-          window.DD_RUM!.startSessionReplayRecording()
+          window.DD_RUM!.startRecording()
         })
 
         await flushEvents()
@@ -697,7 +697,7 @@ test.describe('recorder', () => {
       .withRum({ sessionReplaySampleRate: 0 })
       .run(async ({ intakeRegistry, page, flushEvents, browserContext }) => {
         await page.evaluate(() => {
-          window.DD_RUM!.startSessionReplayRecording({ force: true })
+          window.DD_RUM!.startRecording({ force: true })
         })
         const cookies = await browserContext.cookies()
         const sessionCookie = cookies.find((c) => c.name === SESSION_STORE_KEY)
@@ -713,8 +713,8 @@ test.describe('recorder', () => {
     .withRum()
     .run(async ({ intakeRegistry, page, flushEvents }) => {
       await page.evaluate(() => {
-        window.DD_RUM!.stopSessionReplayRecording()
-        window.DD_RUM!.startSessionReplayRecording()
+        window.DD_RUM!.stopRecording()
+        window.DD_RUM!.startRecording()
       })
 
       await flushEvents()

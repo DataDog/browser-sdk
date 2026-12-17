@@ -1082,13 +1082,18 @@ describe('rum public api', () => {
     })
 
     it('public api calls are forwarded to the recorder api', () => {
-      rumPublicApi.startSessionReplayRecording()
-      rumPublicApi.stopSessionReplayRecording()
+      rumPublicApi.startRecording()
+      rumPublicApi.stopRecording()
       rumPublicApi.getSessionReplayLink()
 
       expect(recorderApi.start).toHaveBeenCalledTimes(1)
       expect(recorderApi.stop).toHaveBeenCalledTimes(1)
       expect(recorderApi.getSessionReplayLink).toHaveBeenCalledTimes(1)
+    })
+
+    it('deprecated aliases forward to the renamed APIs', () => {
+      expect(rumPublicApi.startSessionReplayRecording).toBe(rumPublicApi.startRecording)
+      expect(rumPublicApi.stopSessionReplayRecording).toBe(rumPublicApi.stopRecording)
     })
 
     it('is started with the default startSessionReplayRecordingManually', async () => {
