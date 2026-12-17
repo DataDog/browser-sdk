@@ -182,6 +182,10 @@ const config = mergeConfig(
         // Stay under the BrowserStack wrapper's 5-minute no-output timeout (`NO_OUTPUT_TIMEOUT` in
         // scripts/test/bs-wrapper.ts) so Vitest reports the failed connection instead of being killed.
         connectTimeout: 4 * 60_000,
+        // When a test fails, the trace view snapshots the DOM and queries pseudo-classes
+        // (`:focus-visible`, `:popover-open`) these browsers don't support. The resulting SyntaxError
+        // is added as a second error, which Datadog shows instead of the one that failed the test.
+        traceView: 'off',
         // BrowserStack rewrites localhost to bs-local.com for Safari: serve from that host directly
         // (it resolves to 127.0.0.1) so the page is reachable and cookies match the page host. Other
         // browsers keep `localhost`, which is a secure context (needed e.g. for `secure` cookies).
