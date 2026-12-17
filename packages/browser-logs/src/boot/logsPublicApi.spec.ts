@@ -275,6 +275,15 @@ describe('logs entry', () => {
         expect(logger.getAttributes().foo).toEqual('bar')
       })
 
+      it('should prefer initialAttributes over the deprecated context option', () => {
+        const logger = logsPublicApi.createLogger('both', {
+          initialAttributes: { foo: 'new' },
+          context: { foo: 'old' },
+        })
+
+        expect(logger.getAttributes().foo).toEqual('new')
+      })
+
       it('should be retrievable', () => {
         const logger = logsPublicApi.createLogger('foo')
         expect(logsPublicApi.getLogger('foo')).toEqual(logger)
