@@ -428,20 +428,11 @@ export interface RumPublicApi extends PublicApi {
   setUserProperty: (key: any, property: any) => void
 
   /**
-   * Remove a user attribute
-   *
-   * @category Context - User
-   * @param key - Key of the attribute to remove
-   * @see [User session](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#user-session) for further information.
-   */
-  removeUserAttribute: (key: any) => void
-
-  /**
    * Remove a user property
    *
    * @category Context - User
-   * @deprecated Use {@link removeUserAttribute} instead.
    * @param key - Key of the property to remove
+   * @see [User session](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#user-session) for further information.
    */
   removeUserProperty: (key: any) => void
 
@@ -506,18 +497,9 @@ export interface RumPublicApi extends PublicApi {
   setAccountProperty: (key: string, property: any) => void
 
   /**
-   * Remove an account attribute
-   *
-   * @category Context - Account
-   * @param key - Key of the attribute to remove
-   */
-  removeAccountAttribute: (key: string) => void
-
-  /**
    * Remove an account property
    *
    * @category Context - Account
-   * @deprecated Use {@link removeAccountAttribute} instead.
    * @param key - Key of the property to remove
    */
   removeAccountProperty: (key: string) => void
@@ -906,12 +888,6 @@ export function makeRumPublicApi(
     ContextManagerMethod.getContext,
     'get-user'
   )
-  const removeUserAttribute = defineContextMethod(
-    getStrategy,
-    CustomerContextKey.userContext,
-    ContextManagerMethod.removeContextProperty,
-    'remove-user-property'
-  )
   const clearUserInfo = defineContextMethod(
     getStrategy,
     CustomerContextKey.userContext,
@@ -929,12 +905,6 @@ export function makeRumPublicApi(
     CustomerContextKey.accountContext,
     ContextManagerMethod.getContext,
     'get-account'
-  )
-  const removeAccountAttribute = defineContextMethod(
-    getStrategy,
-    CustomerContextKey.accountContext,
-    ContextManagerMethod.removeContextProperty,
-    'remove-account-property'
   )
   const clearAccountInfo = defineContextMethod(
     getStrategy,
@@ -1121,7 +1091,12 @@ export function makeRumPublicApi(
       ContextManagerMethod.setContextProperty,
       'set-user-property'
     ),
-    removeUserAttribute,
+    removeUserProperty: defineContextMethod(
+      getStrategy,
+      CustomerContextKey.userContext,
+      ContextManagerMethod.removeContextProperty,
+      'remove-user-property'
+    ),
     clearUserInfo,
 
     setAccountInfo,
@@ -1132,7 +1107,12 @@ export function makeRumPublicApi(
       ContextManagerMethod.setContextProperty,
       'set-account-property'
     ),
-    removeAccountAttribute,
+    removeAccountProperty: defineContextMethod(
+      getStrategy,
+      CustomerContextKey.accountContext,
+      ContextManagerMethod.removeContextProperty,
+      'remove-account-property'
+    ),
     clearAccountInfo,
 
     startView,
@@ -1207,11 +1187,9 @@ export function makeRumPublicApi(
 
     setUser: setUserInfo,
     getUser: getUserInfo,
-    removeUserProperty: removeUserAttribute,
     clearUser: clearUserInfo,
     setAccount: setAccountInfo,
     getAccount: getAccountInfo,
-    removeAccountProperty: removeAccountAttribute,
     clearAccount: clearAccountInfo,
 
     DEFAULT_TRACKED_RESOURCE_HEADERS,

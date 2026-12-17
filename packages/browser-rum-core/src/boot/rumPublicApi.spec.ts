@@ -687,7 +687,7 @@ describe('rum public api', () => {
     })
   })
 
-  describe('removeUserAttribute', () => {
+  describe('removeUserProperty', () => {
     let rumPublicApi: RumPublicApi
 
     beforeEach(() => {
@@ -698,7 +698,7 @@ describe('rum public api', () => {
       const user = { id: 'foo', name: 'bar', email: 'qux', foo: { bar: 'qux' } }
 
       rumPublicApi.setUserInfo(user)
-      rumPublicApi.removeUserAttribute('foo')
+      rumPublicApi.removeUserProperty('foo')
       const userClone = rumPublicApi.getUserInfo()
       expect(userClone.foo).toBeUndefined()
     })
@@ -830,7 +830,7 @@ describe('rum public api', () => {
     })
   })
 
-  describe('removeAccountAttribute', () => {
+  describe('removeAccountProperty', () => {
     let rumPublicApi: RumPublicApi
 
     beforeEach(() => {
@@ -841,7 +841,7 @@ describe('rum public api', () => {
       const account = { id: 'foo', name: 'bar', email: 'qux', foo: { bar: 'qux' } }
 
       rumPublicApi.setAccountInfo(account)
-      rumPublicApi.removeAccountAttribute('foo')
+      rumPublicApi.removeAccountProperty('foo')
       const accountClone = rumPublicApi.getAccountInfo()
       expect(accountClone.foo).toBeUndefined()
     })
@@ -853,11 +853,9 @@ describe('rum public api', () => {
       rumPublicApi.setUser({ id: 'foo' })
       expect(rumPublicApi.getUserInfo()).toEqual({ id: 'foo' })
       expect(rumPublicApi.getUser).toBe(rumPublicApi.getUserInfo)
-      expect(rumPublicApi.removeUserProperty).toBe(rumPublicApi.removeUserAttribute)
       expect(rumPublicApi.clearUser).toBe(rumPublicApi.clearUserInfo)
       expect(rumPublicApi.setAccount).toBe(rumPublicApi.setAccountInfo)
       expect(rumPublicApi.getAccount).toBe(rumPublicApi.getAccountInfo)
-      expect(rumPublicApi.removeAccountProperty).toBe(rumPublicApi.removeAccountAttribute)
       expect(rumPublicApi.clearAccount).toBe(rumPublicApi.clearAccountInfo)
     })
   })

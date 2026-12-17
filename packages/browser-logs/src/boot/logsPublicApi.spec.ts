@@ -78,11 +78,9 @@ describe('logs entry', () => {
     logsPublicApi.setUser({ id: 'foo' })
     expect(logsPublicApi.getUserInfo()).toEqual({ id: 'foo' })
     expect(logsPublicApi.getUser).toBe(logsPublicApi.getUserInfo)
-    expect(logsPublicApi.removeUserProperty).toBe(logsPublicApi.removeUserAttribute)
     expect(logsPublicApi.clearUser).toBe(logsPublicApi.clearUserInfo)
     expect(logsPublicApi.setAccount).toBe(logsPublicApi.setAccountInfo)
     expect(logsPublicApi.getAccount).toBe(logsPublicApi.getAccountInfo)
-    expect(logsPublicApi.removeAccountProperty).toBe(logsPublicApi.removeAccountAttribute)
     expect(logsPublicApi.clearAccount).toBe(logsPublicApi.clearAccountInfo)
   })
 
@@ -299,7 +297,7 @@ describe('logs entry', () => {
 
       it('should call removeContextProperty', () => {
         vi.spyOn(userContext, 'removeContextProperty').mockReturnValue(undefined)
-        logsPublicApi.removeUserAttribute('foo')
+        logsPublicApi.removeUserProperty('foo')
         expect(userContext.removeContextProperty).toHaveBeenCalledTimes(1)
       })
 
@@ -325,7 +323,7 @@ describe('logs entry', () => {
 
       it('should call removeContextProperty', () => {
         vi.spyOn(accountContext, 'removeContextProperty').mockReturnValue(undefined)
-        logsPublicApi.removeAccountAttribute('foo')
+        logsPublicApi.removeAccountProperty('foo')
         expect(accountContext.removeContextProperty).toHaveBeenCalledTimes(1)
       })
 
