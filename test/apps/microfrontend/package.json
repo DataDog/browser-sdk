@@ -5,11 +5,11 @@
     "build": "rm -rf dist && webpack --config webpack.lib.js && webpack --config webpack.app1.js && webpack --config webpack.app2.js && webpack --config webpack.shell.js"
   },
   "devDependencies": {
-    "@datadog/webpack-plugin": "3.5.2",
-    "@module-federation/enhanced": "2.9.5",
+    "@datadog/webpack-plugin": "3.5.6",
+    "@module-federation/enhanced": "2.9.7",
     "ts-loader": "9.6.2",
     "typescript": "6.0.3",
     "webpack": "5.113.0",
-    "webpack-cli": "7.3.1"
+    "webpack-cli": "7.3.3"
   }
 }
