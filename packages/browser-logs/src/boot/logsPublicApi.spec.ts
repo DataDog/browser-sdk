@@ -73,6 +73,15 @@ describe('logs entry', () => {
     expect(logsPublicApi.getAccount()).toEqual(account)
   })
 
+  it('should forward deprecated global context aliases to the renamed APIs', () => {
+    const { logsPublicApi } = makeLogsPublicApiWithDefaults()
+    expect(logsPublicApi.setGlobalContext).toBe(logsPublicApi.setAttributes)
+    expect(logsPublicApi.getGlobalContext).toBe(logsPublicApi.getAttributes)
+    expect(logsPublicApi.setGlobalContextProperty).toBe(logsPublicApi.addAttribute)
+    expect(logsPublicApi.removeGlobalContextProperty).toBe(logsPublicApi.removeAttribute)
+    expect(logsPublicApi.clearGlobalContext).toBe(logsPublicApi.clearAttributes)
+  })
+
   describe('common context', () => {
     let logsPublicApi: LogsPublicApi
     let startLogsSpy: Mock<StartLogs>
@@ -84,7 +93,7 @@ describe('logs entry', () => {
     })
 
     it('should have the current date, view and global context', () => {
-      logsPublicApi.setGlobalContextProperty('foo', 'bar')
+      logsPublicApi.addAttribute('foo', 'bar')
 
       const getCommonContext = startLogsSpy.mock.lastCall![2]
       expect(getCommonContext()).toEqual({
@@ -247,15 +256,23 @@ describe('logs entry', () => {
       it('should have their name in their context', () => {
         const logger = logsPublicApi.createLogger('foo')
 
-        expect(logger.getContext().logger).toEqual({ name: 'foo' })
+        expect(logger.getAttributes().logger).toEqual({ name: 'foo' })
       })
 
-      it('could be initialized with a dedicated context', () => {
+      it('could be initialized with dedicated attributes', () => {
+        const logger = logsPublicApi.createLogger('attributes', {
+          initialAttributes: { foo: 'bar' },
+        })
+
+        expect(logger.getAttributes().foo).toEqual('bar')
+      })
+
+      it('could be initialized with the deprecated context option', () => {
         const logger = logsPublicApi.createLogger('context', {
           context: { foo: 'bar' },
         })
 
-        expect(logger.getContext().foo).toEqual('bar')
+        expect(logger.getAttributes().foo).toEqual('bar')
       })
 
       it('should be retrievable', () => {

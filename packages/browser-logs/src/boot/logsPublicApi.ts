@@ -27,6 +27,10 @@ import { createPreStartStrategy } from './preStartLogs'
 export interface LoggerConfiguration {
   level?: StatusType
   handler?: HandlerType | HandlerType[]
+  initialAttributes?: object
+  /**
+   * @deprecated Use {@link LoggerConfiguration.initialAttributes} instead.
+   */
   context?: object
 }
 
@@ -74,49 +78,92 @@ export interface LogsPublicApi extends PublicApi {
   setTrackingConsent: (trackingConsent: TrackingConsent) => void
 
   /**
-   * Set the global context information to all events, stored in `@context`
+   * Set the global attributes to all events, stored in `@context`
    * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
    *
    * @category Context - Global Context
+   * @param attributes - Global attributes
+   */
+  setAttributes: (attributes: any) => void
+
+  /**
+   * Set the global context information to all events, stored in `@context`
+   *
+   * @category Context - Global Context
+   * @deprecated Use {@link setAttributes} instead.
    * @param context - Global context
    */
   setGlobalContext: (context: any) => void
 
   /**
-   * Get the global Context
+   * Get the global attributes
    *
    * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
    *
    * @category Context - Global Context
    */
+  getAttributes: () => Context
+
+  /**
+   * Get the global Context
+   *
+   * @category Context - Global Context
+   * @deprecated Use {@link getAttributes} instead.
+   */
   getGlobalContext: () => Context
 
   /**
-   * Set or update a global context property, stored in `@context.<key>`
+   * Set or update a global attribute, stored in `@context.<key>`
    *
    * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
    *
    * @category Context - Global Context
+   * @param key - Key of the attribute
+   * @param value - Value of the attribute
+   */
+  addAttribute: (key: any, value: any) => void
+
+  /**
+   * Set or update a global context property, stored in `@context.<key>`
+   *
+   * @category Context - Global Context
+   * @deprecated Use {@link addAttribute} instead.
    * @param key - Key of the property
    * @param value - Value of the property
    */
   setGlobalContextProperty: (key: any, value: any) => void
 
   /**
-   * Remove a global context property
+   * Remove a global attribute
    *
    * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
    *
    * @category Context - Global Context
    */
+  removeAttribute: (key: any) => void
+
+  /**
+   * Remove a global context property
+   *
+   * @category Context - Global Context
+   * @deprecated Use {@link removeAttribute} instead.
+   */
   removeGlobalContextProperty: (key: any) => void
 
   /**
-   * Clear the global context
+   * Clear the global attributes
    *
    * See [Global context](https://docs.datadoghq.com/logs/log_collection/javascript/#overwrite-context) for further information.
    *
    * @category Context - Global Context
+   */
+  clearAttributes: () => void
+
+  /**
+   * Clear the global context
+   *
+   * @category Context - Global Context
+   * @deprecated Use {@link clearAttributes} instead.
    */
   clearGlobalContext: () => void
 
@@ -311,6 +358,32 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
 
   const mainLogger = new Logger((...params) => strategy.handleLog(...params))
 
+  const getAttributes = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.getContext
+  )
+  const setAttributes = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.setContext
+  )
+  const addAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.setContextProperty
+  )
+  const removeAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.removeContextProperty
+  )
+  const clearAttributes = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.clearContext
+  )
+
   const logsPublicApi: LogsPublicApi = makePublicApi<LogsPublicApi>({
     logger: mainLogger,
 
@@ -324,34 +397,11 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
       addTelemetryUsage({ feature: 'set-tracking-consent', tracking_consent: trackingConsent })
     }),
 
-    getGlobalContext: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.getContext
-    ),
-    setGlobalContext: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.setContext
-    ),
-
-    setGlobalContextProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.setContextProperty
-    ),
-
-    removeGlobalContextProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.removeContextProperty
-    ),
-
-    clearGlobalContext: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.clearContext
-    ),
+    getAttributes,
+    setAttributes,
+    addAttribute,
+    removeAttribute,
+    clearAttributes,
 
     createLogger: monitor((name, conf = {}) => {
       customLoggers[name] = new Logger(
@@ -359,7 +409,7 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
         sanitize(name),
         conf.handler,
         conf.level,
-        sanitize(conf.context) as object
+        sanitize(conf.initialAttributes ?? conf.context) as object
       )
 
       return customLoggers[name]
@@ -410,6 +460,14 @@ export function makeLogsPublicApi(options: LogsPublicApiOptions = {}): LogsPubli
       CustomerContextKey.accountContext,
       ContextManagerMethod.clearContext
     ),
+
+    // Deprecated aliases — kept for backwards compatibility, forward to the renamed APIs above.
+    // TODO: remove in the next major version (RUM-16921).
+    getGlobalContext: getAttributes,
+    setGlobalContext: setAttributes,
+    setGlobalContextProperty: addAttribute,
+    removeGlobalContextProperty: removeAttribute,
+    clearGlobalContext: clearAttributes,
   })
 
   return logsPublicApi

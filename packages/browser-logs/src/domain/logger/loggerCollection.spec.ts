@@ -44,7 +44,7 @@ describe('logger collection', () => {
     })
 
     it('should print the log message and context to the console', () => {
-      logger.setContext({ foo: 'from-logger', bar: 'from-logger' })
+      logger.setAttributes({ foo: 'from-logger', bar: 'from-logger' })
 
       handleLog(
         { message: 'message', status: StatusType.error, context: { bar: 'from-message' } },
@@ -117,7 +117,7 @@ describe('logger collection', () => {
     })
 
     it('should send the log message and context', () => {
-      logger.setContext({ foo: 'from-logger', bar: 'from-logger' })
+      logger.setAttributes({ foo: 'from-logger', bar: 'from-logger' })
 
       handleLog(
         { message: 'message', status: StatusType.error, context: { bar: 'from-message' } },
@@ -216,7 +216,7 @@ describe('logger collection', () => {
     })
 
     it('should ignore the tags of the logger context', () => {
-      logger.setContext({ ddtags: ['tag1:value1'] })
+      logger.setAttributes({ ddtags: ['tag1:value1'] })
       handleLog({ message: 'message', status: StatusType.error }, logger, HANDLING_STACK, COMMON_CONTEXT)
 
       expect(rawLogsEvents[0].loggerTags).toEqual([])

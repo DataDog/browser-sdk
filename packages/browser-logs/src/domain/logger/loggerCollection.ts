@@ -18,7 +18,7 @@ export function startLoggerCollection(lifeCycle: LifeCycle) {
     savedCommonContext?: CommonContext,
     savedDate?: TimeStamp
   ) {
-    const messageContext = combine(logger.getContext(), logsMessage.context)
+    const messageContext = combine(logger.getAttributes(), logsMessage.context)
 
     if (isAuthorized(logsMessage.status, HandlerType.console, logger)) {
       displayInConsole(logsMessage, messageContext)

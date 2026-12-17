@@ -257,34 +257,56 @@ describe('Logger', () => {
     })
   })
 
-  describe('context methods', () => {
+  describe('attributes methods', () => {
     beforeEach(() => {
       const loggerContext = { foo: 'bar' }
       logger = new Logger(handleLogSpy, undefined, HandlerType.http, StatusType.debug, loggerContext)
     })
 
-    it('getContext should return the context', () => {
-      expect(logger.getContext()).toEqual({ foo: 'bar' })
+    it('getAttributes should return the attributes', () => {
+      expect(logger.getAttributes()).toEqual({ foo: 'bar' })
     })
 
-    it('setContext should overwrite the whole context', () => {
-      logger.setContext({ qux: 'qix' })
-      expect(logger.getContext()).toEqual({ qux: 'qix' })
+    it('setAttributes should overwrite all the attributes', () => {
+      logger.setAttributes({ qux: 'qix' })
+      expect(logger.getAttributes()).toEqual({ qux: 'qix' })
     })
 
-    it('setContextProperty should set a context value', () => {
-      logger.setContextProperty('qux', 'qix')
-      expect(logger.getContext()).toEqual({ foo: 'bar', qux: 'qix' })
+    it('addAttribute should set an attribute value', () => {
+      logger.addAttribute('qux', 'qix')
+      expect(logger.getAttributes()).toEqual({ foo: 'bar', qux: 'qix' })
     })
 
-    it('removeContextProperty should remove a context value', () => {
-      logger.removeContextProperty('foo')
-      expect(logger.getContext()).toEqual({})
+    it('removeAttribute should remove an attribute value', () => {
+      logger.removeAttribute('foo')
+      expect(logger.getAttributes()).toEqual({})
     })
 
-    it('clearContext should clear the context', () => {
+    it('clearAttributes should clear the attributes', () => {
+      logger.clearAttributes()
+      expect(logger.getAttributes()).toEqual({})
+    })
+  })
+
+  describe('deprecated context methods', () => {
+    beforeEach(() => {
+      logger = new Logger(handleLogSpy, undefined, HandlerType.http, StatusType.debug, { foo: 'bar' })
+    })
+
+    it('should forward to the attributes methods', () => {
+      expect(logger.getAttributes()).toEqual({ foo: 'bar' })
+
+      logger.setAttributes({ qux: 'qix' })
+      expect(logger.getAttributes()).toEqual({ qux: 'qix' })
+
+      logger.setContextProperty('foo', 'bar')
+      expect(logger.getAttributes()).toEqual({ qux: 'qix', foo: 'bar' })
+
+      logger.removeContextProperty('qux')
+      expect(logger.getAttributes()).toEqual({ foo: 'bar' })
+
       logger.clearContext()
-      expect(logger.getContext()).toEqual({})
+      expect(logger.getAttributes()).toEqual({})
     })
   })
 
@@ -294,7 +316,7 @@ describe('Logger', () => {
       logger = new Logger(handleLogSpy, undefined, HandlerType.http, StatusType.debug, loggerContext)
       loggerContext.foo = 'baz'
 
-      expect(logger.getContext()).toEqual({ foo: 'bar' })
+      expect(logger.getAttributes()).toEqual({ foo: 'bar' })
     })
 
     it('message context should be deep copied', () => {
