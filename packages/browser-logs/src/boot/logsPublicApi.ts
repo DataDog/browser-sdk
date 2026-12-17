@@ -273,7 +273,7 @@ export interface LogsPublicApi extends PublicApi {
    *
    * @category Logger
    * @param name - Name of the logger
-   * @param conf - Configuration of the logger (level, handler, context)
+   * @param conf - Configuration of the logger (level, handler, initialAttributes)
    */
   createLogger: (name: string, conf?: LoggerConfiguration) => Logger
 
