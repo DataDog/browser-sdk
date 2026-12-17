@@ -1345,9 +1345,10 @@ describe('view event count', () => {
     viewTest = setupViewTest({ lifeCycle, initialLocation: 'http://foo.com' })
     const { getViewUpdate, getViewUpdateCount } = viewTest
 
-    lifeCycle.subscribe(LifeCycleEventType.VIEW_ENDED, () => {
+    const subscription = lifeCycle.subscribe(LifeCycleEventType.VIEW_ENDED, () => {
       lifeCycle.notify(LifeCycleEventType.RUM_EVENT_COLLECTED, createFakeActionEvent())
     })
+    registerCleanupTask(() => subscription.unsubscribe())
 
     viewTest.changeLocation('/bar')
 
