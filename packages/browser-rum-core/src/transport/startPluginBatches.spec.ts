@@ -4,18 +4,27 @@ import { mockEventBridge, createNewEvent, interceptRequests, registerCleanupTask
 import { Observable, noop } from '@datadog/js-core/util'
 
 import { mockRumConfiguration } from '../../test'
+import type { RumConfiguration } from '../domain/configuration'
 import { startPluginBatches } from './startPluginBatches'
 
 describe('startPluginBatches', () => {
+  function setup({
+    configuration = mockRumConfiguration(),
+    sessionExpireObservable = new Observable<void>(),
+    createEncoder = createIdentityEncoder,
+  }: {
+    configuration?: RumConfiguration
+    sessionExpireObservable?: Observable<void>
+    createEncoder?: typeof createIdentityEncoder
+  } = {}) {
+    const result = startPluginBatches(configuration, noop, sessionExpireObservable, createEncoder)
+    registerCleanupTask(result.stop)
+    return result
+  }
+
   it('sends events to the logs intake', () => {
     const interceptor = interceptRequests()
-    const { startBatch, stop } = startPluginBatches(
-      mockRumConfiguration(),
-      noop,
-      new Observable<void>(),
-      createIdentityEncoder
-    )
-    registerCleanupTask(stop)
+    const { startBatch } = setup()
 
     startBatch('logs').add({ message: 'foo' })
     window.dispatchEvent(createNewEvent('pagehide', { persisted: false }))
@@ -27,13 +36,7 @@ describe('startPluginBatches', () => {
 
   it('also sends to the replica when one is configured', () => {
     const interceptor = interceptRequests()
-    const { startBatch, stop } = startPluginBatches(
-      mockRumConfiguration({ replica: { clientToken: 'replica-token' } }),
-      noop,
-      new Observable<void>(),
-      createIdentityEncoder
-    )
-    registerCleanupTask(stop)
+    const { startBatch } = setup({ configuration: mockRumConfiguration({ replica: { clientToken: 'replica-token' } }) })
 
     startBatch('logs').add({ message: 'foo' })
     window.dispatchEvent(createNewEvent('pagehide', { persisted: false }))
@@ -44,8 +47,7 @@ describe('startPluginBatches', () => {
 
   it('uses the encoder with the logs stream id', () => {
     const createEncoder = vi.fn(createIdentityEncoder)
-    const { startBatch, stop } = startPluginBatches(mockRumConfiguration(), noop, new Observable<void>(), createEncoder)
-    registerCleanupTask(stop)
+    const { startBatch } = setup({ createEncoder })
 
     startBatch('logs')
 
@@ -54,8 +56,7 @@ describe('startPluginBatches', () => {
 
   it('returns the same batch when called twice', () => {
     const createEncoder = vi.fn(createIdentityEncoder)
-    const { startBatch, stop } = startPluginBatches(mockRumConfiguration(), noop, new Observable<void>(), createEncoder)
-    registerCleanupTask(stop)
+    const { startBatch } = setup({ createEncoder })
 
     expect(startBatch('logs')).toBe(startBatch('logs'))
     expect(createEncoder).toHaveBeenCalledTimes(1)
@@ -64,13 +65,7 @@ describe('startPluginBatches', () => {
   it('flushes when the session expires', () => {
     const interceptor = interceptRequests()
     const sessionExpireObservable = new Observable<void>()
-    const { startBatch, stop } = startPluginBatches(
-      mockRumConfiguration(),
-      noop,
-      sessionExpireObservable,
-      createIdentityEncoder
-    )
-    registerCleanupTask(stop)
+    const { startBatch } = setup({ sessionExpireObservable })
 
     startBatch('logs').add({ message: 'foo' })
     sessionExpireObservable.notify()
@@ -81,12 +76,7 @@ describe('startPluginBatches', () => {
   it('stops with RUM', () => {
     const interceptor = interceptRequests()
     const sessionExpireObservable = new Observable<void>()
-    const { startBatch, stop } = startPluginBatches(
-      mockRumConfiguration(),
-      noop,
-      sessionExpireObservable,
-      createIdentityEncoder
-    )
+    const { startBatch, stop } = setup({ sessionExpireObservable })
 
     startBatch('logs').add({ message: 'foo' })
     stop()
@@ -101,8 +91,7 @@ describe('startPluginBatches', () => {
     const createEncoder = vi.fn(createIdentityEncoder)
     const bridge = mockEventBridge()
     const send = vi.spyOn(bridge, 'send')
-    const { startBatch, stop } = startPluginBatches(mockRumConfiguration(), noop, new Observable<void>(), createEncoder)
-    registerCleanupTask(stop)
+    const { startBatch } = setup({ createEncoder })
 
     startBatch('logs').add({ message: 'foo' })
 
