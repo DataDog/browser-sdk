@@ -45,7 +45,7 @@
     "woke": "scripts/cli woke"
   },
   "devDependencies": {
-    "@datadog/rum-events-format": "DataDog/rum-events-format#commit=3714d412ac7b4e890add3c94df2d32ea4e51eda1",
+    "@datadog/rum-events-format": "DataDog/rum-events-format#commit=dfa5b9ea00d2180c93e720edb146a5ccb2b3f96f",
     "@eslint/js": "10.0.1",
     "@microsoft/api-extractor": "7.60.2",
     "@oxc-project/runtime": "0.161.0",
