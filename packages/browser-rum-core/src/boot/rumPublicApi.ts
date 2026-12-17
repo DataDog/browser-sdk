@@ -261,7 +261,7 @@ export interface RumPublicApi extends PublicApi {
    * Start tracking a resource manually.
    *
    * Use this for network activity that the SDK cannot automatically instrument. Call {@link stopResource}
-   * with the same URL (and optional `resourceKey`) to send a RUM resource event with the elapsed duration.
+   * with the same URL (and optional `key`) to send a RUM resource event with the elapsed duration.
    *
    * @category Data Collection
    * @param url - URL of the resource
@@ -319,6 +319,14 @@ export interface RumPublicApi extends PublicApi {
    * elapsed time since the view started. Each call replaces any previously set value (last-call-wins).
    *
    * @category Data Collection
+   */
+  addViewLoadingTime: () => void
+
+  /**
+   * Manually set the current view's loading time.
+   *
+   * @category Data Collection
+   * @deprecated Use {@link addViewLoadingTime} instead.
    */
   setViewLoadingTime: () => void
 
@@ -825,6 +833,14 @@ export function makeRumPublicApi(
     strategy.addOperationStepVital(name, 'end', options, failureReason)
   })
 
+  const addViewLoadingTime = monitor(() => {
+    const callTimestamp = timeStampNow()
+    strategy.setLoadingTime(callTimestamp)
+    addTelemetryUsage({
+      feature: 'addViewLoadingTime',
+    })
+  })
+
   const rumPublicApi: RumPublicApi = makePublicApi<RumPublicApi>({
     init: (initConfiguration, initContext) => {
       const errorStack = new Error().stack
@@ -915,7 +931,7 @@ export function makeRumPublicApi(
         type: sanitize(options?.type) as ResourceType | undefined,
         method: sanitize(options?.method) as string | undefined,
         context: sanitize(options?.context) as Context,
-        resourceKey: options?.resourceKey,
+        resourceKey: options?.key ?? options?.resourceKey,
         tracing: options?.tracing,
       })
     }),
@@ -929,7 +945,7 @@ export function makeRumPublicApi(
           statusCode: options?.statusCode,
           size: options?.size,
           context: sanitize(options?.context) as Context,
-          resourceKey: options?.resourceKey,
+          resourceKey: options?.key ?? options?.resourceKey,
           tracing: options?.tracing,
           error: options?.error,
           stopClocks: clocksNow(),
@@ -956,13 +972,7 @@ export function makeRumPublicApi(
       strategy.addTiming(sanitize(name)!, time as RelativeTime | TimeStamp | undefined)
     }),
 
-    setViewLoadingTime: monitor(() => {
-      const callTimestamp = timeStampNow()
-      strategy.setLoadingTime(callTimestamp)
-      addTelemetryUsage({
-        feature: 'addViewLoadingTime',
-      })
-    }),
+    addViewLoadingTime,
 
     setGlobalContext: defineContextMethod(
       getStrategy,
@@ -1126,6 +1136,7 @@ export function makeRumPublicApi(
     startFeatureOperation: startOperation,
     succeedFeatureOperation: succeedOperation,
     failFeatureOperation: failOperation,
+    setViewLoadingTime: addViewLoadingTime,
 
     DEFAULT_TRACKED_RESOURCE_HEADERS,
   })

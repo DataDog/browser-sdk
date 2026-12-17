@@ -25,7 +25,7 @@ export function startUserContext(
 ) {
   const userContextManager = buildUserContextManager()
 
-  if (configuration.storeContextsAcrossPages) {
+  if (configuration.storeAttributesAcrossPages || configuration.storeContextsAcrossPages) {
     storeContextManager(userContextManager, productKey, CustomerDataType.User)
   }
 

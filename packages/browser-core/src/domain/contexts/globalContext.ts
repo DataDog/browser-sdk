@@ -13,7 +13,7 @@ export function startGlobalContext(
 ) {
   const globalContextManager = buildGlobalContextManager()
 
-  if (configuration.storeContextsAcrossPages) {
+  if (configuration.storeAttributesAcrossPages || configuration.storeContextsAcrossPages) {
     storeContextManager(globalContextManager, productKey, CustomerDataType.GlobalContext)
   }
 

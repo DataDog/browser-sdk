@@ -95,7 +95,7 @@ describe('account context across pages', () => {
   it('when disabled, should store contexts only in memory', () => {
     accountContext = startAccountContext(
       hook,
-      mockRumConfiguration({ storeContextsAcrossPages: false }),
+      mockRumConfiguration({ storeAttributesAcrossPages: false }),
       'some_product_key'
     )
     accountContext.setContext({ id: '123' })
@@ -107,7 +107,7 @@ describe('account context across pages', () => {
   it('when enabled, should maintain the account in local storage', () => {
     accountContext = startAccountContext(
       hook,
-      mockRumConfiguration({ storeContextsAcrossPages: true }),
+      mockRumConfiguration({ storeAttributesAcrossPages: true }),
       'some_product_key'
     )
 

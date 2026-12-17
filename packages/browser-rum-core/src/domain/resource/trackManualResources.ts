@@ -18,6 +18,13 @@ interface ResourceOptionsBase {
   /**
    * Resource key
    */
+  key?: string
+
+  /**
+   * Resource key
+   *
+   * @deprecated Use {@link ResourceOptionsBase.key} instead.
+   */
   resourceKey?: string
 
   /**
