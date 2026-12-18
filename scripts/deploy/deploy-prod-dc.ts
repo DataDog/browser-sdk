@@ -4,7 +4,13 @@ import { command } from '../lib/command.ts'
 import { DatacenterType, getAllDatacentersMetadata } from '../lib/datacenter.ts'
 import { browserSdkVersion } from '../lib/browserSdkVersion.ts'
 import { checkTelemetryErrors } from './lib/checkTelemetryErrors.ts'
-import { CORDON_SKIP_EXIT_CODE, findCordonedDatacenters, formatSkippedDatacenters } from './lib/checkCordons.ts'
+import {
+  CORDON_SKIP_EXIT_CODE,
+  findCordonedDatacenters,
+  formatSkippedDatacenters,
+  writeCordonSkip,
+  type Cordon,
+} from './lib/checkCordons.ts'
 
 /**
  * Orchestrate the deployments of the artifacts for specific DCs
@@ -70,9 +76,15 @@ export async function main(...args: string[]): Promise<{ skippedDatacenters: str
 
   if (skippedDatacenters.length > 0) {
     printWarning(formatSkippedDatacenters(cordonedDatacenters))
+    // For the release notification (notify-release.ts), which runs in after_script
+    writeCordonSkip(uniqueCordons([...cordonedDatacenters.values()].flat()))
   }
 
   return { skippedDatacenters }
+}
+
+function uniqueCordons(cordons: Cordon[]): Cordon[] {
+  return [...new Map(cordons.map((cordon) => [cordon.name, cordon])).values()]
 }
 
 async function deploy(version: string, datacenters: string[], checkTelemetryErrorsFlag: boolean): Promise<void> {

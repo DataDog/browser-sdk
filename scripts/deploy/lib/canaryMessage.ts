@@ -79,8 +79,11 @@ function formatCommit({ sha, subject }: CanaryCommit): string {
   return `${subject} [${sha.slice(0, 7)}](${REPOSITORY_URL}/commit/${sha})`
 }
 
-function formatSkip(cordons: Cordon[], commitCount: number): string[] {
-  const cordonLines = cordons.map((cordon) => {
+/**
+ * One list item per cordon: its description, name, author and incident.
+ */
+export function formatCordonLines(cordons: Cordon[]): string[] {
+  return cordons.map((cordon) => {
     const details = [
       `cordon \`${cordon.name}\``,
       cordon.createdBy && `created by ${cordon.createdBy}`,
@@ -90,9 +93,11 @@ function formatSkip(cordons: Cordon[], commitCount: number): string[] {
       .join(', ')
     return `- **${cordon.description || cordon.name}** (${details})`
   })
+}
 
+function formatSkip(cordons: Cordon[], commitCount: number): string[] {
   return [
-    ['An active cordon blocks canary deploys:', ...cordonLines].join('\n'),
+    ['An active cordon blocks canary deploys:', ...formatCordonLines(cordons)].join('\n'),
     `${pluralize(commitCount, 'This PR is', 'These PRs are')} merged but not on canary. The first canary deploy after the freeze includes ${pluralize(commitCount, 'it', 'them')}.`,
   ]
 }
