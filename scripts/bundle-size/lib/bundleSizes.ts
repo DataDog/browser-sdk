@@ -1,5 +1,9 @@
 import { formatPercentage, formatSize } from '../../lib/executionUtils.ts'
-import { calculateBundleSizes } from '../../lib/computeBundleSize.ts'
+import {
+  calculateBundleSizes,
+  getChunkCopiesWithSizeDifference,
+  isReportedBundleName,
+} from '../../lib/computeBundleSize.ts'
 import { reportToDatadog } from '../../lib/reportToDatadog.ts'
 import type { PerformanceMetric } from './fetchPerformanceMetrics.ts'
 import { fetchBundleSizes, fetchPerformanceMetrics } from './fetchPerformanceMetrics.ts'
@@ -9,7 +13,8 @@ import { markdownArray, type Pr } from './reportAsAPrComment.ts'
 const SIZE_INCREASE_THRESHOLD = 0.05
 
 export async function computeAndReportBundleSizes(pr?: Pr) {
-  const localBundleSizes = extractUncompressedBundleSizes(calculateBundleSizes())
+  const allLocalBundleSizes = extractUncompressedBundleSizes(calculateBundleSizes())
+  const localBundleSizes = allLocalBundleSizes.filter(({ name }) => isReportedBundleName(name))
   // One log per bundle, so a single log-based metric grouped by `bundle_name` covers every bundle
   await reportToDatadog(
     localBundleSizes.map(({ name, value }) => ({
@@ -34,10 +39,24 @@ export async function computeAndReportBundleSizes(pr?: Pr) {
     throw e
   }
 
+  // Show a chunk copy in the table only when its size differs by more than 1% from the size of
+  // the RUM chunk in the same build. The RUM chunk is the base size of the copy, so the table
+  // shows the difference.
+  const chunkCopiesWithSizeDifference = getChunkCopiesWithSizeDifference(allLocalBundleSizes)
+
+  // The fetched base sizes can still include the chunk copies: the last common commit on `main`
+  // reports them. Remove them so that the base size of a copy is the RUM chunk.
   await pr.setBundleSizes(
     formatBundleSizes({
-      baseBundleSizes,
-      localBundleSizes,
+      baseBundleSizes: baseBundleSizes
+        .filter(({ name }) => isReportedBundleName(name))
+        .concat(
+          chunkCopiesWithSizeDifference.map(({ chunkCopy, rumChunk }) => ({
+            name: chunkCopy.name,
+            value: rumChunk.value,
+          }))
+        ),
+      localBundleSizes: localBundleSizes.concat(chunkCopiesWithSizeDifference.map(({ chunkCopy }) => chunkCopy)),
     })
   )
 }
