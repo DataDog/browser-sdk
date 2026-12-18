@@ -77,8 +77,13 @@ export const bufferedData = startBufferingData()
  * ```
  */
 export function logsPlugin(options: LogsPluginOptions = {}): LogsRumPlugin {
+  // Runs before Logs validates the options, so an invalid value must not throw here
   bufferedData.restrictConsoleApis(
-    options.forwardConsoleLogs === 'all' ? Object.values(ConsoleApiName) : (options.forwardConsoleLogs ?? [])
+    options.forwardConsoleLogs === 'all'
+      ? Object.values(ConsoleApiName)
+      : Array.isArray(options.forwardConsoleLogs)
+        ? options.forwardConsoleLogs
+        : []
   )
 
   const callQueue = new BufferedObservable<() => void>(BUFFER_LIMIT)
@@ -114,7 +119,8 @@ export function logsPlugin(options: LogsPluginOptions = {}): LogsRumPlugin {
     onInit(onInitOptions) {
       publicApi = onInitOptions.publicApi
       isTrackingConsentGranted = onInitOptions.isTrackingConsentGranted
-      onInitOptions.registerCallQueue(callQueue)
+      // Missing on older RUM versions: onRumStart then reports the version mismatch
+      onInitOptions.registerCallQueue?.(callQueue)
 
       if ('DD_LOGS' in globalObject) {
         display.warn(

@@ -108,6 +108,20 @@ describe('logsPlugin', () => {
     expect(restrictConsoleApis).toHaveBeenCalledWith(Object.values(ConsoleApiName))
   })
 
+  it('should stop listening to all console levels when forwardConsoleLogs is invalid', () => {
+    const restrictConsoleApis = vi.spyOn(bufferedData, 'restrictConsoleApis')
+
+    expect(() => logsPlugin({ forwardConsoleLogs: true as any })).not.toThrow()
+
+    expect(restrictConsoleApis).toHaveBeenCalledWith([])
+  })
+
+  it('should not throw in onInit when RUM has no registerCallQueue', () => {
+    const plugin = logsPlugin()
+
+    expect(() => plugin.onInit!({ publicApi: {} } as unknown as RumPluginOnInitOptions)).not.toThrow()
+  })
+
   describe('onRumStart', () => {
     describe.each([
       {
