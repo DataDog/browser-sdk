@@ -688,7 +688,13 @@ describe('preStartRum', () => {
         })
 
         strategy.init(
-          { ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin], trackViewsManually: true, telemetrySampleRate: 100 },
+          {
+            ...DEFAULT_INIT_CONFIGURATION,
+            plugins: [plugin],
+            trackViewsManually: true,
+            telemetrySampleRate: 100,
+            telemetryConfigurationSampleRate: 0,
+          },
           PUBLIC_API
         )
 

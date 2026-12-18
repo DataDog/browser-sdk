@@ -8,6 +8,7 @@ import { addReactError } from './addReactError'
 describe('addReactError', () => {
   it('should preserve the capture time when reported before plugin initialization', () => {
     const clock = mockClock()
+    resetReactPlugin()
     registerCleanupTask(resetReactPlugin)
     const addError = vi.fn()
     const error = new Error('Render failed')
