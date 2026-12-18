@@ -12,13 +12,9 @@ describe('addNuxtError', () => {
     addNuxtError(error, null, 'mounted hook')
 
     expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        error,
-        handlingStack: expect.any(String),
-        componentStack: 'mounted hook',
-        startClocks: expect.any(Object),
-        context: { framework: 'nuxt' },
-      })
+      error,
+      { framework: 'nuxt' },
+      { handlingStack: expect.any(String), componentStack: 'mounted hook', startTime: expect.any(Number) }
     )
   })
 
@@ -35,7 +31,7 @@ describe('addNuxtError', () => {
 
     addNuxtError(new Error('oops'), mockInstance, 'mounted hook')
 
-    const componentStack = addErrorSpy.mock.lastCall![0].componentStack as string
+    const componentStack = addErrorSpy.mock.lastCall![2].componentStack as string
     expect(componentStack).toContain('mounted hook')
     expect(componentStack).toContain('at <ChildComponent>')
     expect(componentStack).toContain('at <ParentComponent>')
@@ -46,7 +42,7 @@ describe('addNuxtError', () => {
     initializeNuxtPlugin({ addError: addErrorSpy })
     addNuxtError(new Error('oops'), null, '')
     expect(addErrorSpy).toHaveBeenCalledTimes(1)
-    expect(addErrorSpy.mock.lastCall![0].componentStack).toBeUndefined()
+    expect(addErrorSpy.mock.lastCall![2].componentStack).toBeUndefined()
   })
 
   it('should merge dd_context from the original error with nuxt error context', () => {
@@ -57,7 +53,7 @@ describe('addNuxtError', () => {
 
     addNuxtError(originalError, null, 'mounted hook')
 
-    expect(addErrorSpy.mock.lastCall![0].context).toEqual({
+    expect(addErrorSpy.mock.lastCall![1]).toEqual({
       framework: 'nuxt',
       component: 'Menu',
       param: 123,

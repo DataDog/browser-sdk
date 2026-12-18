@@ -12,15 +12,15 @@ describe('addReactError', () => {
 
     addReactError(originalError, { componentStack: 'at ComponentSpy toto.js' })
 
-    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith({
-      error: originalError,
-      handlingStack: expect.any(String),
-      componentStack: 'at ComponentSpy toto.js',
-      startClocks: expect.any(Object),
-      context: {
-        framework: 'react',
-      },
-    })
+    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      originalError,
+      { framework: 'react' },
+      {
+        handlingStack: expect.any(String),
+        componentStack: 'at ComponentSpy toto.js',
+        startTime: expect.any(Number),
+      }
+    )
   })
 
   it('should merge dd_context from the original error with react error context', () => {
@@ -34,14 +34,9 @@ describe('addReactError', () => {
     addReactError(originalError, {})
 
     expect(addErrorSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        error: originalError,
-        context: {
-          framework: 'react',
-          component: 'Menu',
-          param: 123,
-        },
-      })
+      originalError,
+      { framework: 'react', component: 'Menu', param: 123 },
+      expect.any(Object)
     )
   })
 })

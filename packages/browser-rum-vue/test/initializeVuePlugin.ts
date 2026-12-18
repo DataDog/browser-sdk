@@ -1,10 +1,4 @@
-import type {
-  RumInitConfiguration,
-  RumPublicApi,
-  StartRumResult,
-  RumPluginOnInitOptions,
-  OnRumStartOptions,
-} from '@datadog/browser-rum-core'
+import type { RumInitConfiguration, RumPublicApi, RumPluginOnInitOptions } from '@datadog/browser-rum-core'
 import { noop } from '@datadog/js-core/util'
 import type { VuePluginConfiguration } from '../src/domain/vuePlugin'
 import { vuePlugin, resetVuePlugin } from '../src/domain/vuePlugin'
@@ -19,16 +13,15 @@ export async function initializeVuePlugin({
   configuration?: VuePluginConfiguration
   initConfiguration?: Partial<RumInitConfiguration>
   publicApi?: Partial<RumPublicApi>
-  addError?: StartRumResult['addError']
+  addError?: RumPublicApi['addError']
 } = {}) {
   resetVuePlugin()
   const plugin = vuePlugin(configuration)
   // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
   plugin.onInit({
-    publicApi,
+    publicApi: { addError, ...publicApi },
     initConfiguration,
   } as RumPluginOnInitOptions)
-  plugin.onRumStart({ addError } as OnRumStartOptions)
   registerCleanupTask(() => resetVuePlugin())
   // Buffered views and errors are replayed, and new ones delivered, after a microtask
   await waitNextMicrotask()

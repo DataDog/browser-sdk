@@ -1,5 +1,5 @@
 import type { ComponentInternalInstance, ComponentPublicInstance } from 'vue'
-import { clocksNow } from '@datadog/js-core/time'
+import { timeStampNow } from '@datadog/js-core/time'
 import { callMonitored } from '@datadog/js-core/monitor'
 import { createHandlingStack } from '@datadog/browser-core'
 import { addVueErrorWhenReady } from '../vuePlugin'
@@ -20,19 +20,17 @@ import { addVueErrorWhenReady } from '../vuePlugin'
  */
 export function addVueError(error: unknown, instance: ComponentPublicInstance | null, info: string) {
   const handlingStack = createHandlingStack('vue error')
-  const startClocks = clocksNow()
+  const startTime = timeStampNow()
   callMonitored(() => {
     // Build the whole payload now so the buffered error does not retain the component instance
-    addVueErrorWhenReady({
+    addVueErrorWhenReady([
       error,
-      handlingStack,
-      componentStack: buildComponentStack(instance, info),
-      startClocks,
-      context: {
+      {
         ...(typeof error === 'object' && error !== null ? (error as { dd_context?: object }).dd_context : undefined),
         framework: 'vue',
       },
-    })
+      { handlingStack, componentStack: buildComponentStack(instance, info), startTime },
+    ])
   })
 }
 

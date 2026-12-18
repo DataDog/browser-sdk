@@ -31,13 +31,11 @@ describe('NextjsErrorBoundary', () => {
     )
 
     expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      originalError,
+      expect.objectContaining({ framework: 'nextjs' }),
       expect.objectContaining({
-        error: originalError,
         handlingStack: expect.any(String),
-        startClocks: expect.any(Object),
-        context: expect.objectContaining({
-          framework: 'nextjs',
-        }),
+        startTime: expect.any(Number),
         componentStack: expect.stringContaining('ComponentSpy'),
       })
     )

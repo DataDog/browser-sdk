@@ -19,13 +19,15 @@ describe('addNextjsError', () => {
 
     addNextjsError(originalError, { componentStack: 'at ComponentSpy toto.js' })
 
-    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith({
-      error: originalError,
-      handlingStack: expect.any(String),
-      componentStack: 'at ComponentSpy toto.js',
-      startClocks: expect.any(Object),
-      context: { framework: 'nextjs' },
-    })
+    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      originalError,
+      { framework: 'nextjs' },
+      {
+        handlingStack: expect.any(String),
+        componentStack: 'at ComponentSpy toto.js',
+        startTime: expect.any(Number),
+      }
+    )
   })
 
   it('merges dd_context from the original error with nextjs error context', () => {
@@ -37,14 +39,9 @@ describe('addNextjsError', () => {
     addNextjsError(originalError, {})
 
     expect(addErrorSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        error: originalError,
-        context: {
-          framework: 'nextjs',
-          component: 'Menu',
-          param: 123,
-        },
-      })
+      originalError,
+      { framework: 'nextjs', component: 'Menu', param: 123 },
+      expect.any(Object)
     )
   })
 
@@ -55,11 +52,7 @@ describe('addNextjsError', () => {
 
     addNextjsError(error, {})
 
-    expect(addErrorSpy.mock.lastCall![0]).toEqual(
-      expect.objectContaining({
-        context: expect.objectContaining({ framework: 'nextjs', nextjs: { digest: 'abc123' } }),
-      })
-    )
+    expect(addErrorSpy.mock.lastCall![1]).toEqual({ framework: 'nextjs', nextjs: { digest: 'abc123' } })
   })
 
   it('omits nextjs key when digest is undefined', () => {
@@ -69,11 +62,7 @@ describe('addNextjsError', () => {
 
     addNextjsError(error)
 
-    expect(addErrorSpy.mock.lastCall![0]).toEqual(
-      expect.objectContaining({
-        context: { framework: 'nextjs' },
-      })
-    )
+    expect(addErrorSpy.mock.lastCall![1]).toEqual({ framework: 'nextjs' })
   })
 
   it('omits componentStack when errorInfo is missing', () => {
@@ -83,11 +72,7 @@ describe('addNextjsError', () => {
 
     addNextjsError(error)
 
-    expect(addErrorSpy.mock.lastCall![0]).toEqual(
-      expect.objectContaining({
-        componentStack: undefined,
-      })
-    )
+    expect(addErrorSpy.mock.lastCall![2].componentStack).toBeUndefined()
   })
 
   it('does not let error.dd_context overwrite framework', () => {
@@ -97,10 +82,6 @@ describe('addNextjsError', () => {
 
     addNextjsError(error, {})
 
-    expect(addErrorSpy.mock.lastCall![0]).toEqual(
-      expect.objectContaining({
-        context: expect.objectContaining({ framework: 'nextjs' }),
-      })
-    )
+    expect(addErrorSpy.mock.lastCall![1]).toEqual(expect.objectContaining({ framework: 'nextjs' }))
   })
 })
