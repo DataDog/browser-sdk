@@ -28,7 +28,9 @@
   "hideGenerator": true,
   "includeHierarchySummary": true,
   "navigation": {
-    "includeCategories": true
+    "includeCategories": true,
+    // Keep single-member categories as folders instead of "Category/member" leaves
+    "compactFolders": false
   },
   // TypeDoc defaults, plus vue for the Nuxt and Vue examples
   "highlightLanguages": [
