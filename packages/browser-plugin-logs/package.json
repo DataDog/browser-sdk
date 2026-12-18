@@ -2,9 +2,9 @@
   "name": "@datadog/browser-plugin-logs",
   "version": "7.22.0",
   "license": "Apache-2.0",
-  "main": "cjs/index.js",
-  "module": "esm/index.mjs",
-  "types": "cjs/index.d.ts",
+  "main": "cjs/entries/main.js",
+  "module": "esm/entries/main.mjs",
+  "types": "cjs/entries/main.d.ts",
   "files": [
     "cjs",
     "esm",
