@@ -1,8 +1,4 @@
-import type { StartRumResult } from '@datadog/browser-rum-core'
-import type { ComponentInternalInstance, ComponentPublicInstance, App } from 'vue'
-import { clocksNow } from '@datadog/js-core/time'
-import { callMonitored } from '@datadog/js-core/monitor'
-import { createHandlingStack } from '@datadog/browser-core'
+import type { ComponentPublicInstance, App } from 'vue'
 
 export interface NuxtApp {
   vueApp: App
@@ -12,29 +8,6 @@ export interface NuxtApp {
 }
 
 export type NuxtErrorReporter = (error: unknown, instance: ComponentPublicInstance | null, info: string) => void
-
-export function reportNuxtError(
-  addError: StartRumResult['addError'],
-  error: unknown,
-  instance: ComponentPublicInstance | null,
-  info: string
-) {
-  const handlingStack = createHandlingStack('nuxt error')
-  const startClocks = clocksNow()
-
-  callMonitored(() => {
-    addError({
-      error,
-      handlingStack,
-      componentStack: buildComponentStack(instance, info),
-      startClocks,
-      context: {
-        ...(typeof error === 'object' && error !== null ? (error as { dd_context?: object }).dd_context : undefined),
-        framework: 'nuxt',
-      },
-    })
-  })
-}
 
 export function setupNuxtErrorHandling(nuxtApp: NuxtApp, reportError: NuxtErrorReporter): void {
   const deduplicatedReportError = deduplicateByError(reportError)
@@ -79,29 +52,4 @@ function deduplicateByError(func: NuxtErrorReporter) {
     }
     func(error, instance, info)
   }
-}
-
-function buildComponentStack(instance: ComponentPublicInstance | null, info: string): string | undefined {
-  const parts: string[] = []
-
-  if (info) {
-    parts.push(info)
-  }
-
-  let current: ComponentInternalInstance | null = instance?.$ ?? null
-  while (current) {
-    const name =
-      current.type &&
-      ('name' in current.type
-        ? current.type.name
-        : '__name' in current.type
-          ? (current.type as { __name?: string }).__name
-          : undefined)
-    if (name) {
-      parts.push(`at <${name}>`)
-    }
-    current = current.parent
-  }
-
-  return parts.length > 0 ? parts.join('\n') : undefined
 }
