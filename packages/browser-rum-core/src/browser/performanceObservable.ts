@@ -68,6 +68,7 @@ export interface RumPerformanceResourceTiming {
   renderBlockingStatus?: string
   deliveryType?: 'cache' | 'navigational-prefetch' | ''
   contentType?: string
+  serverTiming?: ReadonlyArray<{ name: string; description: string }>
   toJSON(): Omit<PerformanceEntry, 'toJSON'>
 }
 

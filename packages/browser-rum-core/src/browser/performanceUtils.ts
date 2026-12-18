@@ -12,8 +12,9 @@ function isValidNavigationEntry(entry: Pick<RumPerformanceNavigationTiming, 'loa
 }
 
 export function getNavigationEntry(): RumPerformanceNavigationTiming {
+  let navigationEntry: RumPerformanceNavigationTiming | undefined
   if (supportPerformanceTimingEvent(RumPerformanceEntryType.NAVIGATION)) {
-    const navigationEntry = performance.getEntriesByType(
+    navigationEntry = performance.getEntriesByType(
       RumPerformanceEntryType.NAVIGATION
     )[0] as unknown as RumPerformanceNavigationTiming
     if (navigationEntry && isValidNavigationEntry(navigationEntry)) {
@@ -32,6 +33,7 @@ export function getNavigationEntry(): RumPerformanceNavigationTiming {
     encodedBodySize: 0,
     transferSize: 0,
     workerStart: 0 as RelativeTime,
+    serverTiming: navigationEntry?.serverTiming,
     toJSON: () => ({ ...entry, toJSON: undefined }),
     ...timings,
   }

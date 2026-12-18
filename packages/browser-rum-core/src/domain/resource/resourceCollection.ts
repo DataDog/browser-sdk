@@ -23,7 +23,7 @@ import type { ProvidedError } from '../error/errorCollection'
 import type { LifeCycle, RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
 import type { RequestCompleteEvent } from '../requestCollection'
-import { getDocumentTraceId } from '../tracing/getDocumentTraceId'
+import { getDocumentTraceContext } from '../tracing/getDocumentTraceId'
 import { createSpanIdentifier } from '../tracing/identifier'
 import type { GraphQlMetadata } from './graphql'
 import { extractGraphQlMetadata, findGraphQlConfiguration } from './graphql'
@@ -245,15 +245,15 @@ function computeResourceEntryTracingInfo(entry: ResourceLikeEntry, configuration
   if (entry.initiatorType !== 'navigation') {
     return undefined
   }
-  const traceId = mockable(getDocumentTraceId)(document)
-  if (!traceId) {
+  const traceContext = mockable(getDocumentTraceContext)(document, entry)
+  if (!traceContext) {
     return undefined
   }
   return {
     _dd: {
-      trace_id: traceId,
-      span_id: createSpanIdentifier().toString(),
-      rule_psr: configuration.rulePsr,
+      trace_id: traceContext.traceId,
+      span_id: traceContext.spanId ?? createSpanIdentifier().toString(),
+      rule_psr: traceContext.spanId ? undefined : configuration.rulePsr,
     },
   }
 }

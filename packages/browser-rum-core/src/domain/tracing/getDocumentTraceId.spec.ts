@@ -4,18 +4,20 @@ import { getTimeOrigin } from '@datadog/js-core/time'
 import {
   createDocumentTraceData,
   findTraceComment,
+  getDocumentTraceContext,
   getDocumentTraceDataFromMeta,
-  getDocumentTraceId,
+  getDocumentTraceDataFromServerTiming,
   INITIAL_DOCUMENT_OUTDATED_TRACE_ID_THRESHOLD,
 } from './getDocumentTraceId'
 
 const HTML_DOCTYPE = '\n<!DOCTYPE html>\n'
 const HTML_CONTENT = '\n<html><head></head><body></body></html>\n'
+const NETWORK_LOAD = { transferSize: 1234, decodedBodySize: 1000 }
 
-describe('getDocumentTraceId', () => {
+describe('getDocumentTraceContext', () => {
   it('gets a trace id found from a document comment', () => {
     expect(
-      getDocumentTraceId(
+      getDocumentTraceContext(
         createDocument(
           `<!-- DATADOG;trace-id=foo;trace-time=${getTimeOrigin()} -->
           ${HTML_DOCTYPE}
@@ -25,14 +27,15 @@ describe('getDocumentTraceId', () => {
             <body>
             </body>
           </html>`
-        )
-      )
+        ),
+        NETWORK_LOAD
+      )?.traceId
     ).toEqual('foo')
   })
 
   it('gets a trace id found from meta tags', () => {
     expect(
-      getDocumentTraceId(
+      getDocumentTraceContext(
         createDocument(
           `${HTML_DOCTYPE}
           <html>
@@ -43,14 +46,15 @@ describe('getDocumentTraceId', () => {
             <body>
             </body>
           </html>`
-        )
-      )
+        ),
+        NETWORK_LOAD
+      )?.traceId
     ).toEqual('foo')
   })
 
   it('uses the meta strategy in priority', () => {
     expect(
-      getDocumentTraceId(
+      getDocumentTraceContext(
         createDocument(
           `<!-- DATADOG;trace-id=comment;trace-time=${getTimeOrigin()} -->
           ${HTML_DOCTYPE}
@@ -62,18 +66,19 @@ describe('getDocumentTraceId', () => {
             <body>
             </body>
           </html>`
-        )
-      )
+        ),
+        NETWORK_LOAD
+      )?.traceId
     ).toEqual('meta')
   })
 
   it('returns undefined if nothing is present', () => {
-    expect(getDocumentTraceId(createDocument(HTML_DOCTYPE + HTML_CONTENT))).toEqual(undefined)
+    expect(getDocumentTraceContext(createDocument(HTML_DOCTYPE + HTML_CONTENT), NETWORK_LOAD)).toEqual(undefined)
   })
 
   it('ignores the trace id if it has been created too long ago', () => {
     expect(
-      getDocumentTraceId(
+      getDocumentTraceContext(
         createDocument(`<!-- DATADOG;trace-id=foo;trace-time=${
           getTimeOrigin() - INITIAL_DOCUMENT_OUTDATED_TRACE_ID_THRESHOLD
         } -->
@@ -83,7 +88,8 @@ describe('getDocumentTraceId', () => {
             </head>
             <body>
             </body>
-          </html>`)
+          </html>`),
+        NETWORK_LOAD
       )
     ).toBe(undefined)
   })
@@ -198,3 +204,77 @@ describe('createDocumentTraceData', () => {
 function createDocument(content: string) {
   return new DOMParser().parseFromString(content, 'text/html')
 }
+
+describe('getDocumentTraceDataFromServerTiming', () => {
+  const TRACE_ID = '0af7651916cd43dd8448eb211c80319c'
+  const PARENT_ID = 'b7ad6b7169203331'
+  const SPAN_ID = BigInt(`0x${PARENT_ID}`).toString(10)
+
+  function serverTiming(traceparent = `00-${TRACE_ID}-${PARENT_ID}-01`, name = 'traceparent') {
+    return [
+      { name, description: traceparent },
+      { name: 'dd-trace-time', description: String(getTimeOrigin()) },
+    ]
+  }
+
+  function read(metrics: Array<{ name: string; description: string }>, entry: object = NETWORK_LOAD) {
+    return getDocumentTraceDataFromServerTiming({ ...entry, serverTiming: metrics })
+  }
+
+  it('reads the trace id and the reserved document span id', () => {
+    expect(read(serverTiming())).toEqual({ traceId: TRACE_ID, traceTime: getTimeOrigin(), spanId: SPAN_ID })
+  })
+
+  it('accepts the W3C Trace Context Level 3 `trace` metric name', () => {
+    expect(read(serverTiming(undefined, 'trace'))?.spanId).toBe(SPAN_ID)
+  })
+
+  it('uses the trace context sent right before dd-trace-time', () => {
+    const other = { name: 'traceparent', description: `00-${'1'.repeat(32)}-${'1'.repeat(16)}-01` }
+    expect(read([other, ...serverTiming()])?.traceId).toBe(TRACE_ID)
+    expect(read([...serverTiming(), other])?.traceId).toBe(TRACE_ID)
+  })
+
+  it('ignores a traceparent without dd-trace-time, as other vendors send it with the server span id', () => {
+    expect(read([{ name: 'traceparent', description: `00-${TRACE_ID}-${PARENT_ID}-01` }])).toBeUndefined()
+    expect(read([{ name: 'dd-trace-time', description: '0' }])).toBeUndefined()
+  })
+
+  it('ignores a trace the server did not keep', () => {
+    expect(read(serverTiming(`00-${TRACE_ID}-${PARENT_ID}-00`))).toBeUndefined()
+  })
+
+  it('ignores a malformed or invalid traceparent', () => {
+    expect(read(serverTiming('not-a-traceparent'))).toBeUndefined()
+    expect(read(serverTiming(`00-${TRACE_ID.toUpperCase()}-${PARENT_ID}-01`))).toBeUndefined()
+    expect(read(serverTiming(`00-${'0'.repeat(32)}-${PARENT_ID}-01`))).toBeUndefined()
+    expect(read(serverTiming(`00-${TRACE_ID}-${'0'.repeat(16)}-01`))).toBeUndefined()
+  })
+
+  it('ignores a document served from the browser HTTP cache', () => {
+    expect(read(serverTiming(), { transferSize: 0, decodedBodySize: 1000 })).toBeUndefined()
+  })
+
+  it('accepts a revalidated document, and a browser that does not report transferSize', () => {
+    expect(read(serverTiming(), { transferSize: 300, decodedBodySize: 1000, deliveryType: 'cache' })?.traceId).toBe(
+      TRACE_ID
+    )
+    expect(read(serverTiming(), { decodedBodySize: 1000 })?.traceId).toBe(TRACE_ID)
+  })
+
+  it('takes precedence over meta tags, which are used when the header is outdated', () => {
+    const document = createDocument(
+      `${HTML_DOCTYPE}<html><head><meta name="dd-trace-id" content="foo" /><meta name="dd-trace-time" content="${getTimeOrigin()}" /></head><body></body></html>`
+    )
+    expect(getDocumentTraceContext(document, { ...NETWORK_LOAD, serverTiming: serverTiming() })?.traceId).toBe(TRACE_ID)
+
+    const outdated = [
+      { name: 'traceparent', description: `00-${TRACE_ID}-${PARENT_ID}-01` },
+      { name: 'dd-trace-time', description: String(getTimeOrigin() - INITIAL_DOCUMENT_OUTDATED_TRACE_ID_THRESHOLD) },
+    ]
+    expect(getDocumentTraceContext(document, { ...NETWORK_LOAD, serverTiming: outdated })).toEqual({
+      traceId: 'foo',
+      traceTime: getTimeOrigin(),
+    })
+  })
+})

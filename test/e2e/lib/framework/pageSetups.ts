@@ -37,6 +37,7 @@ export interface SetupOptions {
   callerLocation?: CallerLocation
   mockClock: boolean
   allowWasmUnsafeEval: boolean
+  documentHeaders?: () => Record<string, string>
   salesforceApp: SalesforceApp | undefined
   shopifyApp: boolean
 }

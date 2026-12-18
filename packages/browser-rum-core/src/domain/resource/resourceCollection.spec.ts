@@ -24,7 +24,7 @@ import { validateAndBuildRumConfiguration } from '../configuration'
 import type { RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycle, LifeCycleEventType } from '../lifeCycle'
 import type { RequestCompleteEvent } from '../requestCollection'
-import { getDocumentTraceId } from '../tracing/getDocumentTraceId'
+import { getDocumentTraceContext } from '../tracing/getDocumentTraceId'
 import { createSpanIdentifier, createTraceIdentifier } from '../tracing/identifier'
 import { REQUEST_MATCHING_DELAY, startResourceCollection } from './resourceCollection'
 
@@ -410,7 +410,7 @@ describe('resourceCollection', () => {
 
     describe('and resource is traced', () => {
       it('should collect the initial document navigation entry', () => {
-        replaceMockable(getDocumentTraceId, () => '1234')
+        replaceMockable(getDocumentTraceContext, () => ({ traceId: '1234', traceTime: 0 as TimeStamp }))
         const { triggerOnDomLoaded } = setupResourceCollection({ trackResources: false })
 
         triggerOnDomLoaded()
@@ -418,6 +418,19 @@ describe('resourceCollection', () => {
 
         expect(rawRumEvents.length).toBe(1)
         expect((rawRumEvents[0].rawRumEvent as RawRumResourceEvent)._dd.discarded).toBe(true)
+      })
+
+      it('should use the span id reserved by the server for the initial document', () => {
+        replaceMockable(getDocumentTraceContext, () => ({ traceId: '1234', traceTime: 0 as TimeStamp, spanId: '5678' }))
+        const { triggerOnDomLoaded } = setupResourceCollection({ trackResources: false })
+
+        triggerOnDomLoaded()
+        runTasks()
+
+        const event = rawRumEvents[0].rawRumEvent as RawRumResourceEvent
+        expect(event._dd.trace_id).toBe('1234')
+        expect(event._dd.span_id).toBe('5678')
+        expect(event._dd.rule_psr).toBeUndefined()
       })
 
       it('should collect a resource from a completed XHR request', () => {
@@ -1106,7 +1119,7 @@ describe('resourceCollection', () => {
 
   describe('tracing info', () => {
     it('should be processed from traced initial document', () => {
-      replaceMockable(getDocumentTraceId, () => '1234')
+      replaceMockable(getDocumentTraceContext, () => ({ traceId: '1234', traceTime: 0 as TimeStamp }))
       const { triggerOnDomLoaded } = setupResourceCollection()
 
       triggerOnDomLoaded()

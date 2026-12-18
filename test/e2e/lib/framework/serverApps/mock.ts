@@ -24,7 +24,7 @@ const WASM_MODULE_WITH_SOURCE_MAP = [
 ]
 
 export function createMockServerApp(servers: Servers, setup: string, setupOptions?: SetupOptions): MockServerApp {
-  const { remoteConfiguration, worker, allowWasmUnsafeEval } = setupOptions ?? {}
+  const { remoteConfiguration, worker, allowWasmUnsafeEval, documentHeaders } = setupOptions ?? {}
   const app = express()
   let largeResponseBytesWritten = 0
 
@@ -202,6 +202,9 @@ export function createMockServerApp(servers: Servers, setup: string, setupOption
     )
     if (req.query['js-profiling'] === 'true') {
       res.header('Document-Policy', 'js-profiling')
+    }
+    if (documentHeaders) {
+      res.set(documentHeaders())
     }
     res.send(setup)
     res.end()

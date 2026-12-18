@@ -2,22 +2,64 @@ import { ONE_MINUTE, getTimeOrigin } from '@datadog/js-core/time'
 import type { TimeStamp } from '@datadog/js-core/time'
 import { findCommaSeparatedValue } from '@datadog/browser-core'
 import { isCommentNode, isTextNode } from '../../browser/htmlDomUtils'
+import type { RumPerformanceNavigationTiming } from '../../browser/performanceObservable'
 
-interface DocumentTraceData {
+export interface DocumentTraceData {
   traceId: string
   traceTime: TimeStamp
+  spanId?: string
 }
 
 export const INITIAL_DOCUMENT_OUTDATED_TRACE_ID_THRESHOLD = 2 * ONE_MINUTE
 
-export function getDocumentTraceId(document: Document): string | undefined {
-  const data = getDocumentTraceDataFromMeta(document) || getDocumentTraceDataFromComment(document)
+export function getDocumentTraceContext(
+  document: Document,
+  navigationEntry: Pick<RumPerformanceNavigationTiming, 'serverTiming' | 'transferSize' | 'decodedBodySize'>
+): DocumentTraceData | undefined {
+  return (
+    freshOrUndefined(getDocumentTraceDataFromServerTiming(navigationEntry)) ||
+    freshOrUndefined(getDocumentTraceDataFromMeta(document) || getDocumentTraceDataFromComment(document))
+  )
+}
 
-  if (!data || data.traceTime <= getTimeOrigin() - INITIAL_DOCUMENT_OUTDATED_TRACE_ID_THRESHOLD) {
+function freshOrUndefined(data: DocumentTraceData | undefined) {
+  if (data && data.traceTime > getTimeOrigin() - INITIAL_DOCUMENT_OUTDATED_TRACE_ID_THRESHOLD) {
+    return data
+  }
+}
+
+const TRACEPARENT_REGEXP = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/
+const INVALID_TRACE_ID = '00000000000000000000000000000000'
+const INVALID_SPAN_ID = '0000000000000000'
+
+export function getDocumentTraceDataFromServerTiming(
+  navigationEntry: Pick<RumPerformanceNavigationTiming, 'serverTiming' | 'transferSize' | 'decodedBodySize'>
+): DocumentTraceData | undefined {
+  const serverTiming = navigationEntry.serverTiming
+  if (!serverTiming || (navigationEntry.transferSize === 0 && navigationEntry.decodedBodySize)) {
     return undefined
   }
 
-  return data.traceId
+  for (let i = 1; i < serverTiming.length; i += 1) {
+    const previous = serverTiming[i - 1]
+    if (serverTiming[i].name === 'dd-trace-time' && (previous.name === 'traceparent' || previous.name === 'trace')) {
+      return parseTraceparent(previous.description, serverTiming[i].description)
+    }
+  }
+}
+
+function parseTraceparent(traceparent: string, traceTime: string) {
+  const match = TRACEPARENT_REGEXP.exec(traceparent)
+  if (
+    !match ||
+    match[1] === INVALID_TRACE_ID ||
+    match[2] === INVALID_SPAN_ID ||
+    // eslint-disable-next-line no-bitwise
+    (parseInt(match[3], 16) & 1) === 0
+  ) {
+    return undefined
+  }
+  return createDocumentTraceData(match[1], traceTime, BigInt(`0x${match[2]}`).toString(10))
 }
 
 export function getDocumentTraceDataFromMeta(document: Document): DocumentTraceData | undefined {
@@ -39,17 +81,15 @@ export function getDocumentTraceDataFromComment(document: Document): DocumentTra
 
 export function createDocumentTraceData(
   traceId: string | undefined | null,
-  rawTraceTime: string | undefined | null
+  rawTraceTime: string | undefined | null,
+  spanId?: string
 ): DocumentTraceData | undefined {
   const traceTime = rawTraceTime && (Number(rawTraceTime) as TimeStamp)
   if (!traceId || !traceTime) {
     return undefined
   }
 
-  return {
-    traceId,
-    traceTime,
-  }
+  return spanId ? { traceId, traceTime, spanId } : { traceId, traceTime }
 }
 
 export function findTraceComment(document: Document): string | undefined {

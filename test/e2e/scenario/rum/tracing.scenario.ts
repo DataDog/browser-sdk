@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test'
 import type { IntakeRegistry } from '../../lib/framework'
 import { createTest } from '../../lib/framework'
 
+const DOCUMENT_TRACE_ID = '0af7651916cd43dd8448eb211c80319c'
+const DOCUMENT_SPAN_ID = 'b7ad6b7169203331'
+
 test.describe('tracing', () => {
   createTest('trace xhr')
     .withRum({ service: 'service', allowedTracingUrls: ['LOCATION_ORIGIN'] })
@@ -111,6 +114,19 @@ test.describe('tracing', () => {
       checkRequestHeaders(headers, { withBaggage: false })
       await flushEvents()
       checkTraceAssociatedToRumEvent(intakeRegistry)
+    })
+
+  createTest('use the trace context sent by the server for the initial document')
+    .withRum()
+    .withDocumentHeaders(() => ({
+      'Server-Timing': `traceparent;desc="00-${DOCUMENT_TRACE_ID}-${DOCUMENT_SPAN_ID}-01", dd-trace-time;desc="${Date.now()}"`,
+    }))
+    .run(async ({ intakeRegistry, flushEvents }) => {
+      await flushEvents()
+      const documentEvents = intakeRegistry.rumResourceEvents.filter((event) => event.resource.type === 'document')
+      expect(documentEvents).toHaveLength(1)
+      expect(documentEvents[0]._dd.trace_id).toBe(DOCUMENT_TRACE_ID)
+      expect(documentEvents[0]._dd.span_id).toBe(BigInt(`0x${DOCUMENT_SPAN_ID}`).toString(10))
     })
 
   interface ParsedHeaders {

@@ -72,6 +72,7 @@ describe('getNavigationEntry', () => {
           domInteractive: 0 as RelativeTime,
           loadEventEnd: 32 as RelativeTime,
           responseStart: 6 as RelativeTime,
+          serverTiming: [{ name: 'app', description: 'db' }],
         }),
       ])
 
@@ -108,6 +109,10 @@ describe('getNavigationEntry', () => {
       expect(navigationEntry.domContentLoadedEventEnd).toBe(345 as RelativeTime)
       expect(navigationEntry.domInteractive).toBe(234 as RelativeTime)
       expect(navigationEntry.loadEventEnd).toBe(567 as RelativeTime)
+    })
+
+    it('keeps the Server-Timing metrics of the broken entry', () => {
+      expect(getNavigationEntry().serverTiming).toEqual([{ name: 'app', description: 'db' }])
     })
   })
 })

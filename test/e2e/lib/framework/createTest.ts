@@ -120,6 +120,7 @@ class TestBuilder {
   private testFixture: typeof test = test
   private mockClock = false
   private allowWasmUnsafeEval = false
+  private documentHeaders: (() => Record<string, string>) | undefined = undefined
   private extension: {
     rumConfiguration?: RumInitConfiguration
     logsConfiguration?: LogsInitConfiguration
@@ -170,6 +171,11 @@ class TestBuilder {
 
   withBody(body: string) {
     this.body = body
+    return this
+  }
+
+  withDocumentHeaders(documentHeaders: () => Record<string, string>) {
+    this.documentHeaders = documentHeaders
     return this
   }
 
@@ -347,6 +353,7 @@ class TestBuilder {
       callerLocation: this.callerLocation,
       mockClock: this.mockClock,
       allowWasmUnsafeEval: this.allowWasmUnsafeEval,
+      documentHeaders: this.documentHeaders,
       salesforceApp: this.salesforceApp,
       shopifyApp: this.shopifyApp,
     }
