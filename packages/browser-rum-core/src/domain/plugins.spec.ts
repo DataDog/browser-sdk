@@ -96,7 +96,7 @@ describe('callPluginsOnInit', () => {
 
 describe('callPluginsOnRumStart', () => {
   function createStartRumResult() {
-    return { addEvent: vi.fn(), addError: vi.fn(), sessionManager: createSessionManagerMock() }
+    return { addEvent: vi.fn(), addError: vi.fn(), startBatch: vi.fn(), sessionManager: createSessionManagerMock() }
   }
 
   it('calls onRumStart on each plugin', () => {
@@ -112,6 +112,15 @@ describe('callPluginsOnRumStart', () => {
     })
     expect(plugin1.onRumStart).toHaveBeenCalledWith(expectedOptions)
     expect(plugin2.onRumStart).toHaveBeenCalledWith(expectedOptions)
+  })
+
+  it("gives plugins RUM's startBatch", () => {
+    const plugin = { name: 'a', onRumStart: vi.fn() } satisfies RumPlugin
+    const startRumResult = createStartRumResult()
+
+    callPluginsOnRumStart([plugin], startRumResult)
+
+    expect(plugin.onRumStart.mock.lastCall![0].startBatch).toBe(startRumResult.startBatch)
   })
 
   it('gives plugins only the read-only methods of the session manager', () => {
