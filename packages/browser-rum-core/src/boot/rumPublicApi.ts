@@ -925,6 +925,7 @@ export function makeRumPublicApi(
         context: sanitize(options?.context) as Context,
         resourceKey: options?.resourceKey,
         tracing: options?.tracing,
+        includeInActivity: options?.includeInActivity,
       })
     }),
 

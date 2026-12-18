@@ -5,6 +5,7 @@
     "packages/browser-rum-react/react-router-v6",
     "packages/browser-rum-react/react-router-v7",
     "packages/browser-rum-react/react-router-v8",
+    "packages/browser-rum-react/tanstack-router",
     "packages/browser-rum-vue/vue-router",
     "packages/browser-rum-vue/vue-router-v4"
   ],
@@ -28,8 +29,25 @@
   "hideGenerator": true,
   "includeHierarchySummary": true,
   "navigation": {
-    "includeCategories": true
+    "includeCategories": true,
+    // Keep single-member categories as folders instead of "Category/member" leaves
+    "compactFolders": false
   },
+  // TypeDoc defaults, plus vue for the Nuxt and Vue examples
+  "highlightLanguages": [
+    "bash",
+    "console",
+    "css",
+    "html",
+    "javascript",
+    "json",
+    "jsonc",
+    "json5",
+    "yaml",
+    "tsx",
+    "typescript",
+    "vue"
+  ],
   "packageOptions": {
     "excludeInternal": true,
 
