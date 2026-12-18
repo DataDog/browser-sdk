@@ -49,7 +49,7 @@ import {
   serializeRumConfiguration,
 } from '../domain/configuration'
 import type { ViewOptions } from '../domain/view/trackViews'
-import type { OperationOptions, FailureReason } from '../domain/vital/vitalCollection'
+import type { AddOperationStepVitalOptions, FailureReason } from '../domain/vital/vitalCollection'
 import type { RumPlugin, RumPluginOnInitOptions } from '../domain/plugins'
 import { callPluginsOnInit, callPluginsOnRumStart } from '../domain/plugins'
 import { startTrackingConsentContext } from '../domain/contexts/trackingConsentContext'
@@ -362,7 +362,7 @@ export function createPreStartStrategy(
   const addOperationStepVital = (
     name: string,
     stepType: 'start' | 'end',
-    options?: OperationOptions,
+    options?: AddOperationStepVitalOptions,
     failureReason?: FailureReason,
     startClocks = clocksNow()
   ) => {
@@ -370,7 +370,7 @@ export function createPreStartStrategy(
       startRumResult.addOperationStepVital(
         sanitize(name)!,
         stepType,
-        sanitize(options) as OperationOptions,
+        sanitize(options) as AddOperationStepVitalOptions,
         sanitize(failureReason) as FailureReason | undefined,
         startClocks
       )
