@@ -1238,8 +1238,9 @@ describe('resourceCollection', () => {
       runTasks()
 
       const navigationEntry = getNavigationEntry()
+      const start = Math.min(navigationEntry.startTime, navigationEntry.fetchStart) as RelativeTime
       expect((rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.duration).toBe(
-        toServerDuration(elapsed(navigationEntry.startTime, navigationEntry.responseEnd))
+        toServerDuration(elapsed(start, navigationEntry.responseEnd))
       )
     })
   })
