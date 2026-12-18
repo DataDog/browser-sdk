@@ -6,14 +6,13 @@ import type {
   RumPublicApi,
   RumPluginOnInitOptions,
 } from '@datadog/browser-rum-core'
-import { registerCleanupTask } from '../../../browser-core/test'
+import { registerCleanupTask, waitNextMicrotask } from '../../../browser-core/test'
 import { appendElement } from '../../../browser-rum-core/test'
 import {
   nextjsPlugin,
   startNextjsView,
   startAppRouterView,
-  onRumInit,
-  onRumStart,
+  addNextjsErrorWhenReady,
   onRouterTransitionStart,
   resetNextjsPlugin,
 } from './nextjsPlugin'
@@ -173,60 +172,27 @@ describe('nextjsPlugin', () => {
     expect(plugin.getConfigurationTelemetry()).toEqual({ router: true, integrations: ['nextjs-v16'] })
   })
 
-  describe('lifecycle subscribers', () => {
-    it('calls onRumInit subscribers during onInit', () => {
-      const callbackSpy = vi.fn()
-      const { publicApi } = createPublicApi()
-      onRumInit(callbackSpy)
+  describe('errors', () => {
+    it('delivers errors reported before RUM starts', async () => {
+      const addErrorSpy = vi.fn()
+      const error = { error: new Error('error') } as Parameters<typeof addNextjsErrorWhenReady>[0]
+      addNextjsErrorWhenReady(error)
 
-      expect(callbackSpy).not.toHaveBeenCalled()
+      nextjsPlugin().onRumStart({ addError: addErrorSpy } as unknown as OnRumStartOptions)
+      await waitNextMicrotask()
 
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
-      nextjsPlugin().onInit({
-        publicApi,
-        initConfiguration: INIT_CONFIGURATION,
-      } as RumPluginOnInitOptions)
-
-      expect(callbackSpy).toHaveBeenCalledTimes(1)
-      expect(callbackSpy.mock.lastCall![0]).toBe(publicApi)
+      expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(error)
     })
 
-    it('calls onRumInit subscriber immediately if already initialized', () => {
-      const callbackSpy = vi.fn()
-      const { publicApi } = createPublicApi()
+    it('delivers errors reported after RUM starts right away', async () => {
+      const addErrorSpy = vi.fn()
+      nextjsPlugin().onRumStart({ addError: addErrorSpy } as unknown as OnRumStartOptions)
+      await waitNextMicrotask()
+      const error = { error: new Error('error') } as Parameters<typeof addNextjsErrorWhenReady>[0]
 
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
-      nextjsPlugin().onInit({
-        publicApi,
-        initConfiguration: INIT_CONFIGURATION,
-      } as RumPluginOnInitOptions)
+      addNextjsErrorWhenReady(error)
 
-      onRumInit(callbackSpy)
-
-      expect(callbackSpy).toHaveBeenCalledTimes(1)
-      expect(callbackSpy.mock.lastCall![0]).toBe(publicApi)
-    })
-
-    it('calls onRumStart subscribers during onRumStart', () => {
-      const callbackSpy = vi.fn()
-      const mockAddError = vi.fn()
-      onRumStart(callbackSpy)
-
-      const { plugin } = initPlugin()
-      plugin.onRumStart({ addError: mockAddError } as unknown as OnRumStartOptions)
-
-      expect(callbackSpy).toHaveBeenCalledWith(mockAddError)
-    })
-
-    it('calls onRumStart subscriber immediately if already started', () => {
-      const mockAddError = vi.fn()
-      const { plugin } = initPlugin()
-      plugin.onRumStart({ addError: mockAddError } as unknown as OnRumStartOptions)
-
-      const callbackSpy = vi.fn()
-      onRumStart(callbackSpy)
-
-      expect(callbackSpy).toHaveBeenCalledWith(mockAddError)
+      expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(error)
     })
   })
 })

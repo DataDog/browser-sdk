@@ -1,4 +1,5 @@
-import { buildUrl, globalObject, mockable } from '@datadog/js-core/util'
+import { BufferedObservable, buildUrl, globalObject, mockable } from '@datadog/js-core/util'
+import { callMonitored } from '@datadog/js-core/monitor'
 import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
 import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
 
@@ -15,17 +16,23 @@ type NextjsRouterType = 'app-router' | 'pages-router'
 interface NextjsGlobalObject {
   next?: { version?: string }
 }
-type InitSubscriber = (rumPublicApi: RumPublicApi) => void
-type StartSubscriber = (addError: StartRumResult['addError']) => void
+type NextjsErrorPayload = Parameters<NonNullable<StartRumResult['addError']>>[0]
 
 let globalPublicApi: RumPublicApi | undefined
-let globalAddError: StartRumResult['addError'] | undefined
 let lastNavigationUrl: string | undefined
 let lastStartedAppRouterPathname: string | undefined
 let routerType: NextjsRouterType | undefined
 
-const onRumInitSubscribers: InitSubscriber[] = []
-const onRumStartSubscribers: StartSubscriber[] = []
+// RUM may start late, or never (e.g. if tracking consent is never granted). Until then, buffer plain
+// data rather than callbacks, which would retain the scope they were created in (error info...),
+// and cap the buffer like the core SDK pre-start buffer.
+const BUFFER_LIMIT = 500
+
+let errors: BufferedObservable<NextjsErrorPayload> | undefined
+
+function getErrors() {
+  return (errors ??= new BufferedObservable(BUFFER_LIMIT))
+}
 
 /**
  * Next.js plugin constructor.
@@ -56,17 +63,11 @@ export function nextjsPlugin(): NextjsPlugin {
       globalPublicApi = publicApi
       initConfiguration.trackViewsManually = true
       routerType = mockable(detectNextjsRouterType)()
-
-      for (const subscriber of onRumInitSubscribers) {
-        subscriber(publicApi)
-      }
     },
     onRumStart({ addError }) {
-      globalAddError = addError
       if (addError) {
-        for (const subscriber of onRumStartSubscribers) {
-          subscriber(addError)
-        }
+        getErrors().subscribe((error) => callMonitored(() => addError(error)))
+        getErrors().unbuffer()
       }
     },
     getConfigurationTelemetry() {
@@ -124,27 +125,13 @@ export function onRouterTransitionStart(url: string) {
   lastNavigationUrl = url
 }
 
-export function onRumInit(callback: InitSubscriber) {
-  if (globalPublicApi) {
-    callback(globalPublicApi)
-  } else {
-    onRumInitSubscribers.push(callback)
-  }
-}
-
-export function onRumStart(callback: StartSubscriber) {
-  if (globalAddError) {
-    callback(globalAddError)
-  } else {
-    onRumStartSubscribers.push(callback)
-  }
+export function addNextjsErrorWhenReady(error: NextjsErrorPayload) {
+  getErrors().notify(error)
 }
 
 export function resetNextjsPlugin() {
   globalPublicApi = undefined
-  globalAddError = undefined
-  onRumInitSubscribers.length = 0
-  onRumStartSubscribers.length = 0
+  errors = undefined
   lastNavigationUrl = undefined
   lastStartedAppRouterPathname = undefined
   routerType = undefined
