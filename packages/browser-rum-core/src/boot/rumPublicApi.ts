@@ -50,7 +50,7 @@ import type {
   FailureReason,
 } from '../domain/vital/vitalCollection'
 import type { RumPlugin } from '../domain/plugins'
-import { callPluginsOnRumStart } from '../domain/plugins'
+import { callPluginsOnStart } from '../domain/plugins'
 import type { Hooks } from '../domain/hooks'
 import type { SdkName } from '../domain/contexts/defaultContext'
 import type { ActionOptions } from '../domain/action/trackManualActions'
@@ -170,7 +170,7 @@ export interface RumPublicApi extends PublicApi {
    * Add a plugin after init(), for example from an SDK that loads separately and attaches itself
    * to RUM. The plugin gets the same options as the plugins passed to init(), with these
    * differences:
-   * - It can't abort the initialization: if its `onInit` returns `false`, only its own `onRumStart`
+   * - It can't abort the initialization: if its `onInit` returns `false`, only its own `onStart`
    * is skipped. It shouldn't edit the init configuration, which may already be applied.
    * - If it's added before init() has accepted the configuration, it starts then, and RUM waits for
    * its `onInit` before starting, as for the plugins passed to init().
@@ -778,7 +778,7 @@ export function makeRumPublicApi(
 
       strategy = createPostStartStrategy(strategy, startRumResult)
 
-      callPluginsOnRumStart(configuration.plugins, {
+      callPluginsOnStart(configuration.plugins, {
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
         sessionManager,

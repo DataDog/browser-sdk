@@ -73,6 +73,7 @@ export function angularPlugin(configuration: AngularPluginConfiguration = {}): R
         initConfiguration.trackViewsManually = true
       }
     },
+    // Keep onRumStart until the next major: RUM Browser SDK v7.21 and older don't call onStart
     onRumStart({ addError }) {
       if (addError) {
         getErrors().subscribe((error) => callMonitored(() => addError(error)))

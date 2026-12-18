@@ -8,14 +8,14 @@ import { createTest } from '../../lib/framework'
 
 declare global {
   interface Window {
-    TEST_PLUGIN: Parameters<NonNullable<RumPlugin['onRumStart']>>[0]
+    TEST_PLUGIN: Parameters<NonNullable<RumPlugin['onStart']>>[0]
   }
 }
 
 function createPlugin(): RumPlugin {
   return {
     name: 'test-plugin',
-    onRumStart: (options) => {
+    onStart: (options) => {
       window.TEST_PLUGIN = options
     },
   }
@@ -84,7 +84,7 @@ const mockPartialEvents: AllowedRawRumEvent[] = [
   },
 ] as const
 
-test.describe('onRumStart', () => {
+test.describe('onStart', () => {
   for (const partialEvent of mockPartialEvents) {
     createTest(`addEvent can send ${partialEvent.type} events`)
       .withRum({ plugins: [createPlugin()] })

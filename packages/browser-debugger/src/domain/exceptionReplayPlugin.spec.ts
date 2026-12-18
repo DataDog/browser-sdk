@@ -22,7 +22,13 @@ describe('exceptionReplayPlugin', () => {
     isSessionTracked = true,
     rumStarted = true,
     isTrackingConsentGranted = true,
-  }: { isSessionTracked?: boolean; rumStarted?: boolean; isTrackingConsentGranted?: boolean } = {}) {
+    startHook = 'onStart',
+  }: {
+    isSessionTracked?: boolean
+    rumStarted?: boolean
+    isTrackingConsentGranted?: boolean
+    startHook?: 'onStart' | 'onRumStart'
+  } = {}) {
     const registerAssembleEventHook = vi.fn()
     const registerEventCollectedHook = vi.fn()
     const plugin = exceptionReplayPlugin()
@@ -33,7 +39,7 @@ describe('exceptionReplayPlugin', () => {
       registerEventCollectedHook,
     })
     if (rumStarted) {
-      plugin.onRumStart()
+      plugin[startHook]()
     }
     assembleHook = registerAssembleEventHook.mock.lastCall![0]
     eventCollectedHook = registerEventCollectedHook.mock.lastCall![0]
@@ -124,6 +130,13 @@ describe('exceptionReplayPlugin', () => {
 
   it('should not capture errors in sessions that RUM does not track', () => {
     initPlugin({ isSessionTracked: false })
+    const error = catchError(throwingFunction)
+
+    expect(assemble('error', error)).toBe(SKIPPED)
+  })
+
+  it('should not capture errors in untracked sessions with a RUM Browser SDK that only calls onRumStart', () => {
+    initPlugin({ isSessionTracked: false, startHook: 'onRumStart' })
     const error = catchError(throwingFunction)
 
     expect(assemble('error', error)).toBe(SKIPPED)

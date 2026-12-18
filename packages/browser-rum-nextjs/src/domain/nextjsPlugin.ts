@@ -32,6 +32,7 @@ export function nextjsPlugin(): NextjsPlugin {
         subscriber(publicApi)
       }
     },
+    // Keep onRumStart until the next major: RUM Browser SDK v7.21 and older don't call onStart
     onRumStart({ addError }) {
       globalAddError = addError
       if (addError) {
