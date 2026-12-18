@@ -93,6 +93,8 @@ Always use latest stable versions for new dependencies. Check with:
 npm view <package>@latest version
 ```
 
+Yarn only resolves npm versions published at least 7 days ago (`npmMinimalAgeGate` in `.yarnrc.yml`, aligned with Renovate's `minimumReleaseAge`). `yarn add <package>` picks the newest version older than 7 days, and an exact pin on a younger version fails with "All versions satisfying ... are quarantined". For an urgent fix (for example a security patch), add the package to `npmPreapprovedPackages` in `.yarnrc.yml` in the same PR, so reviewers see the exception.
+
 ## RUM Events Schema Management
 
 Types auto-generated from [rum-events-format](https://github.com/DataDog/rum-events-format) (Yarn GitHub dependency) → `src/rumEvent.types.ts` (committed).
