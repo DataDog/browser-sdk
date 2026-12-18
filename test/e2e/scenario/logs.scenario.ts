@@ -1,7 +1,7 @@
-import { DEFAULT_REQUEST_ERROR_RESPONSE_LENGTH_LIMIT } from '@datadog/browser-logs/src/domain/networkError/networkErrorCollection'
 import { ONE_HOUR, ONE_MINUTE } from '@datadog/js-core/time'
 import { SESSION_EXPIRATION_DELAY } from '@datadog/browser-core'
 import { test, expect } from '@playwright/test'
+import { DEFAULT_REQUEST_ERROR_RESPONSE_LENGTH_LIMIT } from '../../../packages/browser-logs/src/domain/networkError/networkErrorCollection'
 import { createTest, createWorker, html, npmSetup } from '../lib/framework'
 import { APPLICATION_ID } from '../lib/helpers/configuration'
 
