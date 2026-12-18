@@ -30,6 +30,21 @@
   "navigation": {
     "includeCategories": true
   },
+  // TypeDoc defaults, plus vue for the Nuxt and Vue examples
+  "highlightLanguages": [
+    "bash",
+    "console",
+    "css",
+    "html",
+    "javascript",
+    "json",
+    "jsonc",
+    "json5",
+    "yaml",
+    "tsx",
+    "typescript",
+    "vue"
+  ],
   "packageOptions": {
     "excludeInternal": true,
 
