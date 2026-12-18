@@ -77,6 +77,59 @@ function getPackageSize(packageName: string): BundleSizes {
   return bundleSizes
 }
 
+// The Salesforce and Shopify Profiler and Recorder chunks are almost the same as the RUM chunks.
+// Do not report them.
+const redundantBundleNameBaseNames = new Map<string, string>([
+  ['rum_salesforce_profiler', 'rum_profiler'],
+  ['rum_salesforce_recorder', 'rum_recorder'],
+  ['rum_shopify_profiler', 'rum_profiler'],
+  ['rum_shopify_recorder', 'rum_recorder'],
+])
+
+export function isReportedBundleName(name: string): boolean {
+  return !redundantBundleNameBaseNames.has(name)
+}
+
+// Returns the name of the RUM chunk that a chunk copy duplicates, for example
+// `rum_salesforce_recorder` -> `rum_recorder`.
+export function getRedundantBundleNameBaseName(name: string): string | undefined {
+  return redundantBundleNameBaseNames.get(name)
+}
+
+export interface BundleSizeEntry {
+  name: string
+  value: number
+}
+
+export interface ChunkCopySizeDifference {
+  chunkCopy: BundleSizeEntry
+  rumChunk: BundleSizeEntry
+}
+
+// A chunk copy with a size difference larger than this is not a copy anymore: the derived bundle
+// kept the chunk code in its main bundle.
+const CHUNK_COPY_SIZE_DIFFERENCE_THRESHOLD = 0.01
+
+// Returns each chunk copy whose size differs by more than 1% from the size of the RUM chunk in
+// the same build. The RUM chunk is the reference of the comparison.
+export function getChunkCopiesWithSizeDifference(bundleSizes: BundleSizeEntry[]): ChunkCopySizeDifference[] {
+  const chunkCopiesWithSizeDifference: ChunkCopySizeDifference[] = []
+  for (const chunkCopy of bundleSizes) {
+    const rumChunkName = getRedundantBundleNameBaseName(chunkCopy.name)
+    if (!rumChunkName) {
+      continue
+    }
+    const rumChunk = bundleSizes.find(({ name }) => name === rumChunkName)
+    if (!rumChunk) {
+      continue
+    }
+    if (Math.abs((chunkCopy.value - rumChunk.value) / rumChunk.value) > CHUNK_COPY_SIZE_DIFFERENCE_THRESHOLD) {
+      chunkCopiesWithSizeDifference.push({ chunkCopy, rumChunk })
+    }
+  }
+  return chunkCopiesWithSizeDifference
+}
+
 export function calculateBundleSizes(): BundleSizes {
   const bundleSizes: BundleSizes = {}
 
