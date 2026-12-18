@@ -7,6 +7,7 @@
 // @public
 export class BufferedObservable<T> extends Observable<T> {
     constructor(maxBufferSize: number, onDrop?: ((count: number, keptValues: readonly T[]) => void) | undefined);
+    get items(): readonly T[];
     notify(data: T): void;
     subscribe(observer: Observer<T>): Subscription;
     unbuffer(): void;
@@ -175,9 +176,14 @@ export function getType(value: unknown): "string" | "number" | "bigint" | "boole
 export const globalConsole: Console;
 
 // @public
-export interface GlobalObject extends Omit<typeof globalThis, 'navigator' | 'queueMicrotask' | 'cookieStore' | 'Profiler' | 'window'> {
+export interface GlobalObject extends Omit<typeof globalThis, 'navigator' | 'queueMicrotask' | 'cookieStore' | 'Profiler' | 'window' | 'process'> {
     cookieStore?: CookieStore_2;
     navigator?: Navigator_2;
+    process?: {
+        versions?: {
+            node?: string;
+        };
+    };
     Profiler?: ProfilerConstructor;
     queueMicrotask?: typeof queueMicrotask;
     window?: Window;
@@ -191,6 +197,9 @@ export function isIndexableObject(value: unknown): value is Record<any, unknown>
 
 // @public
 export function isMatchOption(value: unknown): value is string | RegExp | ((value: string) => boolean);
+
+// @public
+export function isNodeLikeEnvironment(): boolean;
 
 // @public
 export function isPercentage(value: unknown): value is number;
