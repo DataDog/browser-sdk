@@ -5,6 +5,7 @@
     "packages/browser-rum-react/react-router-v6",
     "packages/browser-rum-react/react-router-v7",
     "packages/browser-rum-react/react-router-v8",
+    "packages/browser-rum-react/tanstack-router",
     "packages/browser-rum-vue/vue-router",
     "packages/browser-rum-vue/vue-router-v4"
   ],
