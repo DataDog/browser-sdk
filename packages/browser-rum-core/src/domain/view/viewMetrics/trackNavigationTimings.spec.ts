@@ -13,6 +13,7 @@ const FAKE_NAVIGATION_ENTRY: RelevantNavigationTiming = {
   domContentLoadedEventEnd: 345 as RelativeTime,
   domInteractive: 234 as RelativeTime,
   loadEventEnd: 567 as RelativeTime,
+  fetchStart: 12 as RelativeTime,
   responseStart: 123 as RelativeTime,
 }
 
@@ -21,6 +22,7 @@ const FAKE_INCOMPLETE_NAVIGATION_ENTRY: RelevantNavigationTiming = {
   domContentLoadedEventEnd: 0 as RelativeTime,
   domInteractive: 0 as RelativeTime,
   loadEventEnd: 0 as RelativeTime,
+  fetchStart: 0 as RelativeTime,
   responseStart: 0 as RelativeTime,
 }
 
@@ -57,6 +59,32 @@ describe('trackNavigationTimings', () => {
     replaceMockable(getNavigationEntry, () => ({
       ...FAKE_NAVIGATION_ENTRY,
       responseStart: -1 as RelativeTime,
+    }))
+    ;({ stop } = trackNavigationTimings(navigationTimingsCallback))
+
+    clock.tick(0)
+
+    expect(navigationTimingsCallback.mock.lastCall![0].firstByte).toBeUndefined()
+  })
+
+  it('reports "firstByte" from "fetchStart" if navigation timings are before the time origin', () => {
+    replaceMockable(getNavigationEntry, () => ({
+      ...FAKE_NAVIGATION_ENTRY,
+      fetchStart: -9 as RelativeTime,
+      responseStart: -5 as RelativeTime,
+    }))
+    ;({ stop } = trackNavigationTimings(navigationTimingsCallback))
+
+    clock.tick(0)
+
+    expect(navigationTimingsCallback.mock.lastCall![0].firstByte).toBe(4 as Duration)
+  })
+
+  it('does not report "firstByte" if "responseStart" is before "fetchStart"', () => {
+    replaceMockable(getNavigationEntry, () => ({
+      ...FAKE_NAVIGATION_ENTRY,
+      fetchStart: -5 as RelativeTime,
+      responseStart: -9 as RelativeTime,
     }))
     ;({ stop } = trackNavigationTimings(navigationTimingsCallback))
 
