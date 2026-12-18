@@ -87,6 +87,11 @@
         },
         {
           "type": "json",
+          "path": "packages/browser-plugin-logs/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
           "path": "packages/browser-plugin-wasm/package.json",
           "jsonpath": "$.version"
         },

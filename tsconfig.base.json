@@ -52,6 +52,7 @@
 
       "@datadog/browser-debugger": ["./packages/browser-debugger/src/entries/main"],
 
+      "@datadog/browser-plugin-logs": ["./packages/browser-plugin-logs/src/entries/main"],
       "@datadog/browser-plugin-wasm": ["./packages/browser-plugin-wasm/src"],
 
       "@datadog/js-core/assembly": ["./packages/js-core/src/entries/assembly"],
