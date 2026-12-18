@@ -957,6 +957,7 @@ describe('preStartRum', () => {
       const startRumResult = {
         addEvent: noop,
         addError: noop,
+        startBatch: noop,
         sessionManager: createSessionManagerMock(),
       } as unknown as StartRumResult
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
@@ -971,6 +972,7 @@ describe('preStartRum', () => {
       expect(plugin.onRumStart).toHaveBeenCalledExactlyOnceWith({
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        startBatch: startRumResult.startBatch,
         sessionManager: {
           findSession: startRumResult.sessionManager.findSession,
           findTrackedSession: startRumResult.sessionManager.findTrackedSession,
