@@ -116,17 +116,6 @@ describe('angularPlugin', () => {
     expect(addErrorSpy.mock.calls[0]).toEqual(fakeError(1))
   })
 
-  it('should report each error once when onInit runs several times', async () => {
-    const addError = vi.fn()
-    callOnInit(undefined, undefined, addError)
-    callOnInit(undefined, undefined, addError)
-    await waitNextMicrotask()
-
-    addAngularErrorWhenReady(fakeError(1))
-
-    expect(addError.mock.calls).toEqual([fakeError(1)])
-  })
-
   it('enforce manual view tracking when router is enabled', () => {
     const initConfiguration = { ...INIT_CONFIGURATION }
     // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin

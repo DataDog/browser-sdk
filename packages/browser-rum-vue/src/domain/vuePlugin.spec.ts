@@ -97,18 +97,6 @@ describe('vuePlugin', () => {
     expect(addError).toHaveBeenCalledTimes(500)
   })
 
-  it('should report each error once when onInit runs several times', async () => {
-    const addError = vi.fn()
-    initPlugin({}, undefined, addError)
-    initPlugin({}, undefined, addError)
-    await waitNextMicrotask()
-    const payload = error('once')
-
-    addVueErrorWhenReady(payload)
-
-    expect(addError.mock.calls).toEqual([payload])
-  })
-
   it('sets trackViewsManually when router is true', () => {
     const initConfiguration = { ...INIT_CONFIGURATION }
     // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin

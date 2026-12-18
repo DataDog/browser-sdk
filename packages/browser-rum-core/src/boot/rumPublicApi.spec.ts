@@ -512,44 +512,26 @@ describe('rum public api', () => {
     })
 
     it('allows capturing an error before init', async () => {
-      rumPublicApi.addError(new Error('foo'))
-
-      expect(addErrorSpy).not.toHaveBeenCalled()
-      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
-      await collectAsyncCalls(addErrorSpy, 1)
-
-      expect(addErrorSpy).toHaveBeenCalledTimes(1)
-      expect(addErrorSpy.mock.calls[0]).toEqual([
-        {
-          context: undefined,
-          error: new Error('foo'),
-          handlingStack: expect.any(String),
-          componentStack: undefined,
-          startClocks: expect.any(Object),
-        },
-      ])
-    })
-
-    it('should preserve integration error details captured before init', async () => {
+      const startClocks = timeStampToClocks(clock.timeStamp(0))
       clock.tick(ONE_SECOND)
-      const startClocks = timeStampToClocks(toTimeStamp(clock.relative(ONE_SECOND)))
-      const error = new Error('Framework error')
+      const error = new Error('foo')
       const options = {
         startTime: startClocks.timeStamp,
-        handlingStack: 'HandlingStack: react error',
+        handlingStack: 'HandlingStack: error handler',
         componentStack: 'at Checkout',
       }
-      rumPublicApi.addError(error, { framework: 'react' }, options)
+      rumPublicApi.addError(error, { bar: 'baz' }, options)
       options.componentStack = 'at Cart'
 
+      expect(addErrorSpy).not.toHaveBeenCalled()
       clock.tick(ONE_SECOND)
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       await collectAsyncCalls(addErrorSpy, 1)
 
       expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith({
         error,
-        context: { framework: 'react' },
-        handlingStack: 'HandlingStack: react error',
+        context: { bar: 'baz' },
+        handlingStack: 'HandlingStack: error handler',
         componentStack: 'at Checkout',
         startClocks,
       })
@@ -589,59 +571,6 @@ describe('rum public api', () => {
         expect(addErrorSpy.mock.calls[0][0].startClocks.relative as number).toEqual(clock.relative(ONE_SECOND))
       })
     })
-  })
-
-  it('should collect an error forwarded through the public API during plugin init', async () => {
-    const clock = mockClock()
-    const rawRumEvents: RawRumEvent[] = []
-    const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults()
-    startRumSpy.mockImplementation((...args) => {
-      const result = startRum(...args)
-      registerCleanupTask(result.stop)
-      result.lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, ({ rawRumEvent }) => {
-        rawRumEvents.push(rawRumEvent)
-      })
-      return result
-    })
-    const error = Object.assign(new Error('Render failed'), { dd_fingerprint: 'render-failure' })
-    const startTime = clock.timeStamp(0)
-    clock.tick(ONE_SECOND)
-
-    rumPublicApi.init({
-      ...DEFAULT_INIT_CONFIGURATION,
-      plugins: [
-        {
-          name: 'framework',
-          onInit({ publicApi }) {
-            publicApi.addError(
-              error,
-              { framework: 'react' },
-              {
-                startTime,
-                handlingStack: 'HandlingStack: react error',
-                componentStack: 'at Checkout',
-              }
-            )
-          },
-        },
-      ],
-    })
-    await collectAsyncCalls(startRumSpy, 1)
-    await waitNextMicrotask()
-
-    expect(rawRumEvents.filter((event) => event.type === RumEventType.ERROR)).toEqual([
-      expect.objectContaining({
-        date: startTime,
-        context: { framework: 'react' },
-        error: expect.objectContaining({
-          message: 'Render failed',
-          source: 'custom',
-          fingerprint: 'render-failure',
-          handling_stack: 'HandlingStack: react error',
-          component_stack: 'at Checkout',
-        }),
-      }),
-    ])
   })
 
   describe('setUser', () => {

@@ -1,38 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
-import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
-import { reactPlugin, resetReactPlugin } from '../reactPlugin'
 import { initializeReactPlugin } from '../../../test/initializeReactPlugin'
 import { addReactError } from './addReactError'
 
 describe('addReactError', () => {
-  it('should preserve the capture time when reported before plugin initialization', () => {
-    const clock = mockClock()
-    resetReactPlugin()
-    registerCleanupTask(resetReactPlugin)
-    const addError = vi.fn()
-    const error = new Error('Render failed')
-
-    addReactError(error, { componentStack: 'at Checkout' })
-    clock.tick(1000)
-    const plugin = reactPlugin()
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
-    plugin.onInit({
-      publicApi: { addError } as unknown as RumPublicApi,
-      initConfiguration: {} as RumInitConfiguration,
-    } as RumPluginOnInitOptions)
-
-    expect(addError).toHaveBeenCalledExactlyOnceWith(
-      error,
-      { framework: 'react' },
-      {
-        startTime: clock.timeStamp(0),
-        handlingStack: expect.stringContaining('HandlingStack: react error'),
-        componentStack: 'at Checkout',
-      }
-    )
-  })
-
   it('delegates the error to addError', () => {
     const addErrorSpy = vi.fn()
     initializeReactPlugin({

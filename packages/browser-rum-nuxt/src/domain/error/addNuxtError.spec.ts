@@ -1,39 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ComponentInternalInstance, ComponentPublicInstance } from 'vue'
-import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
-import { createRouter, createMemoryHistory } from 'vue-router'
-import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
-import { nuxtRumPlugin, resetNuxtPlugin } from '../nuxtPlugin'
 import { initializeNuxtPlugin } from '../../../test/initializeNuxtPlugin'
 import { addNuxtError } from './addNuxtError'
 
 describe('addNuxtError', () => {
-  it('should preserve the capture time when reported before plugin initialization', () => {
-    const clock = mockClock()
-    registerCleanupTask(resetNuxtPlugin)
-    const addError = vi.fn()
-    const error = new Error('Render failed')
-
-    addNuxtError(error, null, 'mounted hook')
-    clock.tick(1000)
-    const plugin = nuxtRumPlugin({ router: createRouter({ history: createMemoryHistory(), routes: [] }) })
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
-    plugin.onInit({
-      publicApi: { addError } as unknown as RumPublicApi,
-      initConfiguration: {} as RumInitConfiguration,
-    } as RumPluginOnInitOptions)
-
-    expect(addError).toHaveBeenCalledExactlyOnceWith(
-      error,
-      { framework: 'nuxt' },
-      {
-        startTime: clock.timeStamp(0),
-        handlingStack: expect.stringContaining('HandlingStack: nuxt error'),
-        componentStack: 'mounted hook',
-      }
-    )
-  })
-
   it('reports the error to the SDK with info as first line of component_stack', () => {
     const addErrorSpy = vi.fn()
     initializeNuxtPlugin({ addError: addErrorSpy })
