@@ -4,6 +4,12 @@ import { clocksNow } from '@datadog/js-core/time'
 import { callMonitored } from '@datadog/js-core/monitor'
 import { createHandlingStack } from '@datadog/browser-core'
 
+/**
+ * The subset of the Nuxt app instance (as returned by `useNuxtApp()`) used by the plugin, mainly to
+ * report errors automatically.
+ *
+ * @category Main
+ */
 export interface NuxtApp {
   vueApp: App
   versions?: { nuxt?: string }

@@ -3,6 +3,12 @@ import type { RouterOptions, Router } from 'vue-router'
 import { startVueViewWhenReady } from '../vuePlugin'
 import { computeViewName } from './startVueRouterView'
 
+/**
+ * Use this function in place of `vue-router` `createRouter`. Every time a route is
+ * rendered, a new RUM view is created.
+ *
+ * @see https://router.vuejs.org/api/interfaces/RouterOptions.html
+ */
 export function createRouter(options: RouterOptions): Router {
   const router = originalCreateRouter(options)
 
