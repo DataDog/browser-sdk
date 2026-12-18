@@ -20,6 +20,7 @@
       "@datadog/browser-core": ["./packages/browser-core/src"],
 
       "@datadog/browser-logs": ["./packages/browser-logs/src/entries/main"],
+      "@datadog/browser-logs/internal": ["./packages/browser-logs/src/entries/internal"],
 
       "@datadog/browser-rum-core": ["./packages/browser-rum-core/src"],
 

@@ -57,6 +57,7 @@ const packagesWithoutSideEffect = new Set([
   '@datadog/js-core/dom',
   '@datadog/browser-core',
   '@datadog/browser-rum-core',
+  '@datadog/browser-logs/internal',
   '@datadog/browser-rum-react/internal',
   'react',
   'react-router-dom',
