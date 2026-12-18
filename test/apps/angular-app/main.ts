@@ -1,7 +1,15 @@
 import 'zone.js'
 import { Component, inject } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
-import { provideRouter, RouterOutlet, RouterLink, ActivatedRoute, type Routes } from '@angular/router'
+import {
+  provideRouter,
+  defaultUrlMatcher,
+  RouterOutlet,
+  RouterLink,
+  ActivatedRoute,
+  type Routes,
+  type UrlMatcher,
+} from '@angular/router'
 import { NgIf } from '@angular/common'
 import { datadogRum } from '@datadog/browser-rum'
 import { angularPlugin, provideDatadogRouter, provideDatadogErrorHandler } from '@datadog/browser-rum-angular'
@@ -32,6 +40,7 @@ if (window.RUM_CONTEXT) {
     <a routerLink="/error-test">Go to Error Test</a><br />
     <a routerLink="/parent/nested">Go to Nested Route</a><br />
     <a routerLink="/unknown/page">Go to Wildcard Route</a><br />
+    <a routerLink="/foo/p/42">Go to Matcher Route</a><br />
     <button id="throw-error" (click)="throwError()">Throw Error</button>
     <button id="throw-error-with-context" (click)="throwErrorWithContext()">Throw Error With Context</button>
   `,
@@ -109,6 +118,21 @@ class NestedRouteComponent {}
 class WildcardRouteComponent {}
 
 @Component({
+  selector: 'app-matcher-route',
+  standalone: true,
+  imports: [RouterLink],
+  template: `
+    <h1>Matcher Route</h1>
+    <a routerLink="/">Back to Home</a>
+  `,
+})
+class MatcherRouteComponent {}
+
+// Matcher route equivalent to `path: ':name/p/:code'`
+const customMatcher: UrlMatcher = (segments, group, route) =>
+  defaultUrlMatcher(segments, group, { ...route, path: ':name/p/:code' })
+
+@Component({
   selector: 'app-root',
   standalone: true,
   imports: [RouterOutlet],
@@ -125,6 +149,7 @@ const routes: Routes = [
   { path: 'guides/:slug', component: GuidesRouteComponent },
   { path: 'error-test', component: ErrorTestRouteComponent },
   { path: 'parent', loadChildren: () => Promise.resolve(nestedRoutes) },
+  { matcher: customMatcher, component: MatcherRouteComponent },
   { path: '**', component: WildcardRouteComponent },
 ]
 
