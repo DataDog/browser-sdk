@@ -51,6 +51,8 @@ export interface OperationOptions extends VitalOptions {
 /** @deprecated Use {@link OperationOptions} instead. */
 export type FeatureOperationOptions = OperationOptions
 
+export type AddOperationStepVitalOptions = Omit<OperationOptions, 'stepTime'> & { handlingStack?: string }
+
 export type FailureReason = 'error' | 'abandoned' | 'other'
 
 /**
@@ -119,7 +121,7 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
   function addOperationStepVital(
     name: string,
     stepType: 'start' | 'end',
-    options?: OperationOptions & { handlingStack?: string },
+    options?: AddOperationStepVitalOptions,
     failureReason?: FailureReason,
     startClocks = clocksNow()
   ) {
