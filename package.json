@@ -49,7 +49,7 @@
     "@eslint/js": "10.0.1",
     "@microsoft/api-extractor": "7.61.0",
     "@oxc-project/runtime": "0.162.0",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.0",
     "@salesforce/cli": "2.162.6",
     "@types/busboy": "1.5.5",
     "@types/chrome": "0.3.10",
@@ -103,7 +103,7 @@
   },
   "volta": {
     "node": "26.13.1",
-    "yarn": "4.18.1"
+    "yarn": "4.19.0"
   },
-  "packageManager": "yarn@4.18.1"
+  "packageManager": "yarn@4.19.0"
 }
