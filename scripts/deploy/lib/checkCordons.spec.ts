@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { afterEach, before, beforeEach, describe, it, mock, type Mock } from 'node:test'
 import { mockModule } from './testHelpers.ts'
@@ -245,6 +247,61 @@ describe('checkCordons', () => {
 
       assert.equal(cordoned.size, 0)
       assert.match(warnings(), /Failed to check cordons/)
+    })
+  })
+
+  describe('findActiveCordons', () => {
+    it('should return the active cordons of the targets, once each', async () => {
+      const { findActiveCordons } = await import('./checkCordons.ts')
+      mockCordonResponses({
+        '/v2/datacenters/us1.prod.dog/cordons': { cordons: [US1_DATACENTER_CORDON, PROD_ENVIRONMENT_CORDON] },
+        '/v2/environments/prod/cordons': { cordons: [PROD_ENVIRONMENT_CORDON] },
+      })
+
+      const cordons = await findActiveCordons([
+        { type: 'datacenter', name: 'us1.prod.dog' },
+        { type: 'environment', name: 'prod' },
+      ])
+
+      assert.deepEqual(cordons, [US1_DATACENTER_CORDON, PROD_ENVIRONMENT_CORDON])
+    })
+
+    it('should return an empty list when OVERRIDE_CORDON is set', async () => {
+      const { findActiveCordons } = await import('./checkCordons.ts')
+      process.env.OVERRIDE_CORDON = 'https://example.com/incident-123'
+      mockCordonResponses({ '/v2/datacenters/us1.prod.dog/cordons': { cordons: [US1_DATACENTER_CORDON] } })
+
+      assert.deepEqual(await findActiveCordons([{ type: 'datacenter', name: 'us1.prod.dog' }]), [])
+    })
+  })
+
+  describe('cordon skip file', () => {
+    let previousCwd: string
+    let tempDir: string
+
+    beforeEach(() => {
+      previousCwd = process.cwd()
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cordon-skip-'))
+      process.chdir(tempDir)
+    })
+
+    afterEach(() => {
+      process.chdir(previousCwd)
+      fs.rmSync(tempDir, { recursive: true, force: true })
+    })
+
+    it('should read back the cordons written by writeCordonSkip', async () => {
+      const { readCordonSkip, writeCordonSkip } = await import('./checkCordons.ts')
+
+      writeCordonSkip([US1_DATACENTER_CORDON])
+
+      assert.deepEqual(readCordonSkip(), [US1_DATACENTER_CORDON])
+    })
+
+    it('should return undefined when the job was not skipped', async () => {
+      const { readCordonSkip } = await import('./checkCordons.ts')
+
+      assert.equal(readCordonSkip(), undefined)
     })
   })
 
