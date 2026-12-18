@@ -1,13 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { version as reactVersion } from 'react'
-import { toMajorVersionIntegration } from '@datadog/browser-core'
+import { display, toMajorVersionIntegration } from '@datadog/browser-core'
+import { waitNextMicrotask } from '@datadog/browser-core/test'
 import type {
   OnRumStartOptions,
   RumInitConfiguration,
   RumPluginOnInitOptions,
   RumPublicApi,
 } from '@datadog/browser-rum-core'
-import { onRumInit, onRumStart, reactPlugin, resetReactPlugin, setReactRouterType } from './reactPlugin'
+import {
+  addReactErrorWhenReady,
+  addReactInitItemWhenReady,
+  reactPlugin,
+  resetReactPlugin,
+  setReactRouterType,
+} from './reactPlugin'
+import type { ReactErrorPayload } from './reactPlugin'
 
 const PUBLIC_API = {} as RumPublicApi
 const INIT_CONFIGURATION = {} as RumInitConfiguration
@@ -26,40 +34,6 @@ describe('reactPlugin', () => {
         onRumStart: expect.any(Function),
       })
     )
-  })
-
-  it('calls callbacks registered with onReactPluginInit during onInit', () => {
-    const callbackSpy = vi.fn()
-    const pluginConfiguration = {}
-    onRumInit(callbackSpy)
-
-    expect(callbackSpy).not.toHaveBeenCalled()
-
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
-    reactPlugin(pluginConfiguration).onInit({
-      publicApi: PUBLIC_API,
-      initConfiguration: INIT_CONFIGURATION,
-    } as RumPluginOnInitOptions)
-
-    expect(callbackSpy).toHaveBeenCalledTimes(1)
-    expect(callbackSpy.mock.lastCall![0]).toBe(pluginConfiguration)
-    expect(callbackSpy.mock.lastCall![1]).toBe(PUBLIC_API)
-  })
-
-  it('calls callbacks immediately if onInit was already invoked', () => {
-    const callbackSpy = vi.fn()
-    const pluginConfiguration = {}
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
-    reactPlugin(pluginConfiguration).onInit({
-      publicApi: PUBLIC_API,
-      initConfiguration: INIT_CONFIGURATION,
-    } as RumPluginOnInitOptions)
-
-    onRumInit(callbackSpy)
-
-    expect(callbackSpy).toHaveBeenCalledTimes(1)
-    expect(callbackSpy.mock.lastCall![0]).toBe(pluginConfiguration)
-    expect(callbackSpy.mock.lastCall![1]).toBe(PUBLIC_API)
   })
 
   it('enforce manual view tracking when router is enabled', () => {
@@ -99,23 +73,88 @@ describe('reactPlugin', () => {
     })
   })
 
-  it('calls onRumStart subscribers during onRumStart', () => {
-    const callbackSpy = vi.fn()
-    const addErrorSpy = vi.fn()
-    onRumStart(callbackSpy)
+  describe('data reported before the plugin is ready', () => {
+    function createPublicApi() {
+      return { startView: vi.fn(), addDurationVital: vi.fn() }
+    }
 
-    reactPlugin().onRumStart({ addError: addErrorSpy } as unknown as OnRumStartOptions)
+    function callOnInit(plugin: ReturnType<typeof reactPlugin>, publicApi: ReturnType<typeof createPublicApi>) {
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
+      plugin.onInit({
+        publicApi: publicApi as unknown as RumPublicApi,
+        initConfiguration: { ...INIT_CONFIGURATION },
+      } as RumPluginOnInitOptions)
+    }
 
-    expect(callbackSpy).toHaveBeenCalledWith(addErrorSpy)
-  })
+    it('delivers views and vitals once onInit runs, in order', async () => {
+      const publicApi = createPublicApi()
+      addReactInitItemWhenReady({ type: 'view', name: '/a' })
+      addReactInitItemWhenReady({ type: 'durationVital', args: ['vital', { startTime: 0, duration: 1 }] })
 
-  it('calls onRumStart subscribers immediately if already started', () => {
-    const addErrorSpy = vi.fn()
-    reactPlugin().onRumStart({ addError: addErrorSpy } as unknown as OnRumStartOptions)
+      callOnInit(reactPlugin({ router: true }), publicApi)
+      await waitNextMicrotask()
 
-    const callbackSpy = vi.fn()
-    onRumStart(callbackSpy)
+      expect(publicApi.startView).toHaveBeenCalledExactlyOnceWith('/a')
+      expect(publicApi.addDurationVital).toHaveBeenCalledExactlyOnceWith('vital', { startTime: 0, duration: 1 })
+    })
 
-    expect(callbackSpy).toHaveBeenCalledWith(addErrorSpy)
+    it('delivers views added after onInit right away', async () => {
+      const publicApi = createPublicApi()
+      callOnInit(reactPlugin({ router: true }), publicApi)
+      await waitNextMicrotask()
+
+      addReactInitItemWhenReady({ type: 'view', name: '/a' })
+
+      expect(publicApi.startView).toHaveBeenCalledExactlyOnceWith('/a')
+    })
+
+    it('delivers views once when onInit runs again', async () => {
+      const publicApi = createPublicApi()
+      const plugin = reactPlugin({ router: true })
+      addReactInitItemWhenReady({ type: 'view', name: '/before' })
+
+      callOnInit(plugin, publicApi)
+      await waitNextMicrotask()
+      addReactInitItemWhenReady({ type: 'view', name: '/between' })
+      callOnInit(plugin, publicApi)
+      await waitNextMicrotask()
+
+      expect(publicApi.startView.mock.calls).toEqual([['/before'], ['/between']])
+    })
+
+    it('delivers views once when onInit runs again in the same task', async () => {
+      const publicApi = createPublicApi()
+      const plugin = reactPlugin({ router: true })
+      addReactInitItemWhenReady({ type: 'view', name: '/before' })
+
+      callOnInit(plugin, publicApi)
+      callOnInit(plugin, publicApi)
+      await waitNextMicrotask()
+
+      expect(publicApi.startView.mock.calls).toEqual([['/before']])
+    })
+
+    it('warns instead of starting a view when the router option is missing', async () => {
+      const displaySpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
+      const publicApi = createPublicApi()
+      addReactInitItemWhenReady({ type: 'view', name: '/a' })
+
+      callOnInit(reactPlugin(), publicApi)
+      await waitNextMicrotask()
+
+      expect(publicApi.startView).not.toHaveBeenCalled()
+      expect(displaySpy).toHaveBeenCalledOnce()
+    })
+
+    it('delivers errors once RUM starts', async () => {
+      const addErrorSpy = vi.fn()
+      const error = { error: new Error('error') } as ReactErrorPayload
+      addReactErrorWhenReady(error)
+
+      reactPlugin().onRumStart({ addError: addErrorSpy } as unknown as OnRumStartOptions)
+      await waitNextMicrotask()
+
+      expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(error)
+    })
   })
 })

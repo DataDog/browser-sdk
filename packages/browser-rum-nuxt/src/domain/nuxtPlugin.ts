@@ -1,5 +1,6 @@
 import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
+import type { PluginInitBuffer, RumPlugin, StartRumResult } from '@datadog/browser-rum-core'
+import { createPluginInitBuffer } from '@datadog/browser-rum-core'
 import type { Router } from 'vue-router'
 import { startTrackingNuxtViews } from './router/nuxtRouter'
 import type { NuxtApp } from './error/setupNuxtErrorHandling'
@@ -32,14 +33,16 @@ export interface NuxtPluginConfiguration {
   nuxtApp?: NuxtApp
 }
 
-type InitSubscriber = (rumPublicApi: RumPublicApi) => void
-type StartSubscriber = (addError: StartRumResult['addError']) => void
+type NuxtErrorPayload = Parameters<NonNullable<StartRumResult['addError']>>[0]
 
-let globalPublicApi: RumPublicApi | undefined
-let globalAddError: StartRumResult['addError'] | undefined
+// RUM may start late, or never: buffer plain data until then
+let errors: PluginInitBuffer<NuxtErrorPayload> | undefined
+// onInit runs again when init() is called again: track the router and errors only once
+let isPluginInitialized = false
 
-const onRumInitSubscribers: InitSubscriber[] = []
-const onRumStartSubscribers: StartSubscriber[] = []
+function getErrors() {
+  return (errors ??= createPluginInitBuffer())
+}
 
 /**
  * Nuxt plugin constructor.
@@ -75,27 +78,21 @@ export function nuxtRumPlugin(configuration: NuxtPluginConfiguration): NuxtPlugi
   return {
     name: 'nuxt',
     onInit({ publicApi, initConfiguration }) {
-      globalPublicApi = publicApi
       initConfiguration.trackViewsManually = true
+      if (isPluginInitialized) {
+        return
+      }
+      isPluginInitialized = true
       startTrackingNuxtViews(publicApi, configuration.router)
       if (configuration.nuxtApp) {
         setupNuxtErrorHandling(configuration.nuxtApp, (error, instance, info) => {
-          onRumStart((addError) => {
-            reportNuxtError(addError, error, instance, info)
-          })
+          reportNuxtError(addNuxtErrorWhenReady, error, instance, info)
         })
-      }
-
-      for (const subscriber of onRumInitSubscribers) {
-        subscriber(publicApi)
       }
     },
     onRumStart({ addError }) {
-      globalAddError = addError
       if (addError) {
-        for (const subscriber of onRumStartSubscribers) {
-          subscriber(addError)
-        }
+        getErrors().start(addError)
       }
     },
     getConfigurationTelemetry() {
@@ -110,25 +107,12 @@ export function nuxtRumPlugin(configuration: NuxtPluginConfiguration): NuxtPlugi
   } satisfies RumPlugin
 }
 
-export function onRumInit(callback: InitSubscriber) {
-  if (globalPublicApi) {
-    callback(globalPublicApi)
-  } else {
-    onRumInitSubscribers.push(callback)
-  }
-}
-
-export function onRumStart(callback: StartSubscriber) {
-  if (globalAddError) {
-    callback(globalAddError)
-  } else {
-    onRumStartSubscribers.push(callback)
-  }
+export function addNuxtErrorWhenReady(error: NuxtErrorPayload) {
+  getErrors().add(error)
 }
 
 export function resetNuxtPlugin() {
-  globalPublicApi = undefined
-  globalAddError = undefined
-  onRumInitSubscribers.length = 0
-  onRumStartSubscribers.length = 0
+  errors?.stop()
+  errors = undefined
+  isPluginInitialized = false
 }

@@ -1,5 +1,5 @@
 import type { ComponentPublicInstance } from 'vue'
-import { onRumStart } from '../nuxtPlugin'
+import { addNuxtErrorWhenReady } from '../nuxtPlugin'
 import { reportNuxtError } from './setupNuxtErrorHandling'
 
 /**
@@ -19,7 +19,5 @@ import { reportNuxtError } from './setupNuxtErrorHandling'
  * ```
  */
 export function addNuxtError(error: unknown, instance: ComponentPublicInstance | null, info: string) {
-  onRumStart((addError) => {
-    reportNuxtError(addError, error, instance, info)
-  })
+  reportNuxtError(addNuxtErrorWhenReady, error, instance, info)
 }

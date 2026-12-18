@@ -1,18 +1,26 @@
 import { version as reactVersion } from 'react'
-import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
+import { display, toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
+import type { PluginInitBuffer, RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
+import { createPluginInitBuffer } from '@datadog/browser-rum-core'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
-type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
-type StartSubscriber = (addError: StartRumResult['addError']) => void
+type ReactInitItem =
+  { type: 'view'; name: string } | { type: 'durationVital'; args: Parameters<RumPublicApi['addDurationVital']> }
+export type ReactErrorPayload = Parameters<NonNullable<StartRumResult['addError']>>[0]
 
-let globalPublicApi: RumPublicApi | undefined
-let globalConfiguration: ReactPluginConfiguration | undefined
-let globalAddError: StartRumResult['addError'] | undefined
 let routerType: ReactRouterType | undefined
+// RUM may start late, or never (e.g. during server-side rendering): buffer plain data until then.
+// Views and vitals are delivered once the plugin is initialized, errors once RUM has started.
+let initItems: PluginInitBuffer<ReactInitItem> | undefined
+let errors: PluginInitBuffer<ReactErrorPayload> | undefined
 
-const onRumInitSubscribers: InitSubscriber[] = []
-const onRumStartSubscribers: StartSubscriber[] = []
+function getInitItems() {
+  return (initItems ??= createPluginInitBuffer())
+}
+
+function getErrors() {
+  return (errors ??= createPluginInitBuffer())
+}
 
 /**
  * React plugin configuration.
@@ -61,21 +69,24 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
   return {
     name: 'react',
     onInit({ publicApi, initConfiguration }) {
-      globalPublicApi = publicApi
-      globalConfiguration = configuration
-      for (const subscriber of onRumInitSubscribers) {
-        subscriber(globalConfiguration, globalPublicApi)
-      }
+      getInitItems().start((item) => {
+        if (item.type === 'durationVital') {
+          publicApi.addDurationVital(...item.args)
+          return
+        }
+        if (!configuration.router) {
+          display.warn('`router: true` is missing from the react plugin configuration, the view will not be tracked.')
+          return
+        }
+        publicApi.startView(item.name)
+      })
       if (configuration.router) {
         initConfiguration.trackViewsManually = true
       }
     },
     onRumStart({ addError }) {
-      globalAddError = addError
-      for (const subscriber of onRumStartSubscribers) {
-        if (addError) {
-          subscriber(addError)
-        }
+      if (addError) {
+        getErrors().start(addError)
       }
     },
     getConfigurationTelemetry() {
@@ -92,27 +103,18 @@ export function setReactRouterType(type: ReactRouterType) {
   routerType = type
 }
 
-export function onRumInit(callback: InitSubscriber) {
-  if (globalConfiguration && globalPublicApi) {
-    callback(globalConfiguration, globalPublicApi)
-  } else {
-    onRumInitSubscribers.push(callback)
-  }
+export function addReactInitItemWhenReady(item: ReactInitItem) {
+  getInitItems().add(item)
 }
 
-export function onRumStart(callback: StartSubscriber) {
-  if (globalAddError) {
-    callback(globalAddError)
-  } else {
-    onRumStartSubscribers.push(callback)
-  }
+export function addReactErrorWhenReady(error: ReactErrorPayload) {
+  getErrors().add(error)
 }
 
 export function resetReactPlugin() {
-  globalPublicApi = undefined
-  globalConfiguration = undefined
-  globalAddError = undefined
+  initItems?.stop()
+  errors?.stop()
+  initItems = undefined
+  errors = undefined
   routerType = undefined
-  onRumInitSubscribers.length = 0
-  onRumStartSubscribers.length = 0
 }

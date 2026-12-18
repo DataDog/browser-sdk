@@ -8,9 +8,9 @@ import type {
 import { noop } from '@datadog/js-core/util'
 import type { ReactPluginConfiguration } from '../src/domain/reactPlugin'
 import { reactPlugin, resetReactPlugin } from '../src/domain/reactPlugin'
-import { registerCleanupTask } from '../../browser-core/test'
+import { registerCleanupTask, waitNextMicrotask } from '../../browser-core/test'
 
-export function initializeReactPlugin({
+export async function initializeReactPlugin({
   configuration = {},
   initConfiguration = {},
   publicApi = {},
@@ -34,4 +34,6 @@ export function initializeReactPlugin({
   registerCleanupTask(() => {
     resetReactPlugin()
   })
+  // Buffered data is replayed, and new data delivered, after a microtask
+  await waitNextMicrotask()
 }

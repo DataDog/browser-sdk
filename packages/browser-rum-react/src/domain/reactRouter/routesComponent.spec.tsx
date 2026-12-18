@@ -45,11 +45,11 @@ import { wrapUseRoutes } from './useRoutes'
   describe(`Routes component (${version})`, () => {
     let startViewSpy: Mock<(name?: string | object) => void>
 
-    beforeEach(() => {
+    beforeEach(async () => {
       ignoreReactRouterDeprecationWarnings()
       initReactOldBrowsersSupport()
       startViewSpy = vi.fn()
-      initializeReactPlugin({
+      await initializeReactPlugin({
         configuration: {
           router: true,
         },

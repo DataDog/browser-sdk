@@ -9,9 +9,9 @@ import type {
   StartRumResult,
 } from '@datadog/browser-rum-core'
 import { nuxtRumPlugin, resetNuxtPlugin } from '../src/domain/nuxtPlugin'
-import { registerCleanupTask } from '../../browser-core/test'
+import { registerCleanupTask, waitNextMicrotask } from '../../browser-core/test'
 
-export function initializeNuxtPlugin({
+export async function initializeNuxtPlugin({
   initConfiguration = {},
   publicApi = {},
   router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: {} }] }),
@@ -32,4 +32,6 @@ export function initializeNuxtPlugin({
   } as RumPluginOnInitOptions)
   plugin.onRumStart({ addError } as OnRumStartOptions)
   registerCleanupTask(() => resetNuxtPlugin())
+  // Buffered data is replayed, and new data delivered, after a microtask
+  await waitNextMicrotask()
 }

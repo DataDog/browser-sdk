@@ -5,9 +5,9 @@ import { startTanStackRouterView, computeViewName } from './startTanStackRouterV
 import type { AnyTanStackRouteMatch } from './types'
 
 describe('startTanStackRouterView', () => {
-  it('creates a new view with the computed view name', () => {
+  it('creates a new view with the computed view name', async () => {
     const startViewSpy = vi.fn()
-    initializeReactPlugin({
+    await initializeReactPlugin({
       configuration: {
         router: true,
       },
@@ -24,9 +24,9 @@ describe('startTanStackRouterView', () => {
     expect(startViewSpy).toHaveBeenCalledExactlyOnceWith('/users/$userId')
   })
 
-  it('displays a warning if the router integration is not enabled', () => {
+  it('displays a warning if the router integration is not enabled', async () => {
     const displayWarnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
-    initializeReactPlugin({
+    await initializeReactPlugin({
       configuration: {},
     })
 

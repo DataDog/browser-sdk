@@ -12,9 +12,9 @@ describe('addNextjsError', () => {
     expect(() => addNextjsError(new Error('test'))).not.toThrow()
   })
 
-  it('delegates the error to addError', () => {
+  it('delegates the error to addError', async () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    await initializeNextjsPlugin({ addError: addErrorSpy })
     const originalError = new Error('test error')
 
     addNextjsError(originalError, { componentStack: 'at ComponentSpy toto.js' })
@@ -28,9 +28,9 @@ describe('addNextjsError', () => {
     })
   })
 
-  it('merges dd_context from the original error with nextjs error context', () => {
+  it('merges dd_context from the original error with nextjs error context', async () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    await initializeNextjsPlugin({ addError: addErrorSpy })
     const originalError = new Error('error message')
     ;(originalError as any).dd_context = { component: 'Menu', param: 123 }
 
@@ -48,9 +48,9 @@ describe('addNextjsError', () => {
     )
   })
 
-  it('adds nextjs.digest context when error.digest is present', () => {
+  it('adds nextjs.digest context when error.digest is present', async () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    await initializeNextjsPlugin({ addError: addErrorSpy })
     const error = Object.assign(new Error('server error'), { digest: 'abc123' })
 
     addNextjsError(error, {})
@@ -62,9 +62,9 @@ describe('addNextjsError', () => {
     )
   })
 
-  it('omits nextjs key when digest is undefined', () => {
+  it('omits nextjs key when digest is undefined', async () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    await initializeNextjsPlugin({ addError: addErrorSpy })
     const error = new Error('client error')
 
     addNextjsError(error)
@@ -76,9 +76,9 @@ describe('addNextjsError', () => {
     )
   })
 
-  it('omits componentStack when errorInfo is missing', () => {
+  it('omits componentStack when errorInfo is missing', async () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    await initializeNextjsPlugin({ addError: addErrorSpy })
     const error = new Error('client error')
 
     addNextjsError(error)
@@ -90,9 +90,9 @@ describe('addNextjsError', () => {
     )
   })
 
-  it('does not let error.dd_context overwrite framework', () => {
+  it('does not let error.dd_context overwrite framework', async () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    await initializeNextjsPlugin({ addError: addErrorSpy })
     const error = Object.assign(new Error('test error'), { dd_context: { framework: 'from-dd-context' } })
 
     addNextjsError(error, {})
