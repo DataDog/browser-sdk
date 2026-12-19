@@ -229,7 +229,7 @@ describe('logs', () => {
           },
         },
       })
-      logger.setContext({ service: 'logger-service', version: 'logger-version' })
+      logger.setAttributes({ service: 'logger-service', version: 'logger-version' })
 
       handleLog(DEFAULT_MESSAGE, logger, stack)
       clock.tick(FLUSH_DURATION_LIMIT)
