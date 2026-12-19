@@ -28,8 +28,8 @@ export interface PublicApi {
  */
 export interface InitContext {
   /**
-   * User information to set to all events, stored in `@usr`. Equivalent to calling `setUser()` right
-   * after `init()`.
+   * User information to set to all events, stored in `@usr`. Equivalent to calling `setUserInfo()`
+   * right after `init()`.
    *
    * See [User session](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#user-session) for further information.
    */
@@ -37,7 +37,7 @@ export interface InitContext {
 
   /**
    * Account information to set to all events, stored in `@account`. Equivalent to calling
-   * `setAccount()` right after `init()`.
+   * `setAccountInfo()` right after `init()`.
    *
    * See [Account](https://docs.datadoghq.com/real_user_monitoring/application_monitoring/browser/advanced_configuration/#account) for further information.
    */
