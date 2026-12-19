@@ -18,6 +18,14 @@ interface ResourceOptionsBase {
   /**
    * Resource key
    */
+  key?: string
+
+  /**
+   * Resource key
+   *
+   * @deprecated Use {@link ResourceOptionsBase.key} instead.
+   */
+  // TODO: remove in the next major version (RUM-16921).
   resourceKey?: string
 
   /**
