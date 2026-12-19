@@ -3,7 +3,7 @@ import { callMonitored } from '@datadog/js-core/monitor'
 import { createHandlingStack } from '@datadog/browser-core'
 import type { Context } from '@datadog/js-core/util'
 import type { ErrorInfo } from 'react'
-import { onRumStart } from '../nextjsPlugin'
+import { addNextjsErrorWhenReady } from '../nextjsPlugin'
 
 /**
  * Add a Next.js error to the RUM session.
@@ -27,19 +27,18 @@ import { onRumStart } from '../nextjsPlugin'
 export function addNextjsError(error: Error & { digest?: string }, errorInfo?: ErrorInfo) {
   const handlingStack = createHandlingStack('nextjs error')
   const startClocks = clocksNow()
-  onRumStart((addError) => {
-    callMonitored(() => {
-      addError({
-        error,
-        handlingStack,
-        componentStack: errorInfo?.componentStack ?? undefined,
-        startClocks,
-        context: {
-          ...(error as Error & { dd_context?: Context }).dd_context,
-          ...(error.digest && { nextjs: { digest: error.digest } }),
-          framework: 'nextjs',
-        },
-      })
+  // Build the payload now, so the error info is not retained until RUM starts
+  callMonitored(() => {
+    addNextjsErrorWhenReady({
+      error,
+      handlingStack,
+      componentStack: errorInfo?.componentStack ?? undefined,
+      startClocks,
+      context: {
+        ...(error as Error & { dd_context?: Context }).dd_context,
+        ...(error.digest && { nextjs: { digest: error.digest } }),
+        framework: 'nextjs',
+      },
     })
   })
 }

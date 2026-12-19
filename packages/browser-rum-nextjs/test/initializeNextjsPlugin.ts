@@ -7,9 +7,9 @@ import type {
 } from '@datadog/browser-rum-core'
 import { noop } from '@datadog/js-core/util'
 import { nextjsPlugin, resetNextjsPlugin } from '../src/domain/nextjsPlugin'
-import { registerCleanupTask } from '../../browser-core/test'
+import { registerCleanupTask, waitNextMicrotask } from '../../browser-core/test'
 
-export function initializeNextjsPlugin({
+export async function initializeNextjsPlugin({
   initConfiguration = {},
   publicApi = {},
   addError = noop,
@@ -31,4 +31,6 @@ export function initializeNextjsPlugin({
   registerCleanupTask(() => {
     resetNextjsPlugin()
   })
+  // Buffered data is replayed, and new data delivered, after a microtask
+  await waitNextMicrotask()
 }

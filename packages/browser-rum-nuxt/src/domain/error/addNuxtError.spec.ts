@@ -4,9 +4,9 @@ import { initializeNuxtPlugin } from '../../../test/initializeNuxtPlugin'
 import { addNuxtError } from './addNuxtError'
 
 describe('addNuxtError', () => {
-  it('reports the error to the SDK with info as first line of component_stack', () => {
+  it('reports the error to the SDK with info as first line of component_stack', async () => {
     const addErrorSpy = vi.fn()
-    initializeNuxtPlugin({ addError: addErrorSpy })
+    await initializeNuxtPlugin({ addError: addErrorSpy })
 
     const error = new Error('something broke')
     addNuxtError(error, null, 'mounted hook')
@@ -22,9 +22,9 @@ describe('addNuxtError', () => {
     )
   })
 
-  it('includes component hierarchy in component_stack when instance is provided', () => {
+  it('includes component hierarchy in component_stack when instance is provided', async () => {
     const addErrorSpy = vi.fn()
-    initializeNuxtPlugin({ addError: addErrorSpy })
+    await initializeNuxtPlugin({ addError: addErrorSpy })
 
     const parentInternal = { type: { name: 'ParentComponent' }, parent: null } as unknown as ComponentInternalInstance
     const childInternal = {
@@ -41,17 +41,17 @@ describe('addNuxtError', () => {
     expect(componentStack).toContain('at <ParentComponent>')
   })
 
-  it('handles empty info gracefully', () => {
+  it('handles empty info gracefully', async () => {
     const addErrorSpy = vi.fn()
-    initializeNuxtPlugin({ addError: addErrorSpy })
+    await initializeNuxtPlugin({ addError: addErrorSpy })
     addNuxtError(new Error('oops'), null, '')
     expect(addErrorSpy).toHaveBeenCalledTimes(1)
     expect(addErrorSpy.mock.lastCall![0].componentStack).toBeUndefined()
   })
 
-  it('should merge dd_context from the original error with nuxt error context', () => {
+  it('should merge dd_context from the original error with nuxt error context', async () => {
     const addErrorSpy = vi.fn()
-    initializeNuxtPlugin({ addError: addErrorSpy })
+    await initializeNuxtPlugin({ addError: addErrorSpy })
     const originalError = new Error('error message')
     ;(originalError as any).dd_context = { component: 'Menu', param: 123 }
 

@@ -1,15 +1,9 @@
-import { display } from '@datadog/browser-core'
-import { onRumInit } from '../reactPlugin'
+import { addReactInitItemWhenReady } from '../reactPlugin'
 import type { AnyRouteMatch } from './types'
 
 export function startReactRouterView(routeMatches: AnyRouteMatch[]) {
-  onRumInit((configuration, rumPublicApi) => {
-    if (!configuration.router) {
-      display.warn('`router: true` is missing from the react plugin configuration, the view will not be tracked.')
-      return
-    }
-    rumPublicApi.startView(computeViewName(routeMatches))
-  })
+  // Compute the view name now, so the route matches are not retained until RUM is initialized
+  addReactInitItemWhenReady({ type: 'view', name: computeViewName(routeMatches) })
 }
 
 export function computeViewName(routeMatches: AnyRouteMatch[]) {

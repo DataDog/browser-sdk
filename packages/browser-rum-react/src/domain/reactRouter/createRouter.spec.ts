@@ -19,9 +19,9 @@ describe('createRouter', () => {
       let startViewSpy: Mock<(name?: string | object) => void>
       let router: ReturnType<typeof createMemoryRouter>
 
-      beforeEach(() => {
+      beforeEach(async () => {
         startViewSpy = vi.fn()
-        initializeReactPlugin({
+        await initializeReactPlugin({
           configuration: {
             router: true,
           },
