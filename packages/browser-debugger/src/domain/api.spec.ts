@@ -2316,11 +2316,12 @@ describe('api', () => {
         expect(result.c).toBe('c')
       })
 
-      it('should fail closed (returning {}) when paramNames are omitted, malformed, or shorter than the array', () => {
+      it('should fail closed (returning {}) when paramNames are omitted, malformed, numeric, or shorter than the array', () => {
         expect(hydrateArgs(['x', 'y'])).toEqual({})
         expect(hydrateArgs(['x', 'y'], ['first'])).toEqual({})
         expect(hydrateArgs(['x', 'y'], 'xy' as unknown as string[])).toEqual({})
         expect(hydrateArgs(['x', 'y'], ['first', ''])).toEqual({})
+        expect(hydrateArgs(['x', 'y'], ['0', 'second'])).toEqual({})
         expect(hydrateArgs([], undefined)).toEqual({})
       })
 
@@ -2876,6 +2877,197 @@ describe('api', () => {
       expect(snapshot.captures.entry.arguments.a).toEqual({ type: 'number', value: '5' })
       expect(snapshot.captures.return.locals.sum).toEqual({ type: 'number', value: '10' })
       expect(snapshot.captures.return.locals.wrong).toBeUndefined()
+    })
+
+    it('should reject all-digit names in probe paramNames and localNames metadata', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['0', 'username'],
+            localNames: ['1'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = createProbeEntry(probes)(['hunter2', 'alice'], thisArg)!
+      invocation('ok', ['secret-local'])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.entry.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'string', value: 'ok' },
+      })
+      expect(snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'arguments',
+          message: 'Parameter names unavailable; positional arguments not captured',
+        },
+        {
+          expr: 'locals',
+          message: 'Variable names unavailable; positional exit frame not captured',
+        },
+      ])
+    })
+
+    it('should fail closed when active probes for the same function disagree on paramNames or localNames', () => {
+      addProbe(
+        createProbe({
+          id: 'probe-a',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['username', 'password'],
+            localNames: ['token'],
+          },
+        })
+      )
+      addProbe(
+        createProbe({
+          id: 'probe-b',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['password', 'username'],
+            localNames: ['token'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = createProbeEntry(probes)(['alice', 'hunter2'], thisArg)!
+      invocation('ok', ['secret-token'])
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(2)
+      for (const [payload] of mockBatchAdd.mock.calls) {
+        const snapshot = payload.debugger.snapshot
+        expect(snapshot.captures.entry.arguments).toEqual({
+          this: { type: 'Object', fields: {} },
+        })
+        expect(snapshot.captures.return.arguments).toEqual({
+          this: { type: 'Object', fields: {} },
+        })
+        expect(snapshot.captures.return.locals).toEqual({
+          '@return': { type: 'string', value: 'ok' },
+        })
+        expect(snapshot.evaluationErrors).toEqual([
+          {
+            expr: 'arguments',
+            message: 'Parameter names unavailable; positional arguments not captured',
+          },
+          {
+            expr: 'locals',
+            message: 'Variable names unavailable; positional exit frame not captured',
+          },
+        ])
+      }
+    })
+
+    it('should fail closed when active probes agree on paramNames but disagree on localNames', () => {
+      addProbe(
+        createProbe({
+          id: 'probe-a',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a'],
+            localNames: ['secret'],
+          },
+        })
+      )
+      addProbe(
+        createProbe({
+          id: 'probe-b',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a'],
+            localNames: ['label'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = createProbeEntry(probes)([1], thisArg)!
+      invocation('ok', ['top-secret'])
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(2)
+      for (const [payload] of mockBatchAdd.mock.calls) {
+        const snapshot = payload.debugger.snapshot
+        expect(snapshot.captures.entry.arguments).toEqual({
+          this: { type: 'Object', fields: {} },
+        })
+        expect(snapshot.captures.return.locals).toEqual({
+          '@return': { type: 'string', value: 'ok' },
+        })
+        expect(snapshot.evaluationErrors).toEqual([
+          {
+            expr: 'arguments',
+            message: 'Parameter names unavailable; positional arguments not captured',
+          },
+          {
+            expr: 'locals',
+            message: 'Variable names unavailable; positional exit frame not captured',
+          },
+        ])
+      }
+    })
+
+    it('should resolve a complete pair when one probe has matching paramNames only and another has both', () => {
+      addProbe(
+        createProbe({
+          id: 'probe-complete',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+            localNames: ['sum'],
+          },
+        })
+      )
+      addProbe(
+        createProbe({
+          id: 'probe-partial',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = createProbeEntry(probes)([1, 2], thisArg)!
+      invocation(3, [3])
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(2)
+      for (const [payload] of mockBatchAdd.mock.calls) {
+        const snapshot = payload.debugger.snapshot
+        expect(snapshot.captures.entry.arguments).toEqual({
+          a: { type: 'number', value: '1' },
+          b: { type: 'number', value: '2' },
+          this: { type: 'Object', fields: {} },
+        })
+        expect(snapshot.captures.return.locals).toEqual({
+          '@return': { type: 'number', value: '3' },
+          sum: { type: 'number', value: '3' },
+        })
+        expect(snapshot.evaluationErrors).toBeUndefined()
+      }
     })
 
     it('should gate dynamic templates and captureExpressions against globalObject fallback on hydration failure', () => {

@@ -92,13 +92,15 @@ const EXIT_FRAME_MISMATCH_ERROR: EvaluationError = {
   message: 'Variable names do not match positional exit frame; exit frame not captured',
 }
 
+const NUMERIC_KEY_REGEX = /^\d+$/
+
 function isValidNameArray(value: unknown): value is readonly string[] {
   if (!Array.isArray(value)) {
     return false
   }
   for (let i = 0; i < value.length; i++) {
     const entry = value[i]
-    if (typeof entry !== 'string' || entry.length === 0) {
+    if (typeof entry !== 'string' || entry.length === 0 || NUMERIC_KEY_REGEX.test(entry)) {
       return false
     }
   }
@@ -174,11 +176,22 @@ export function hydrateArgs(rawArgs: EntryArgs | undefined, paramNames?: readonl
   return hydratePositionalArgs(rawArgs, paramNames, false).args
 }
 
+function variableNamesConflict(previous?: readonly string[], current?: readonly string[]): boolean {
+  return (
+    previous !== undefined &&
+    current !== undefined &&
+    (previous.length !== current.length || previous.some((name, index) => name !== current[index]))
+  )
+}
+
 function resolveProbeVariableNames(probes: InitializedProbe[]): ProbeVariableNames {
-  // Resolve `{ paramNames, localNames }` atomically from the newest probe that supplies valid
-  // string-array metadata (preferring a probe with both) so we never mix arrays across probes.
-  // Reject a probe outright if an explicitly provided field is malformed.
+  // Resolve `{ paramNames, localNames }` atomically from one probe (preferring a probe with both)
+  // so we never mix arrays across probes. Reject a probe outright if an explicitly provided field
+  // is malformed, and fail closed if valid probes disagree on the function's positional layout.
+  let complete: ProbeVariableNames | undefined
   let fallback: ProbeVariableNames | undefined
+  let seenParamNames: readonly string[] | undefined
+  let seenLocalNames: readonly string[] | undefined
   for (let i = probes.length - 1; i >= 0; i--) {
     const where = probes[i].where
     if (
@@ -189,14 +202,19 @@ function resolveProbeVariableNames(probes: InitializedProbe[]): ProbeVariableNam
     }
     const paramNames = where.paramNames
     const localNames = where.localNames
-    if (paramNames && localNames) {
-      return { paramNames, localNames }
+    if (variableNamesConflict(seenParamNames, paramNames) || variableNamesConflict(seenLocalNames, localNames)) {
+      return {}
+    }
+    seenParamNames ??= paramNames
+    seenLocalNames ??= localNames
+    if (!complete && paramNames && localNames) {
+      complete = { paramNames, localNames }
     }
     if (!fallback && (paramNames || localNames)) {
       fallback = { paramNames, localNames }
     }
   }
-  return fallback ?? {}
+  return complete ?? fallback ?? {}
 }
 
 /**
@@ -423,6 +441,15 @@ function consumeEntry(
  * sparse holes) followed by reassigned parameters at `localCount + j` indexed by `paramNames`.
  * Fails closed (rejecting the entire frame without numeric keys or `localCount = 0` guessing) when
  * `localNames` is missing or the frame exceeds the declared name bounds.
+ *
+ * Known limitation (by design): because the flat exit-frame ABI omits an explicit `localCount`
+ * delimiter to keep injected bundle size minimal, `frame.length <= localCount + paramNames.length`
+ * cannot detect stale metadata whose `localNames.length` differs from the instrumented function
+ * when entry arity still matches (an extra local can land in a reassigned-parameter slot, or vice
+ * versa), just as arity checks cannot detect same-length variable renames or reorders. Correct
+ * name alignment therefore relies on per-build SymDB resolution (`debugId` / immutable `version`)
+ * in the delivery API rather than runtime exit-frame framing.
+ *
  * Named object frames fall back to partitioning against the keys captured in `entryArgs`.
  */
 function partitionExitFrame(
