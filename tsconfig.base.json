@@ -26,6 +26,7 @@
 
       "@datadog/browser-rum": ["./packages/browser-rum/src/entries/main"],
       "@datadog/browser-rum/internal": ["./packages/browser-rum/src/entries/internal"],
+      "@datadog/browser-rum/internal-boot": ["./packages/browser-rum/src/entries/internalBoot"],
       "@datadog/browser-rum/internal-synthetics": ["./packages/browser-rum/src/entries/internalSynthetics"],
 
       "@datadog/browser-rum-slim": ["./packages/browser-rum-slim/src/entries/main"],

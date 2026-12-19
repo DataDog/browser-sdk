@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "main": "../cjs/entries/internalBoot.js",
+  "module": "../esm/entries/internalBoot.mjs",
+  "types": "../cjs/entries/internalBoot.d.ts"
+}
