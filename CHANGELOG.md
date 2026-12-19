@@ -8,6 +8,52 @@ Releases up to v7.19.0 used [gitmoji](https://gitmoji.dev/) prefixes instead: ðŸ
 
 ---
 
+## [7.23.0](https://github.com/DataDog/browser-sdk/compare/v7.22.0...v7.23.0) (2026-12-19)
+
+
+### Features
+
+* **logs-plugin:** Add a plugin that runs Logs inside RUM ([#5431](https://github.com/DataDog/browser-sdk/issues/5431)) ([f2832e3](https://github.com/DataDog/browser-sdk/commit/f2832e356a24c866aff213152134ee7138bd4073))
+* **rum:** Add debug and error telemetry to the plugin API ([#5307](https://github.com/DataDog/browser-sdk/issues/5307)) ([2718a79](https://github.com/DataDog/browser-sdk/commit/2718a7950550ddb38a448190e212316814e7eb84))
+* **rum:** Let manual resources count as page activity ([#5393](https://github.com/DataDog/browser-sdk/issues/5393)) ([20a3393](https://github.com/DataDog/browser-sdk/commit/20a3393e2f0465376e9da183d746a4761ad4d2ef))
+* **rum:** Report webdriver automation on view events ([#5417](https://github.com/DataDog/browser-sdk/issues/5417)) ([85a8b1e](https://github.com/DataDog/browser-sdk/commit/85a8b1e203c972a70eb878685fde13f7d6454e3e))
+* **rum:** Stop manual resource with error ([#5405](https://github.com/DataDog/browser-sdk/issues/5405)) ([3c83c6b](https://github.com/DataDog/browser-sdk/commit/3c83c6bbf40a5c34e63a0732fa37008247a01c3b))
+
+
+### Bug Fixes
+
+* **core:** Parse browser extension URLs in Firefox and Safari stack traces ([#5366](https://github.com/DataDog/browser-sdk/issues/5366)) ([781374b](https://github.com/DataDog/browser-sdk/commit/781374be514b59b7cbdc498cc3d1b912b8c1e992))
+* **logs:** Resolve the internal entry in strict ESM bundlers ([#5430](https://github.com/DataDog/browser-sdk/issues/5430)) ([65f8a24](https://github.com/DataDog/browser-sdk/commit/65f8a248cb4ab30b7a8c0dc269caff693c53737d))
+* **rum:** Keep the call time of operation steps buffered before init ([#5450](https://github.com/DataDog/browser-sdk/issues/5450)) ([8c22407](https://github.com/DataDog/browser-sdk/commit/8c224075f6fa9bd9f71c5fed35817249a7e16e99))
+* **rum:** Start the document resource duration at fetchStart when it is before the time origin ([#5437](https://github.com/DataDog/browser-sdk/issues/5437)) ([428fbee](https://github.com/DataDog/browser-sdk/commit/428fbeee6fbb8b3c2758240b0186dd44388c275b))
+
+
+### Documentation
+
+* **rum,react,vue,nextjs,nuxt,angular,logs:** Complete the API reference ([#5449](https://github.com/DataDog/browser-sdk/issues/5449)) ([48a3d56](https://github.com/DataDog/browser-sdk/commit/48a3d563235b02e8a6b0e092bfbcf251717112ba))
+
+
+### Internal Changes
+
+* **ci:** Fix the deployment mark of the multi-datacenter deploys ([#5409](https://github.com/DataDog/browser-sdk/issues/5409)) ([d6db3d8](https://github.com/DataDog/browser-sdk/commit/d6db3d83e7fe9db83c04ecabd9d8523d7310ada1))
+* **ci:** Use internal mirrors for CI image bases ([#5441](https://github.com/DataDog/browser-sdk/issues/5441)) ([4a68940](https://github.com/DataDog/browser-sdk/commit/4a68940bf50a584eb09d5fcc916fbf928bcf7aa0))
+* **deps:** lock file maintenance ([#5428](https://github.com/DataDog/browser-sdk/issues/5428)) ([0158f54](https://github.com/DataDog/browser-sdk/commit/0158f54de471d99d1d58958b886286ac455c0733))
+* **deps:** Only install npm package versions that are at least 7 days old ([#5453](https://github.com/DataDog/browser-sdk/issues/5453)) ([b32f859](https://github.com/DataDog/browser-sdk/commit/b32f859e53a12ea073fd39a062f794dde1a00941))
+* **deps:** update all non-major dependencies ([#5425](https://github.com/DataDog/browser-sdk/issues/5425)) ([4838a5c](https://github.com/DataDog/browser-sdk/commit/4838a5cb9a6af6e5d3b21cb2821704219ae06b8a))
+* **deps:** update all non-major dependencies ([#5462](https://github.com/DataDog/browser-sdk/issues/5462)) ([f87eba4](https://github.com/DataDog/browser-sdk/commit/f87eba4c01f19f533775ed8ebe9663d316cee2fc))
+* **deps:** update dependencies that need a manual review ([#5426](https://github.com/DataDog/browser-sdk/issues/5426)) ([0cbd81f](https://github.com/DataDog/browser-sdk/commit/0cbd81fb6a022c96c912fb09e22cb722121cfcb9))
+* **logs,core:** Let the Logs contexts take RUM's sources ([#5349](https://github.com/DataDog/browser-sdk/issues/5349)) ([04c4a15](https://github.com/DataDog/browser-sdk/commit/04c4a151b0e454a9a93026153bc5616ccd8ab89a))
+* **logs:** Add the @datadog/browser-logs/internal entry ([#5371](https://github.com/DataDog/browser-sdk/issues/5371)) ([12245bc](https://github.com/DataDog/browser-sdk/commit/12245bca78ab0177a49439d5d1919994f33ea6e9))
+* **logs:** Use Logs' sample rate in the session context ([#5338](https://github.com/DataDog/browser-sdk/issues/5338)) ([fbf9741](https://github.com/DataDog/browser-sdk/commit/fbf974143d012b71f933b1d3edd1b614777675cd))
+* **repo:** Remove the staging checkbox from the PR template ([#5433](https://github.com/DataDog/browser-sdk/issues/5433)) ([3164b78](https://github.com/DataDog/browser-sdk/commit/3164b78ea409f713b3e05ca9976c9e3848632f20))
+* **repo:** Remove unused revise-agents-md command ([#5432](https://github.com/DataDog/browser-sdk/issues/5432)) ([7402ff5](https://github.com/DataDog/browser-sdk/commit/7402ff5de37192f7263f02e1c8f6855fa7ba40e7))
+* **rum,core:** Give RUM plugins a batch for another intake ([#5424](https://github.com/DataDog/browser-sdk/issues/5424)) ([b439316](https://github.com/DataDog/browser-sdk/commit/b439316d622e69fb8e897f43cf11eedb100c5fcc))
+* **rum:** Remove the VIEW_ENDED listener after the view event count test ([#5434](https://github.com/DataDog/browser-sdk/issues/5434)) ([d3560f2](https://github.com/DataDog/browser-sdk/commit/d3560f25f01827508573cd9b68ebfb379cda6b08))
+* **scripts:** Remove the Jasmine to Vitest codemod ([#5303](https://github.com/DataDog/browser-sdk/issues/5303)) ([9fa896f](https://github.com/DataDog/browser-sdk/commit/9fa896fc276e8b6faa2537e0b2b3eaf4754645fe))
+* **scripts:** Remove the legacy release scripts ([#5435](https://github.com/DataDog/browser-sdk/issues/5435)) ([a327813](https://github.com/DataDog/browser-sdk/commit/a327813c5d2a3ff0e99f0eef2ff26401776437b4))
+* **scripts:** Report the Salesforce and Shopify chunks only when they differ from the RUM chunks ([#5422](https://github.com/DataDog/browser-sdk/issues/5422)) ([18943f8](https://github.com/DataDog/browser-sdk/commit/18943f8232c1842d7c9bbf1160dbe3185b4f4e0c))
+* **test:** Turn off the Vitest trace view on BrowserStack ([#5443](https://github.com/DataDog/browser-sdk/issues/5443)) ([ca90e1f](https://github.com/DataDog/browser-sdk/commit/ca90e1f4518e29db516c5e00abd7d5b778f81f7d))
+
 ## [7.22.0](https://github.com/DataDog/browser-sdk/compare/v7.21.0...v7.22.0) (2026-12-14)
 
 
