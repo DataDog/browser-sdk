@@ -14,8 +14,8 @@ test/e2e/scenario/recorder/**                           @Datadog/rum-browser @Da
 /README.md    @Datadog/rum-browser @DataDog/documentation
 
 # Debugger
-packages/browser-debugger                                       @Datadog/rum-browser @DataDog/debugger-nodejs
-packages/browser-debugger/README.md                             @Datadog/rum-browser @DataDog/debugger-nodejs @DataDog/documentation
-test/apps/instrumentation-overhead                              @Datadog/rum-browser @DataDog/debugger-nodejs
-test/e2e/scenario/debugger.scenario.ts                          @Datadog/rum-browser @DataDog/debugger-nodejs
-test/performance/scenarios/instrumentationOverhead.scenario.ts  @Datadog/rum-browser @DataDog/debugger-nodejs
+packages/browser-debugger                                       @DataDog/debugger-nodejs
+packages/browser-debugger/README.md                             @DataDog/debugger-nodejs @DataDog/documentation
+test/apps/instrumentation-overhead                              @DataDog/debugger-nodejs
+test/e2e/scenario/debugger.scenario.ts                          @DataDog/debugger-nodejs
+test/performance/scenarios/instrumentationOverhead.scenario.ts  @DataDog/debugger-nodejs
