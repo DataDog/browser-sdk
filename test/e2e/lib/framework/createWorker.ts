@@ -1,6 +1,7 @@
 import type { RumInitConfiguration } from '@datadog/browser-rum-core'
 import type { LogsInitConfiguration } from '@datadog/browser-logs'
 import { DEFAULT_LOGS_CONFIGURATION, DEFAULT_RUM_CONFIGURATION } from '../helpers/configuration'
+import { initShopifyAppPixel } from './shopify'
 
 interface WorkerOptions {
   importScripts?: boolean
@@ -39,6 +40,11 @@ export class Worker {
   withRumInit(rumInit: (initConfiguration: RumInitConfiguration) => void) {
     this.rumInit = rumInit
     return this
+  }
+
+  // Runs the `rum-shopify` bundle like the Shopify app pixel does, in a fake Web Pixel sandbox
+  withShopifyAppPixel() {
+    return this.withRum({}, { sdk: 'rum-shopify' }).withRumInit(initShopifyAppPixel)
   }
 
   withLogs(logsInitConfiguration: Partial<LogsInitConfiguration> = {}) {
