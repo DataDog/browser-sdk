@@ -3,11 +3,10 @@ import { timeStampNow } from '@datadog/js-core/time'
 import { callMonitored, monitorError } from '@datadog/js-core/monitor'
 import { computeStackTrace, isError } from '@datadog/browser-core'
 import type { StackTrace } from '@datadog/browser-core'
-import { captureArguments, isDebuggerTransportInitialized, onThrow, queueExceptionSnapshot } from './api'
+import { captureArguments, isDebuggerTransportInitialized, queueExceptionSnapshot } from './api'
 import type { ExceptionSnapshot } from './api'
 import type { CaptureContext } from './capture'
-import type { InvocationHandle } from './invocation'
-import type { InitializedProbe } from './probes'
+import type { CallableInvocationHandle, CatchProxy, EntryArgs } from './invocation'
 import { formatThrowable, formatUnknownError, safeReadErrorProperty } from './error'
 import { mapStackFrames } from './stacktrace'
 
@@ -46,8 +45,10 @@ interface CapturedFrame {
   functionId: string
   timestamp: number
   arguments: Record<string, any>
-  // Created in `onCatch`, so its stack starts with `onCatch`, followed by the instrumented function
+  // Created in `onCatch`, so its stack starts with `onCatch` (and the `$dc` proxy wrapper when
+  // invoked via `globalThis.$dc?.<id>?.(...)`), followed by the instrumented function
   callStack: Error
+  stackOffset: number
 }
 
 interface CapturedException {
@@ -91,13 +92,32 @@ export function resetExceptionReplay(): void {
 }
 
 /**
- * Called by instrumented code built with Exception Replay enabled, as `$dd_catch(functionId, error,
- * self, args, handle)`, for every exception that leaves an instrumented function, whether or not a
- * probe is active. An exception reaches the innermost function first. `DD_DEBUGGER.init()` defines
- * it along with the other hooks.
+ * Create the `globalThis.$dc` Proxy mapping each `<functionId>` property access to a catch handler
+ * that dispatches into {@link onCatch}. Ignores symbols, `Object.prototype` keys, and standard
+ * probe/serialization keys (`then`, `toJSON`) so inspecting or serializing `$dc` never triggers
+ * `onCatch`.
+ */
+export function createCatchProxy(): CatchProxy {
+  return new Proxy(Object.create(null) as CatchProxy, {
+    get: (_, prop) => {
+      if (typeof prop !== 'string' || prop in Object.prototype || prop === 'then' || prop === 'toJSON') {
+        return undefined
+      }
+      return (error: unknown, handle?: CallableInvocationHandle, args?: EntryArgs, self?: unknown) => {
+        onCatch(prop, error, handle, args, self, 2)
+      }
+    },
+  })
+}
+
+/**
+ * Called by instrumented code built with Exception Replay enabled via
+ * `globalThis.$dc?.<functionId>?.(error, handle, args?, self?)` for every exception that leaves an
+ * instrumented function, whether or not a probe is active. An exception reaches the innermost
+ * function first. `DD_DEBUGGER.init()` defines `$dc` alongside `$dd`.
  *
- * These builds call it instead of `$dd_throw`, so it first reports the exception to the probes that
- * captured the call, as {@link onThrow} does, whether or not Exception Replay runs.
+ * These builds call it instead of `handle.$ddt`, so it first reports the exception to the probes
+ * that captured the call via `handle.$ddt`, whether or not Exception Replay runs.
  *
  * Then, once the Exception Replay plugin is registered on the RUM Browser SDK, it captures the
  * arguments of the function's frame, and keeps them with the exception until RUM reports it (see
@@ -109,25 +129,26 @@ export function resetExceptionReplay(): void {
  *
  * @param functionId - ID of the instrumented function
  * @param error - The thrown value
+ * @param handle - Callable handle returned by entry when a probe captured the call, otherwise falsy
+ * @param rawArgs - Function arguments object, or `0` / `undefined` when the function has no parameters
  * @param self - The 'this' context
- * @param args - Function arguments, `undefined` when the function has no parameters
- * @param handle - What `onEntry` returned for the call: a handle when a probe captured it,
- * otherwise falsy. Still the function's probes if `onEntry` threw.
+ * @param stackOffset - Stack frames above the instrumented function (1 for direct calls, 2 via `$dc`)
  */
 export function onCatch(
   functionId: string,
   error: unknown,
-  self: unknown,
-  args?: Record<string, unknown>,
-  handle?: InvocationHandle | InitializedProbe[]
+  handle?: CallableInvocationHandle,
+  rawArgs?: EntryArgs,
+  self?: unknown,
+  stackOffset = 1
 ): void {
   // The probes come first: none of Exception Replay's checks apply to them. Capturing for them reads
   // application values too, so Exception Replay ignores the exceptions that capture throws.
-  if (handle && !Array.isArray(handle)) {
+  if (handle && typeof handle.$ddt === 'function') {
     const wasCatchInProgress = catchInProgress
     catchInProgress = true
     try {
-      callMonitored(onThrow, undefined, [handle, error, args, self])
+      callMonitored(handle.$ddt, undefined, [error, rawArgs, self])
     } finally {
       // `callMonitored` can still throw when displaying the error in debug mode
       catchInProgress = wasCatchInProgress
@@ -177,12 +198,62 @@ export function onCatch(
       // Unlike probes, Exception Replay captures data nobody asked for, so redact sensitive names
       redact: true,
     }
+    const args = rawArgs && typeof rawArgs === 'object' ? rawArgs : {}
     try {
+      const timestamp = timeStampNow()
+      const capturedArguments = captureArguments(args, self, {}, captureCtx)
+      const errorCtor = Error as ErrorConstructor & {
+        captureStackTrace?: (target: Error, skipThrough: typeof onCatch) => void
+        stackTraceLimit?: number
+      }
+      let callStack: Error | undefined
+      let effectiveStackOffset = stackOffset
+      if (
+        stackOffset > 1 &&
+        typeof errorCtor.stackTraceLimit === 'number' &&
+        errorCtor.stackTraceLimit > 0 &&
+        Number.isFinite(errorCtor.stackTraceLimit)
+      ) {
+        // Temporarily expand `Error.stackTraceLimit` by the extra `$dc` wrapper frames so both
+        // V8 and JavaScriptCore (where `Error.captureStackTrace` truncates before skipping frames)
+        // keep the exact same user-frame budget as calling `onCatch` directly.
+        const previousLimit = errorCtor.stackTraceLimit
+        const expectedLimit = previousLimit + (stackOffset - 1)
+        let expanded = false
+        try {
+          // Only expand a writable data property to avoid invoking application setters.
+          // Use `Reflect.set` so older JavaScriptCore (e.g. Safari 14) goes through
+          // `ErrorConstructor::put` instead of a cached `put_by_id` direct-slot write.
+          if (Object.getOwnPropertyDescriptor(errorCtor, 'stackTraceLimit')?.writable) {
+            expanded =
+              Reflect.set(errorCtor, 'stackTraceLimit', expectedLimit) && errorCtor.stackTraceLimit === expectedLimit
+          }
+        } catch {
+          // Fall through when `Error.stackTraceLimit` cannot be expanded
+        }
+        if (expanded) {
+          try {
+            callStack = new Error()
+          } finally {
+            Reflect.set(errorCtor, 'stackTraceLimit', previousLimit)
+          }
+        }
+      }
+      if (!callStack) {
+        if (stackOffset > 1 && typeof errorCtor.captureStackTrace === 'function') {
+          callStack = Object.create(Error.prototype) as Error
+          errorCtor.captureStackTrace(callStack, onCatch)
+          effectiveStackOffset = stackOffset - 1
+        } else {
+          callStack = new Error()
+        }
+      }
       exception.frames.push({
         functionId,
-        timestamp: timeStampNow(),
-        arguments: captureArguments(args ?? {}, self, {}, captureCtx),
-        callStack: new Error(),
+        timestamp,
+        arguments: capturedArguments,
+        callStack,
+        stackOffset: effectiveStackOffset,
       })
     } finally {
       // Charge the time actually spent, which can go past the deadline, even if capturing threw
@@ -326,7 +397,7 @@ function prepareSnapshots(error: object, exception: CapturedException): Exceptio
   let fromIndex = 0
   for (const frame of capturedFrames) {
     const callFrames = computeStackTrace(frame.callStack).stack
-    const index = findFrameIndex(errorFrames, callFrames, fromIndex)
+    const index = findFrameIndex(errorFrames, callFrames, fromIndex, frame.stackOffset)
     if (index === undefined) {
       continue
     }
@@ -338,7 +409,7 @@ function prepareSnapshots(error: object, exception: CapturedException): Exceptio
       timestamp: frame.timestamp,
       message,
       functionId: frame.functionId,
-      stack: mapStackFrames(callFrames, 1),
+      stack: mapStackFrames(callFrames, frame.stackOffset),
       arguments: frame.arguments,
       throwable,
     })
@@ -386,15 +457,16 @@ type StackFrame = StackTrace['stack'][number]
 function findFrameIndex(
   errorFrames: StackTrace['stack'],
   callFrames: StackTrace['stack'],
-  fromIndex: number
+  fromIndex: number,
+  stackOffset: number
 ): number | undefined {
-  const functionFrame = callFrames[1]
+  const functionFrame = callFrames[stackOffset]
   if (!functionFrame?.url) {
     return
   }
 
   const functionName = getFunctionName(functionFrame)
-  const callers = callFrames.slice(2)
+  const callers = callFrames.slice(stackOffset + 1)
   for (let index = fromIndex; index < errorFrames.length; index++) {
     const errorFunctionName = getFunctionName(errorFrames[index])
     if (
