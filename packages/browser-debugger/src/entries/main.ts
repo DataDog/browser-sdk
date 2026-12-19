@@ -10,6 +10,7 @@ import { globalObject, mockable } from '@datadog/js-core/util'
 import { defineGlobal, makePublicApi } from '@datadog/browser-core'
 import type { PublicApi } from '@datadog/browser-core'
 import type { Site } from '@datadog/js-core/transport'
+import { checkAbiCompatibility, LIVE_DEBUGGER_CATCH_GLOBAL } from '../domain/abi'
 import { createProbeEntry, initDebuggerTransport } from '../domain/api'
 import { startDeliveryApiPolling } from '../domain/deliveryApi'
 import { display } from '../domain/display'
@@ -25,6 +26,11 @@ export interface DebuggerBuildMetadata {
    * Sourcemap debug ID of the instrumented build
    */
   debugId?: string
+  /**
+   * Bitmask of Live Debugger runtime ABI versions loaded on this `globalThis`, where bit `N - 1`
+   * indicates ABI `N` (for example, ABI 1 = `1 << 0 = 1`).
+   */
+  abis?: number
 }
 
 /**
@@ -182,11 +188,11 @@ export interface DatadogDebugger extends PublicApi {
 export interface BrowserWindow {
   DD_DEBUGGER?: DatadogDebugger
   __DD_LIVE_DEBUGGER_BUILD__?: DebuggerBuildMetadata
-  $dd?: ProbeRegistry
-  $dc?: CatchProxy
+  $dd1?: ProbeRegistry
+  $dc1?: CatchProxy
 }
 
-function getBuildMetadataString(key: keyof DebuggerBuildMetadata): string | undefined {
+function getBuildMetadataString(key: 'service' | 'debugId'): string | undefined {
   // The build metadata is injected in the bundle by the build plugin, so don't trust its shape
   const value: unknown = (globalObject as BrowserWindow).__DD_LIVE_DEBUGGER_BUILD__?.[key]
   return typeof value === 'string' && value ? value : undefined
@@ -240,13 +246,15 @@ function makeDebuggerPublicApi(): DatadogDebugger {
       mockable(initDebuggerTransport)(resolvedConfiguration, batch)
 
       // Expose internal hooks on globalThis for instrumented code.
-      // `$dd` stays `undefined` while no probes are active (populated by `probes.ts` once at least
-      // one probe is registered). Builds with Exception Replay call `$dc?.<functionId>?.(...)` instead of
-      // `handle.$ddt`, so `$dc` is defined on init even without the Exception Replay plugin.
+      // `$dd1` stays `undefined` while no probes are active (populated by `probes.ts` once at least
+      // one probe is registered). Builds with Exception Replay call `$dc1?.<functionId>?.(...)` instead of
+      // `handle.$ddt`, so `$dc1` is defined on init even without the Exception Replay plugin.
       const debuggerGlobal = globalObject as BrowserWindow
-      debuggerGlobal.$dc = createCatchProxy()
+      debuggerGlobal[LIVE_DEBUGGER_CATCH_GLOBAL] = createCatchProxy()
       enableProbeRegistry(createProbeEntry)
       mockable(addExceptionReplayPluginToRum)()
+
+      checkAbiCompatibility()
 
       mockable(startDeliveryApiPolling)({
         service: resolvedConfiguration.service,

@@ -12,7 +12,7 @@ export interface BrowserWindow extends Window {
   __benchmarkReady?: boolean
   // Installed by the debugger SDK when probes are active. Exposed here so test code can poll for
   // probe registration without dipping into the SDK's internals.
-  $dd?: Record<string, ((...args: unknown[]) => unknown) | undefined>
+  $dd1?: Record<string, ((...args: unknown[]) => unknown) | undefined>
 }
 
 export interface Scenario {

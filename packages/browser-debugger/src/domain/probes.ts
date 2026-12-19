@@ -1,6 +1,7 @@
 import { globalObject } from '@datadog/js-core/util'
 import type { ErrorWithCause } from '@datadog/browser-core'
 import type { BrowserWindow } from '../entries/main'
+import { LIVE_DEBUGGER_PROBES_GLOBAL } from './abi'
 import { display } from './display'
 import { compile } from './expression'
 import type { CompiledExpression, ExpressionNode } from './expression'
@@ -115,7 +116,7 @@ const probeIdToFunctionId: Record<string, string> = {
   // @ts-expect-error - Pre-populate with a placeholder key to help V8 optimize property lookups.
   __placeholder__: undefined,
 }
-// Entry registry exposed on `globalThis.$dd` whenever at least one probe is active, and set back
+// Entry registry exposed on `globalThis.$dd1` whenever at least one probe is active, and set back
 // to `undefined` when dormant so instrumented functions short-circuit on entry without allocating.
 let entryFactory: ((probes: InitializedProbe[]) => ProbeEntryFn) | undefined
 let activeEntryFunctions: ProbeRegistry = {}
@@ -136,11 +137,11 @@ function rebuildActiveEntryFunctions(): void {
     }
   }
   activeEntryFunctions = rebuilt
-  ;(globalObject as BrowserWindow).$dd = hasActiveFunction ? activeEntryFunctions : undefined
+  ;(globalObject as BrowserWindow)[LIVE_DEBUGGER_PROBES_GLOBAL] = hasActiveFunction ? activeEntryFunctions : undefined
 }
 
 /**
- * Enable synchronization of `globalThis.$dd` with the active probe registry.
+ * Enable synchronization of `globalThis.$dd1` with the active probe registry.
  * Called once during `DD_DEBUGGER.init()`.
  */
 export function enableProbeRegistry(createEntry: (probes: InitializedProbe[]) => ProbeEntryFn): void {
@@ -149,12 +150,12 @@ export function enableProbeRegistry(createEntry: (probes: InitializedProbe[]) =>
 }
 
 /**
- * Disable synchronization of `globalThis.$dd` (for testing).
+ * Disable synchronization of `globalThis.$dd1` (for testing).
  */
 export function resetProbeRegistry(): void {
   entryFactory = undefined
   activeEntryFunctions = {}
-  delete (globalObject as BrowserWindow).$dd
+  delete (globalObject as BrowserWindow)[LIVE_DEBUGGER_PROBES_GLOBAL]
 }
 let currentProbeBudgetConfiguration: Required<ProbeBudgetConfiguration> = {
   maxSnapshotsPerSecondGlobally: DEFAULT_MAX_SNAPSHOTS_PER_SECOND_GLOBALLY,
@@ -207,7 +208,7 @@ export function addProbe(probe: Probe): void {
   probeIdToFunctionId[probe.id] = functionId
   if (entryFactory) {
     activeEntryFunctions[functionId] = entryFactory(probes)
-    ;(globalObject as BrowserWindow).$dd = activeEntryFunctions
+    ;(globalObject as BrowserWindow)[LIVE_DEBUGGER_PROBES_GLOBAL] = activeEntryFunctions
   }
 }
 
@@ -272,7 +273,7 @@ export function removeProbe(idOrProbe: string | InitializedProbe): void {
       if (remainingProbes.length === 0) {
         delete activeProbes[functionId]
         // Rebuild a fresh object rather than deleting from `activeEntryFunctions` to avoid
-        // delete-triggered dictionary-mode transitions for small registries, and toggle `$dd` back
+        // delete-triggered dictionary-mode transitions for small registries, and toggle `$dd1` back
         // to `undefined` when empty.
         rebuildActiveEntryFunctions()
       } else {
@@ -325,7 +326,7 @@ export function clearProbes(): void {
   }
   activeEntryFunctions = {}
   if (entryFactory) {
-    ;(globalObject as BrowserWindow).$dd = undefined
+    ;(globalObject as BrowserWindow)[LIVE_DEBUGGER_PROBES_GLOBAL] = undefined
   }
   globalSnapshotSamplingRateWindowStart = 0
   snapshotsSampledWithinTheLastSecond = 0

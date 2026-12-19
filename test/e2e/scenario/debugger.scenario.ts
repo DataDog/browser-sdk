@@ -81,8 +81,8 @@ function hasActiveProbe(page: Page, functionId: string) {
   // Do not use page.waitForFunction() here: pinned Chromium evaluates its predicate through an eval-like path,
   // which is blocked by the test page CSP because it intentionally omits 'unsafe-eval'.
   return page.evaluate((id) => {
-    const $dd = (globalThis as any).$dd as Record<string, unknown> | undefined
-    return $dd?.[id] !== undefined
+    const $dd1 = (globalThis as any).$dd1 as Record<string, unknown> | undefined
+    return $dd1?.[id] !== undefined
   }, functionId)
 }
 
@@ -103,7 +103,7 @@ async function injectInstrumentedFunction(page: Page) {
 async function injectInstrumentedFunctionWithoutWaiting(page: Page) {
   await page.evaluate(() => {
     ;(window as any).testFunction = function testFunction(a: unknown, b: unknown) {
-      const $dd_p0 = (globalThis as any).$dd?.['TestModule;testFunction']?.({ a, b }, this)
+      const $dd_p0 = (globalThis as any).$dd1?.['TestModule;testFunction']?.({ a, b }, this)
       const result = String(a) + String(b)
       if ($dd_p0) {
         $dd_p0(result, { result })
@@ -122,7 +122,7 @@ async function injectOverlappingAsyncFunction(page: Page) {
     const releases: Record<string, () => void> = {}
     ;(window as any).releaseAsyncCall = (name: string) => releases[name]()
     ;(window as any).asyncFunction = async function asyncFunction(name: string) {
-      const $dd_p0 = (globalThis as any).$dd?.['TestModule;asyncFunction']?.({ name }, this)
+      const $dd_p0 = (globalThis as any).$dd1?.['TestModule;asyncFunction']?.({ name }, this)
       await new Promise<void>((resolve) => {
         releases[name] = resolve
       })
@@ -147,7 +147,7 @@ async function injectThrowingFunction(page: Page) {
     const script = document.createElement('script')
     script.textContent = `
       window.throwingFunction = function throwingFunction(msg) {
-        let $dd_p0 = globalThis.$dd?.['TestModule;throwingFunction']?.({ msg }, this)
+        let $dd_p0 = globalThis.$dd1?.['TestModule;throwingFunction']?.({ msg }, this)
         try {
           throw new Error(msg)
         } catch ($dd_e) {
@@ -167,20 +167,20 @@ const EXCEPTION_REPLAY_BODY = html`
   <script>
     // Hand-written equivalent of what the build plugin generates with \`exceptionReplay: true\`
     function throwingFunction(token, count) {
-      let $dd_p0 = globalThis.$dd?.${THROWING_FUNCTION_ID}?.({ token, count }, this)
+      let $dd_p0 = globalThis.$dd1?.${THROWING_FUNCTION_ID}?.({ token, count }, this)
       try {
         throw new Error('boom ' + count)
       } catch ($dd_e) {
-        throw (globalThis.$dc?.${THROWING_FUNCTION_ID}?.($dd_e, $dd_p0, { token, count }, this), $dd_e)
+        throw (globalThis.$dc1?.${THROWING_FUNCTION_ID}?.($dd_e, $dd_p0, { token, count }, this), $dd_e)
       }
     }
     function callingFunction(count) {
-      let $dd_p1 = globalThis.$dd?.${CALLING_FUNCTION_ID}?.({ count }, this),
+      let $dd_p1 = globalThis.$dd1?.${CALLING_FUNCTION_ID}?.({ count }, this),
         $dd_rv1
       try {
         return (($dd_rv1 = throwingFunction('secret-token', count + 1)), $dd_p1 ? $dd_p1($dd_rv1) : $dd_rv1)
       } catch ($dd_e) {
-        throw (globalThis.$dc?.${CALLING_FUNCTION_ID}?.($dd_e, $dd_p1, { count }, this), $dd_e)
+        throw (globalThis.$dc1?.${CALLING_FUNCTION_ID}?.($dd_e, $dd_p1, { count }, this), $dd_e)
       }
     }
   </script>
@@ -343,7 +343,7 @@ test.describe('debugger', () => {
             [`Error: context\n    at second (${secondUrl}:1:1)`]: { ddDebugId: 'second-debug-id' },
           }
 
-          const handle = (globalThis as any).$dd?.['TestModule;throwingFunction']?.({ msg: 'debug IDs' }, window)
+          const handle = (globalThis as any).$dd1?.['TestModule;throwingFunction']?.({ msg: 'debug IDs' }, window)
           const error = new Error('debug IDs')
           error.stack = `Error: debug IDs\n    at first (${firstUrl}:10:2)\n    at second (${secondUrl}:20:3)`
           handle?.$ddt(error)
@@ -379,7 +379,7 @@ test.describe('debugger', () => {
           'error',
           (event) => {
             event.preventDefault()
-            const handle = (globalThis as any).$dd?.['TestModule;throwingFunction']?.({}, window)
+            const handle = (globalThis as any).$dd1?.['TestModule;throwingFunction']?.({}, window)
             if (handle && event.error) {
               handle.$ddt(event.error)
             }
@@ -665,7 +665,7 @@ test.describe('debugger', () => {
       })
     })
 
-  // Builds with Exception Replay report exceptions to probes through `$dc.<functionId>`, which the SDK
+  // Builds with Exception Replay report exceptions to probes through `$dc1.<functionId>`, which the SDK
   // defines even without RUM
   createTest('capture exception in snapshot on throw from a build with Exception Replay')
     .withDebugger()

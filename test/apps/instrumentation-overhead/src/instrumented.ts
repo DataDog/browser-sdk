@@ -2,7 +2,7 @@
 
 /**
  * Instrumented versions of the functions.
- * These follow the debugger instrumentation pattern where `$dd` is populated by the
+ * These follow the debugger instrumentation pattern where `$dd1` is populated by the
  * debugger SDK whenever at least one probe is active, and `undefined` when dormant.
  */
 
@@ -17,7 +17,7 @@ type ProbeRegistry = Record<
 >
 
 export function add1(a: number, b: number): number {
-  const $dd_p0 = (globalThis as { $dd?: ProbeRegistry }).$dd?.['instrumented.ts;add1']?.({ a, b }, null)
+  const $dd_p0 = (globalThis as { $dd1?: ProbeRegistry }).$dd1?.['instrumented.ts;add1']?.({ a, b }, null)
   try {
     const result = a + b
     return $dd_p0 ? $dd_p0(result, { result }) : result
@@ -27,7 +27,7 @@ export function add1(a: number, b: number): number {
 }
 
 export function add2(a: number, b: number): number {
-  const $dd_p0 = (globalThis as { $dd?: ProbeRegistry }).$dd?.['instrumented.ts;add2']?.({ a, b }, null)
+  const $dd_p0 = (globalThis as { $dd1?: ProbeRegistry }).$dd1?.['instrumented.ts;add2']?.({ a, b }, null)
   try {
     const result = a + b
     return $dd_p0 ? $dd_p0(result, { result }) : result

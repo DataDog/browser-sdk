@@ -49,7 +49,7 @@ export type EntryArgs = Record<string, any> | readonly unknown[] | 0
 export type ExitFrame = Record<string, any> | readonly unknown[] | 0
 
 /**
- * Callable per-invocation handle returned by `globalThis.$dd.<functionId>(args?, self?)`.
+ * Callable per-invocation handle returned by `globalThis.$dd1.<functionId>(args?, self?)`.
  *
  * Calling `handle(value?, frame?, self?)` reports a normal return and passes `value` through.
  * Calling `handle.$ddt(error, args?, self?)` reports an exception leaving the function.
