@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import { globalObject } from '@datadog/js-core/util'
 import { mockClock, mockSourceCodeContext, registerCleanupTask } from '@datadog/browser-core/test'
-import { createProbeEntry, onEntry, initDebuggerTransport, resetDebuggerTransport } from './api'
+import { createProbeEntry, hydrateArgs, onEntry, initDebuggerTransport, resetDebuggerTransport } from './api'
 import { display } from './display'
 import { addProbe, removeProbe, getProbes, clearProbes } from './probes'
 import type { Probe } from './probes'
@@ -2293,6 +2293,820 @@ describe('api', () => {
         expect(() => callProbedFunction()).not.toThrow()
         expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       })
+    })
+  })
+
+  describe('positional array arguments and exit frames', () => {
+    describe('hydrateArgs', () => {
+      it('should map positional array elements to paramNames in a null-prototype record', () => {
+        const result = hydrateArgs([10, 'hello'], ['count', 'label'])
+
+        expect(Object.getPrototypeOf(result)).toBeNull()
+        expect(result).toEqual({ count: 10, label: 'hello' })
+      })
+
+      it('should skip sparse array holes while preserving explicit undefined values', () => {
+        // eslint-disable-next-line no-sparse-arrays
+        const sparse = [, undefined, 'c']
+        const result = hydrateArgs(sparse, ['a', 'b', 'c'])
+
+        expect('a' in result).toBe(false)
+        expect('b' in result).toBe(true)
+        expect(result.b).toBeUndefined()
+        expect(result.c).toBe('c')
+      })
+
+      it('should fail closed (returning {}) when paramNames are omitted, malformed, numeric, or shorter than the array', () => {
+        expect(hydrateArgs(['x', 'y'])).toEqual({})
+        expect(hydrateArgs(['x', 'y'], ['first'])).toEqual({})
+        expect(hydrateArgs(['x', 'y'], 'xy' as unknown as string[])).toEqual({})
+        expect(hydrateArgs(['x', 'y'], ['first', ''])).toEqual({})
+        expect(hydrateArgs(['x', 'y'], ['0', 'second'])).toEqual({})
+        expect(hydrateArgs([], undefined)).toEqual({})
+      })
+
+      it('should safely handle Object.prototype property names without prototype pollution', () => {
+        const result = hydrateArgs([1, 2, 3], ['constructor', '__proto__', 'toString'])
+
+        expect(Object.getPrototypeOf(result)).toBeNull()
+        expect(Object.getOwnPropertyDescriptor(result, 'constructor')?.value).toBe(1)
+        expect(Object.getOwnPropertyDescriptor(result, '__proto__')?.value).toBe(2)
+        expect(Object.getOwnPropertyDescriptor(result, 'toString')?.value).toBe(3)
+      })
+
+      it('should return named object literals as-is and empty objects for 0 or undefined', () => {
+        const named = { a: 1 }
+        expect(hydrateArgs(named, ['a'])).toBe(named)
+        expect(hydrateArgs(0, ['a'])).toEqual({})
+        expect(hydrateArgs(undefined, ['a'])).toEqual({})
+      })
+    })
+
+    it('should hydrate entry args and partition exit frames with locals and reassigned params', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+            localNames: ['sum', 'skipped'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, [1, 2], thisArg)!
+      // Index 0 -> local 'sum' = 10, index 1 -> hole (TDZ 'skipped'), index 2 -> hole (unchanged 'a'), index 3 -> reassigned 'b' = 99
+      // eslint-disable-next-line no-sparse-arrays
+      invocation(109, [10, , , 99])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.entry.arguments).toEqual({
+        a: { type: 'number', value: '1' },
+        b: { type: 'number', value: '2' },
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.arguments).toEqual({
+        a: { type: 'number', value: '1' },
+        b: { type: 'number', value: '99' },
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'number', value: '109' },
+        sum: { type: 'number', value: '10' },
+      })
+    })
+
+    it('should distinguish explicit undefined locals from sparse holes in exit frames', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            localNames: ['tdzLocal', 'undefLocal'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, 0, thisArg)!
+      // eslint-disable-next-line no-sparse-arrays
+      invocation('ok', [, undefined])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'string', value: 'ok' },
+        undefLocal: { type: 'undefined' },
+      })
+      expect(snapshot.captures.return.locals.tdzLocal).toBeUndefined()
+    })
+
+    it('should decode reassigned parameters when localNames is explicitly empty []', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+            localNames: [],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, [1, 2], thisArg)!
+      // eslint-disable-next-line no-sparse-arrays
+      invocation(99, [, 99])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.return.arguments).toEqual({
+        a: { type: 'number', value: '1' },
+        b: { type: 'number', value: '99' },
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'number', value: '99' },
+      })
+      expect(snapshot.evaluationErrors).toBeUndefined()
+    })
+
+    it('should fail closed on exit frame when localNames is omitted (never mislabeling locals as params)', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['userId'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, ['alice'], thisArg)!
+      invocation('ok', ['secret-local-token'])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.entry.arguments).toEqual({
+        userId: { type: 'string', value: 'alice' },
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'string', value: 'ok' },
+      })
+      expect(snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'locals',
+          message: 'Variable names unavailable; positional exit frame not captured',
+        },
+      ])
+    })
+
+    it('should evaluate EXIT conditions and message templates against hydrated positional names', () => {
+      addProbe(
+        createProbe({
+          evaluateAt: 'EXIT',
+          when: {
+            dsl: 'sum > 10 && b == 99',
+            json: {
+              and: [{ gt: [{ ref: 'sum' }, 10] }, { eq: [{ ref: 'b' }, 99] }],
+            },
+          },
+          template: 'sum={sum}, b={b}',
+          segments: [
+            { str: 'sum=' },
+            { dsl: 'sum', json: { ref: 'sum' } },
+            { str: ', b=' },
+            { dsl: 'b', json: { ref: 'b' } },
+          ],
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+            localNames: ['sum'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, [1, 2], thisArg)!
+      // eslint-disable-next-line no-sparse-arrays
+      invocation(100, [42, , 99])
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(1)
+      expect(mockBatchAdd.mock.lastCall![0].message).toBe('sum=42, b=99')
+    })
+
+    it('should fail closed without numeric keys when probe metadata omits paramNames and localNames', () => {
+      addProbe(createProbe({ template: 'static hit' }))
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, ['first', 'second'], thisArg)!
+      invocation('done', ['local0'])
+
+      const payload = mockBatchAdd.mock.lastCall![0]
+      const snapshot = payload.debugger.snapshot
+      expect(payload.message).toBe('static hit')
+      expect(snapshot.captures.entry.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'string', value: 'done' },
+      })
+      expect(snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'arguments',
+          message: 'Parameter names unavailable; positional arguments not captured',
+        },
+        {
+          expr: 'locals',
+          message: 'Variable names unavailable; positional exit frame not captured',
+        },
+      ])
+    })
+
+    it('should emit non-snapshot static log probes without evaluationErrors when variable names are missing', () => {
+      addProbe(createProbe({ captureSnapshot: false, template: 'hit' }))
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, ['secret'], thisArg)!
+      invocation('ok', ['secretLocal'])
+
+      const payload = mockBatchAdd.mock.lastCall![0]
+      expect(payload.message).toBe('hit')
+      expect(payload.debugger.snapshot.evaluationErrors).toBeUndefined()
+    })
+
+    it('should reject the entire entry array and exit frame on arity mismatch', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+            localNames: ['sum'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      // Entry expects 2 params but receives 3 (arity mismatch)
+      const invocation = onEntry(probes, [1, 2, 3], thisArg)!
+      // Exit frame expects at most localNames.length + paramNames.length = 3 slots, receives 4
+      invocation('done', [10, 20, 30, 40])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.entry.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'string', value: 'done' },
+      })
+      expect(snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'arguments',
+          message: 'Parameter names do not match positional arguments; arguments not captured',
+        },
+        {
+          expr: 'locals',
+          message: 'Variable names do not match positional exit frame; exit frame not captured',
+        },
+      ])
+    })
+
+    it('should fail closed on ENTRY and EXIT conditions instead of falling back to globalObject when names are missing', () => {
+      // `name` exists on `window` (`globalObject`), so evaluating against an empty context would
+      // silently read `window.name` instead of failing closed.
+      addProbe(
+        createProbe({
+          id: 'entry-cond',
+          evaluateAt: 'ENTRY',
+          when: { dsl: 'isDefined(name)', json: { isDefined: { ref: 'name' } } },
+        })
+      )
+      addProbe(
+        createProbe({
+          id: 'exit-cond',
+          evaluateAt: 'EXIT',
+          when: { dsl: 'isDefined(name)', json: { isDefined: { ref: 'name' } } },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, ['secret'], thisArg)!
+      // ENTRY condition probe emitted a budgeted error snapshot and did not enter the handle.
+      expect(mockBatchAdd).toHaveBeenCalledTimes(1)
+      expect(mockBatchAdd.mock.calls[0][0].debugger.snapshot.probe.id).toBe('entry-cond')
+      expect(mockBatchAdd.mock.calls[0][0].debugger.snapshot.captures).toBeUndefined()
+      expect(mockBatchAdd.mock.calls[0][0].debugger.snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'isDefined(name)',
+          message: 'Parameter names unavailable; positional arguments not captured',
+        },
+      ])
+
+      invocation('ret', ['localVal'])
+      expect(mockBatchAdd).toHaveBeenCalledTimes(2)
+      expect(mockBatchAdd.mock.calls[1][0].debugger.snapshot.probe.id).toBe('exit-cond')
+      expect(mockBatchAdd.mock.calls[1][0].debugger.snapshot.captures).toBeUndefined()
+      expect(mockBatchAdd.mock.calls[1][0].debugger.snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'isDefined(name)',
+          message: 'Variable names unavailable; positional exit frame not captured',
+        },
+      ])
+    })
+
+    it('should validate paramNames/localNames from network and resolve them atomically from one probe', () => {
+      // Probe 1 has malformed string paramNames and valid localNames; Probe 2 has valid paramNames only.
+      // Resolver must reject malformed values and never mix Probe 2's paramNames with Probe 1's localNames.
+      addProbe(
+        createProbe({
+          id: 'probe-1',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: 'ab' as unknown as string[],
+            localNames: ['staleLocal'],
+          },
+        })
+      )
+      addProbe(
+        createProbe({
+          id: 'probe-2',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, [1, 2], thisArg)!
+      invocation('done', [42])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      // Entry uses Probe 2's valid paramNames; exit does NOT mix in Probe 1's staleLocal.
+      expect(snapshot.captures.entry.arguments).toEqual({
+        a: { type: 'number', value: '1' },
+        b: { type: 'number', value: '2' },
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'string', value: 'done' },
+      })
+      expect(snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'locals',
+          message: 'Variable names unavailable; positional exit frame not captured',
+        },
+      ])
+    })
+
+    it('should never throw in onEntry when rawArgs is malformed and skip hydration on sampled-out calls', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      let getterCalls = 0
+      const throwingArray: unknown[] = []
+      Object.defineProperty(throwingArray, 0, {
+        enumerable: true,
+        get() {
+          getterCalls++
+          throw new Error('getter exploded')
+        },
+      })
+
+      // First call enters sampling budget -> getter throws inside `try`, swallowed by onEntry.
+      expect(() => onEntry(probes, throwingArray, thisArg)).not.toThrow()
+      expect(getterCalls).toBe(1)
+
+      // Immediate second call is sampled out -> rawArgs must not even be read.
+      expect(onEntry(probes, throwingArray, thisArg)).toBeUndefined()
+      expect(getterCalls).toBe(1)
+    })
+
+    it('should merge sparse reassigned param arrays on throw without mutating entry args', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, [1, 2], thisArg)!
+      // eslint-disable-next-line no-sparse-arrays
+      invocation.$ddt(new Error('boom'), [, 99])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.entry.arguments).toEqual({
+        a: { type: 'number', value: '1' },
+        b: { type: 'number', value: '2' },
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.arguments).toEqual({
+        a: { type: 'number', value: '1' },
+        b: { type: 'number', value: '99' },
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.throwable.message).toBe('boom')
+    })
+
+    it('should fail closed on positional throw arrays when paramNames are missing or overflowed', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, [1], thisArg)!
+      invocation.$ddt(new Error('boom'), [10, 20])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.return.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.throwable.message).toBe('boom')
+      expect(snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'arguments',
+          message: 'Parameter names do not match positional arguments; arguments not captured',
+        },
+      ])
+    })
+
+    it('should fail closed on positional exit frames when entry arity already mismatched paramNames', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+            localNames: ['label'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      // Running function has 3 params (or 0 params), proving probe metadata is stale.
+      const invocation = onEntry(probes, [1, 2, 3], thisArg)!
+      invocation('ok', ['top-secret-token'])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.entry.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'string', value: 'ok' },
+      })
+      expect(snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'arguments',
+          message: 'Parameter names do not match positional arguments; arguments not captured',
+        },
+        {
+          expr: 'locals',
+          message: 'Variable names do not match positional exit frame; exit frame not captured',
+        },
+      ])
+    })
+
+    it('should fail closed on exit frame when a 0-param function runs against non-empty paramNames', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a'],
+            localNames: ['label'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = onEntry(probes, 0, thisArg)!
+      invocation('done', ['secret-local'])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'string', value: 'done' },
+      })
+      expect(snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'arguments',
+          message: 'Parameter names do not match positional arguments; arguments not captured',
+        },
+        {
+          expr: 'locals',
+          message: 'Variable names do not match positional exit frame; exit frame not captured',
+        },
+      ])
+    })
+
+    it('should reject a half-malformed probe when resolving variable names across multiple probes', () => {
+      addProbe(
+        createProbe({
+          id: 'probe-valid',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a'],
+            localNames: ['sum'],
+          },
+        })
+      )
+      addProbe(
+        createProbe({
+          id: 'probe-corrupt',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: 'not-an-array' as unknown as string[],
+            localNames: ['wrong'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const entry = createProbeEntry(probes)
+      const invocation = entry([5], thisArg)!
+      invocation(10, [10])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.entry.arguments.a).toEqual({ type: 'number', value: '5' })
+      expect(snapshot.captures.return.locals.sum).toEqual({ type: 'number', value: '10' })
+      expect(snapshot.captures.return.locals.wrong).toBeUndefined()
+    })
+
+    it('should reject all-digit names in probe paramNames and localNames metadata', () => {
+      addProbe(
+        createProbe({
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['0', 'username'],
+            localNames: ['1'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = createProbeEntry(probes)(['hunter2', 'alice'], thisArg)!
+      invocation('ok', ['secret-local'])
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.entry.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.arguments).toEqual({
+        this: { type: 'Object', fields: {} },
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        '@return': { type: 'string', value: 'ok' },
+      })
+      expect(snapshot.evaluationErrors).toEqual([
+        {
+          expr: 'arguments',
+          message: 'Parameter names unavailable; positional arguments not captured',
+        },
+        {
+          expr: 'locals',
+          message: 'Variable names unavailable; positional exit frame not captured',
+        },
+      ])
+    })
+
+    it('should fail closed when active probes for the same function disagree on paramNames or localNames', () => {
+      addProbe(
+        createProbe({
+          id: 'probe-a',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['username', 'password'],
+            localNames: ['token'],
+          },
+        })
+      )
+      addProbe(
+        createProbe({
+          id: 'probe-b',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['password', 'username'],
+            localNames: ['token'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = createProbeEntry(probes)(['alice', 'hunter2'], thisArg)!
+      invocation('ok', ['secret-token'])
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(2)
+      for (const [payload] of mockBatchAdd.mock.calls) {
+        const snapshot = payload.debugger.snapshot
+        expect(snapshot.captures.entry.arguments).toEqual({
+          this: { type: 'Object', fields: {} },
+        })
+        expect(snapshot.captures.return.arguments).toEqual({
+          this: { type: 'Object', fields: {} },
+        })
+        expect(snapshot.captures.return.locals).toEqual({
+          '@return': { type: 'string', value: 'ok' },
+        })
+        expect(snapshot.evaluationErrors).toEqual([
+          {
+            expr: 'arguments',
+            message: 'Parameter names unavailable; positional arguments not captured',
+          },
+          {
+            expr: 'locals',
+            message: 'Variable names unavailable; positional exit frame not captured',
+          },
+        ])
+      }
+    })
+
+    it('should fail closed when active probes agree on paramNames but disagree on localNames', () => {
+      addProbe(
+        createProbe({
+          id: 'probe-a',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a'],
+            localNames: ['secret'],
+          },
+        })
+      )
+      addProbe(
+        createProbe({
+          id: 'probe-b',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a'],
+            localNames: ['label'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = createProbeEntry(probes)([1], thisArg)!
+      invocation('ok', ['top-secret'])
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(2)
+      for (const [payload] of mockBatchAdd.mock.calls) {
+        const snapshot = payload.debugger.snapshot
+        expect(snapshot.captures.entry.arguments).toEqual({
+          this: { type: 'Object', fields: {} },
+        })
+        expect(snapshot.captures.return.locals).toEqual({
+          '@return': { type: 'string', value: 'ok' },
+        })
+        expect(snapshot.evaluationErrors).toEqual([
+          {
+            expr: 'arguments',
+            message: 'Parameter names unavailable; positional arguments not captured',
+          },
+          {
+            expr: 'locals',
+            message: 'Variable names unavailable; positional exit frame not captured',
+          },
+        ])
+      }
+    })
+
+    it('should resolve a complete pair when one probe has matching paramNames only and another has both', () => {
+      addProbe(
+        createProbe({
+          id: 'probe-complete',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+            localNames: ['sum'],
+          },
+        })
+      )
+      addProbe(
+        createProbe({
+          id: 'probe-partial',
+          where: {
+            functionId: DEFAULT_PROBE_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'testMethod',
+            paramNames: ['a', 'b'],
+          },
+        })
+      )
+
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const invocation = createProbeEntry(probes)([1, 2], thisArg)!
+      invocation(3, [3])
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(2)
+      for (const [payload] of mockBatchAdd.mock.calls) {
+        const snapshot = payload.debugger.snapshot
+        expect(snapshot.captures.entry.arguments).toEqual({
+          a: { type: 'number', value: '1' },
+          b: { type: 'number', value: '2' },
+          this: { type: 'Object', fields: {} },
+        })
+        expect(snapshot.captures.return.locals).toEqual({
+          '@return': { type: 'number', value: '3' },
+          sum: { type: 'number', value: '3' },
+        })
+        expect(snapshot.evaluationErrors).toBeUndefined()
+      }
+    })
+
+    it('should gate dynamic templates and captureExpressions against globalObject fallback on hydration failure', () => {
+      const originalName = window.name
+      window.name = 'LEAKED_WINDOW_NAME'
+      try {
+        addProbe(
+          createProbe({
+            captureSnapshot: false,
+            evaluateAt: 'EXIT',
+            template: 'user={name}',
+            segments: [{ str: 'user=' }, { dsl: 'name', json: { ref: 'name' } }],
+            captureExpressions: [{ name: 'user', expr: { dsl: 'name', json: { ref: 'name' } } }],
+            where: {
+              functionId: DEFAULT_PROBE_FUNCTION_ID,
+              typeName: 'test.js',
+              methodName: 'testMethod',
+            },
+          })
+        )
+
+        const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+        const invocation = onEntry(probes, ['alice'], thisArg)!
+        invocation('ok')
+
+        expect(mockBatchAdd).toHaveBeenCalledTimes(1)
+        const payload = mockBatchAdd.mock.lastCall![0]
+        expect(payload.message).toBe('user={name}')
+        expect(payload.message).not.toContain('LEAKED_WINDOW_NAME')
+        expect(payload.debugger.snapshot.captures?.return?.captureExpressions).toBeUndefined()
+        expect(payload.debugger.snapshot.evaluationErrors).toEqual([
+          {
+            expr: 'arguments',
+            message: 'Parameter names unavailable; positional arguments not captured',
+          },
+        ])
+      } finally {
+        window.name = originalName
+      }
     })
   })
 

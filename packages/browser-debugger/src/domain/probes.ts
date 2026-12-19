@@ -31,6 +31,12 @@ export interface ProbeWhere {
   methodName?: string
   sourceFile?: string
   lines?: string[]
+  /**
+   * Ordered parameter and top-level local variable names emitted by the build plugin in SymDB,
+   * used to hydrate positional argument and exit-frame arrays into named records.
+   */
+  paramNames?: string[]
+  localNames?: string[]
 }
 
 export interface ProbeWhen {
