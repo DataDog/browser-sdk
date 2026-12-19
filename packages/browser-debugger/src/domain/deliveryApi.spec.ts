@@ -4,6 +4,8 @@ import { globalObject } from '@datadog/js-core/util'
 import type { GlobalObject } from '@datadog/js-core/util'
 import { registerCleanupTask, mockClock, replaceMockable } from '@datadog/browser-core/test'
 import type { Clock } from '@datadog/browser-core/test'
+import type { BrowserWindow } from '../entries/main'
+import { resetAbiCompatibilityState } from './abi'
 import { display } from './display'
 import { getProbes, getAllProbes, clearProbes } from './probes'
 import {
@@ -106,6 +108,8 @@ describe('deliveryApi', () => {
 
   beforeEach(() => {
     clock = mockClock()
+    delete (window as BrowserWindow).__DD_LIVE_DEBUGGER_BUILD__
+    resetAbiCompatibilityState()
     clearProbes()
     clearDeliveryApiState()
     fetchSpy = vi.spyOn(window, 'fetch').mockReturnValue(undefined as never)
@@ -114,6 +118,8 @@ describe('deliveryApi', () => {
     respondWith({ nextCursor: '', updates: [], deletions: [] })
 
     registerCleanupTask(() => {
+      delete (window as BrowserWindow).__DD_LIVE_DEBUGGER_BUILD__
+      resetAbiCompatibilityState()
       stopDeliveryApiPolling()
       clearDeliveryApiState()
       clearProbes()
@@ -834,6 +840,75 @@ describe('deliveryApi', () => {
       }
 
       expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/circuit breaker/i))
+    })
+  })
+
+  describe('lazy ABI compatibility checks during polling', () => {
+    it('should detect an incompatible chunk that arrives after init() and deduplicate across polls', async () => {
+      const browserWindow = window as BrowserWindow
+      startDeliveryApiPolling(makeConfig({ pollInterval: 5000 }))
+      await flushPromises()
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // Simulate a lazy chunk arriving after initial poll with ABI 2
+      browserWindow.__DD_LIVE_DEBUGGER_BUILD__ = { abis: 0b11 }
+
+      clock.tick(5000)
+      await flushPromises()
+      expect(warnSpy).toHaveBeenCalledExactlyOnceWith(
+        expect.stringMatching(/ABI 2.*Upgrade @datadog\/browser-debugger/)
+      )
+
+      // Subsequent polls should not repeat the same warning
+      clock.tick(5000)
+      await flushPromises()
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('should detect a legacy chunk arriving while the first poll is in flight (CDN <head> init)', async () => {
+      const browserWindow = window as BrowserWindow
+      let resolveFirstFetch!: (response: unknown) => void
+      fetchSpy.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirstFetch = resolve
+          })
+      )
+
+      startDeliveryApiPolling(makeConfig({ pollInterval: 5000 }))
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // Bundle executes after init() while the initial Delivery API fetch is in flight
+      browserWindow.__DD_LIVE_DEBUGGER_BUILD__ = { service: 'test-service' }
+      resolveFirstFetch({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ nextCursor: '', updates: [], deletions: [] }),
+        text: () => Promise.resolve(''),
+      })
+      await flushPromises()
+
+      expect(warnSpy).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Upgrade the Datadog build plugin/))
+    })
+
+    it('should still check ABI compatibility when a poll fetch rejects with a network error', async () => {
+      const browserWindow = window as BrowserWindow
+      let rejectFirstFetch!: (error: unknown) => void
+      fetchSpy.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectFirstFetch = reject
+          })
+      )
+
+      startDeliveryApiPolling(makeConfig({ pollInterval: 5000 }))
+      browserWindow.__DD_LIVE_DEBUGGER_BUILD__ = { abis: 0b10 }
+      rejectFirstFetch(new TypeError('Failed to fetch'))
+      await flushPromises()
+
+      expect(warnSpy).toHaveBeenCalledExactlyOnceWith(
+        expect.stringMatching(/ABI 2.*Upgrade @datadog\/browser-debugger/)
+      )
     })
   })
 })

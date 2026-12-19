@@ -38,7 +38,7 @@ describe('exceptionReplay', () => {
     )
   }
 
-  // The functions below stand in for instrumented code: the build plugin calls `$dc.<id>` from the
+  // The functions below stand in for instrumented code: the build plugin calls `$dc1.<id>` from the
   // catch block it wraps around each function body, then rethrows.
 
   function throwingFunction(value: number, secret?: string) {
@@ -848,7 +848,7 @@ describe('exceptionReplay', () => {
       expect(mockBatchAdd).not.toHaveBeenCalled()
     })
 
-    it('should capture frames and forward probes via the $dc catch proxy with the right stack offset', () => {
+    it('should capture frames and forward probes via the $dc1 catch proxy with the right stack offset', () => {
       const catchProxy = createCatchProxy()
       function proxyProbedThrowing(value: number) {
         const probes = getProbes(PROBED_FUNCTION_ID)
@@ -873,7 +873,7 @@ describe('exceptionReplay', () => {
       expect(erSnapshot.captures.return.arguments.value).toEqual({ type: 'number', value: '7' })
     })
 
-    it('should return undefined from the $dc proxy for symbols, Object.prototype keys, then, and toJSON', () => {
+    it('should return undefined from the $dc1 proxy for symbols, Object.prototype keys, then, and toJSON', () => {
       const catchProxy = createCatchProxy()
 
       expect(Reflect.get(catchProxy, Symbol.toStringTag)).toBeUndefined()
@@ -884,7 +884,7 @@ describe('exceptionReplay', () => {
       expect(Reflect.get(catchProxy, 'constructor')).toBeUndefined()
     })
 
-    it('should accept 0 as an omitted arguments placeholder via the $dc proxy', () => {
+    it('should accept 0 as an omitted arguments placeholder via the $dc1 proxy', () => {
       const catchProxy = createCatchProxy()
       function noParamThrowing() {
         try {
@@ -905,7 +905,7 @@ describe('exceptionReplay', () => {
       })
     })
 
-    it('should preserve the throwing frame through $dc when Error.stackTraceLimit is 3', () => {
+    it('should preserve the throwing frame through $dc1 when Error.stackTraceLimit is 3', () => {
       const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
       const originalLimit = errorCtor.stackTraceLimit
       let error: unknown
@@ -943,7 +943,7 @@ describe('exceptionReplay', () => {
       expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '99' })
     })
 
-    it('should preserve the last frame of a two-frame stack through $dc when an uninstrumented callee throws', () => {
+    it('should preserve the last frame of a two-frame stack through $dc1 when an uninstrumented callee throws', () => {
       const errorCtor = Error as ErrorConstructor & { stackTraceLimit?: number }
       const originalLimit = errorCtor.stackTraceLimit
       let error: unknown
@@ -984,7 +984,7 @@ describe('exceptionReplay', () => {
       expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '77' })
     })
 
-    it('should preserve short stacks through $dc when Error.stackTraceLimit exists without Error.captureStackTrace', () => {
+    it('should preserve short stacks through $dc1 when Error.stackTraceLimit exists without Error.captureStackTrace', () => {
       const errorCtor = Error as ErrorConstructor & {
         captureStackTrace?: (target: object, constructorOpt?: (...args: any[]) => unknown) => void
         stackTraceLimit?: number
@@ -1041,7 +1041,7 @@ describe('exceptionReplay', () => {
       expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '55' })
     })
 
-    it('should combine positional entry arrays with named $dc catch objects for active probes and ER', () => {
+    it('should combine positional entry arrays with named $dc1 catch objects for active probes and ER', () => {
       clearProbes()
       addProbe(
         createProbe({
@@ -1091,7 +1091,7 @@ describe('exceptionReplay', () => {
       })
     })
 
-    it('should fail closed (no numeric keys) if $dc receives a positional array without names', () => {
+    it('should fail closed (no numeric keys) if $dc1 receives a positional array without names', () => {
       const catchProxy = createCatchProxy()
       function unexpectedArrayCatch(password: string) {
         try {
@@ -1111,7 +1111,7 @@ describe('exceptionReplay', () => {
       })
     })
 
-    it('should redact sensitive parameter names when $dc receives a named object', () => {
+    it('should redact sensitive parameter names when $dc1 receives a named object', () => {
       const catchProxy = createCatchProxy()
       function loginThrowing(username: string, password: string) {
         try {

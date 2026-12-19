@@ -5,6 +5,7 @@ import { dateNow } from '@datadog/js-core/time'
 import { addTelemetryDebug, isServerError } from '@datadog/browser-core'
 import { INTAKE_SITE_US1 } from '@datadog/js-core/transport'
 import type { Site } from '@datadog/js-core/transport'
+import { checkAbiCompatibility } from './abi'
 import { display } from './display'
 import { addProbe, clearProbes, removeProbe } from './probes'
 import type { Probe } from './probes'
@@ -98,6 +99,7 @@ export function startDeliveryApiPolling(config: DeliveryApiConfiguration): void 
   const signal = sessionAbortController.signal
 
   const poll = async () => {
+    let aborted = false
     try {
       const body: Record<string, unknown> = { ...baseRequestBody }
       if (currentCursor) {
@@ -185,11 +187,16 @@ export function startDeliveryApiPolling(config: DeliveryApiConfiguration): void 
       // Aborts are intentional (the breaker tripped while this poll was in flight)
       // and shouldn't be logged or counted against the failure window.
       if (err instanceof DOMException && err.code === DOMException.ABORT_ERR) {
+        aborted = true
         return
       }
       display.error('Delivery API poll error:', err as Error)
       if (noteFailureAndCheckTrip(maxUnreachableDuration)) {
         tripCircuitBreaker('network error')
+      }
+    } finally {
+      if (!aborted) {
+        checkAbiCompatibility()
       }
     }
   }

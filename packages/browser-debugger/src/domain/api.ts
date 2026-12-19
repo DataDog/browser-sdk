@@ -121,7 +121,7 @@ function appendEvaluationError(
 }
 
 /**
- * Create the entry hook registered on `globalThis.$dd.<functionId>` for a function's active probes.
+ * Create the entry hook registered on `globalThis.$dd1.<functionId>` for a function's active probes.
  */
 export function createProbeEntry(probes: InitializedProbe[]): ProbeEntryFn {
   const variableNames = resolveProbeVariableNames(probes)
@@ -218,7 +218,7 @@ function resolveProbeVariableNames(probes: InitializedProbe[]): ProbeVariableNam
 }
 
 /**
- * Called when entering an instrumented function via `globalThis.$dd.<functionId>(args?, self?)`.
+ * Called when entering an instrumented function via `globalThis.$dd1.<functionId>(args?, self?)`.
  *
  * Returns a callable per-invocation handle `p(value?, frame?, self?)` (with `p.$ddt(error, args?,
  * self?)` attached for exceptions), or `undefined` when no probe captured the call. The handle
@@ -231,7 +231,7 @@ function resolveProbeVariableNames(probes: InitializedProbe[]): ProbeVariableNam
  * @param probes - Array of probes for this function
  * @param rawArgs - Function arguments array/object, or `0` / `undefined` when the function has no parameters
  * @param self - The 'this' context
- * @param skipFrames - Stack frames to skip above `captureStackTrace` (1 for direct calls, 2 via `$dd`)
+ * @param skipFrames - Stack frames to skip above `captureStackTrace` (1 for direct calls, 2 via `$dd1`)
  * @param preResolvedVariableNames - Optional pre-validated variable names cached at probe registration
  * @returns A callable handle for this invocation, or undefined if no probe captured it
  */
@@ -655,7 +655,7 @@ function onReturn(invocation: InvocationHandle, value?: any, frame?: ExitFrame, 
 
 /**
  * Called when exiting an instrumented function via exception via `handle.$ddt(error, args?, self?)`.
- * Builds with Exception Replay call `globalThis.$dc?.<id>?.(...)` instead, which invokes `handle.$ddt`.
+ * Builds with Exception Replay call `globalThis.$dc1?.<id>?.(...)` instead, which invokes `handle.$ddt`.
  *
  * @param invocation - Internal state for the invocation that is exiting
  * @param error - The thrown value
@@ -686,7 +686,7 @@ function onThrow(invocation: InvocationHandle, error: unknown, exitArgs?: EntryA
         args = Object.assign(Object.create(null), entryArgs, hydratedExit.args)
       }
     } else {
-      // Named object (e.g. Exception Replay `$dc` or legacy build) carries full real names.
+      // Named object (e.g. Exception Replay `$dc1` or legacy build) carries full real names.
       args = Object.assign(Object.create(null), entryArgs, exitArgs)
     }
   } else {

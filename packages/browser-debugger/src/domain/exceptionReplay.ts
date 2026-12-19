@@ -45,8 +45,8 @@ interface CapturedFrame {
   functionId: string
   timestamp: number
   arguments: Record<string, any>
-  // Created in `onCatch`, so its stack starts with `onCatch` (and the `$dc` proxy wrapper when
-  // invoked via `globalThis.$dc?.<id>?.(...)`), followed by the instrumented function
+  // Created in `onCatch`, so its stack starts with `onCatch` (and the `$dc1` proxy wrapper when
+  // invoked via `globalThis.$dc1?.<id>?.(...)`), followed by the instrumented function
   callStack: Error
   stackOffset: number
 }
@@ -92,9 +92,9 @@ export function resetExceptionReplay(): void {
 }
 
 /**
- * Create the `globalThis.$dc` Proxy mapping each `<functionId>` property access to a catch handler
+ * Create the `globalThis.$dc1` Proxy mapping each `<functionId>` property access to a catch handler
  * that dispatches into {@link onCatch}. Ignores symbols, `Object.prototype` keys, and standard
- * probe/serialization keys (`then`, `toJSON`) so inspecting or serializing `$dc` never triggers
+ * probe/serialization keys (`then`, `toJSON`) so inspecting or serializing `$dc1` never triggers
  * `onCatch`.
  */
 export function createCatchProxy(): CatchProxy {
@@ -112,9 +112,9 @@ export function createCatchProxy(): CatchProxy {
 
 /**
  * Called by instrumented code built with Exception Replay enabled via
- * `globalThis.$dc?.<functionId>?.(error, handle, args?, self?)` for every exception that leaves an
+ * `globalThis.$dc1?.<functionId>?.(error, handle, args?, self?)` for every exception that leaves an
  * instrumented function, whether or not a probe is active. An exception reaches the innermost
- * function first. `DD_DEBUGGER.init()` defines `$dc` alongside `$dd`.
+ * function first. `DD_DEBUGGER.init()` defines `$dc1` alongside `$dd1`.
  *
  * These builds call it instead of `handle.$ddt`, so it first reports the exception to the probes
  * that captured the call via `handle.$ddt`, whether or not Exception Replay runs.
@@ -132,7 +132,7 @@ export function createCatchProxy(): CatchProxy {
  * @param handle - Callable handle returned by entry when a probe captured the call, otherwise falsy
  * @param rawArgs - Function arguments array/object, or `0` / `undefined` when the function has no parameters
  * @param self - The 'this' context
- * @param stackOffset - Stack frames above the instrumented function (1 for direct calls, 2 via `$dc`)
+ * @param stackOffset - Stack frames above the instrumented function (1 for direct calls, 2 via `$dc1`)
  */
 export function onCatch(
   functionId: string,
@@ -214,7 +214,7 @@ export function onCatch(
         errorCtor.stackTraceLimit > 0 &&
         Number.isFinite(errorCtor.stackTraceLimit)
       ) {
-        // Temporarily expand `Error.stackTraceLimit` by the extra `$dc` wrapper frames so both
+        // Temporarily expand `Error.stackTraceLimit` by the extra `$dc1` wrapper frames so both
         // V8 and JavaScriptCore (where `Error.captureStackTrace` truncates before skipping frames)
         // keep the exact same user-frame budget as calling `onCatch` directly.
         const previousLimit = errorCtor.stackTraceLimit
