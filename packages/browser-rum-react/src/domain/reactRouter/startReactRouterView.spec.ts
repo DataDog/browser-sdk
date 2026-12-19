@@ -29,9 +29,9 @@ const routerVersions = [
 routerVersions.forEach(({ version, createMemoryRouter }) => {
   describe(`startReactRouterView (${version})`, () => {
     describe('startReactRouterView', () => {
-      it('creates a new view with the computed view name', () => {
+      it('creates a new view with the computed view name', async () => {
         const startViewSpy = vi.fn()
-        initializeReactPlugin({
+        await initializeReactPlugin({
           configuration: {
             router: true,
           },
@@ -49,9 +49,9 @@ routerVersions.forEach(({ version, createMemoryRouter }) => {
         expect(startViewSpy).toHaveBeenCalledExactlyOnceWith('/user/:id')
       })
 
-      it('displays a warning if the router integration is not enabled', () => {
+      it('displays a warning if the router integration is not enabled', async () => {
         const displayWarnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
-        initializeReactPlugin({
+        await initializeReactPlugin({
           configuration: {},
         })
 

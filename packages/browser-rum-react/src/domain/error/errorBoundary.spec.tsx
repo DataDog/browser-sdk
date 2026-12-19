@@ -90,9 +90,9 @@ describe('ErrorBoundary', () => {
     expect(container.innerHTML).toBe('bar')
   })
 
-  it('reports the error through addReactError', () => {
+  it('reports the error through addReactError', async () => {
     const addErrorSpy = vi.fn()
-    initializeReactPlugin({
+    await initializeReactPlugin({
       addError: addErrorSpy,
     })
     const originalError = new Error('error')

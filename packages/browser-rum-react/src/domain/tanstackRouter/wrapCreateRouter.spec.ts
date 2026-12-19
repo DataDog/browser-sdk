@@ -7,9 +7,9 @@ import type { AnyTanStackCreateRouter, AnyTanStackNavigationEvent, AnyTanStackRo
 describe('wrapCreateRouter', () => {
   let startViewSpy: Mock<(name?: string | object) => void>
 
-  beforeEach(() => {
+  beforeEach(async () => {
     startViewSpy = vi.fn()
-    initializeReactPlugin({
+    await initializeReactPlugin({
       configuration: { router: true },
       publicApi: { startView: startViewSpy },
     })

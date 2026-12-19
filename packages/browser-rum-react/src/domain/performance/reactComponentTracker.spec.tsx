@@ -27,9 +27,9 @@ describe('UNSTABLE_ReactComponentTracker', () => {
     initReactOldBrowsersSupport()
   })
 
-  it('should call addDurationVital after the component rendering', () => {
+  it('should call addDurationVital after the component rendering', async () => {
     const addDurationVitalSpy = vi.fn()
-    initializeReactPlugin({
+    await initializeReactPlugin({
       publicApi: {
         addDurationVital: addDurationVitalSpy,
       },
@@ -58,9 +58,9 @@ describe('UNSTABLE_ReactComponentTracker', () => {
     })
   })
 
-  it('should call addDurationVital on rerender', () => {
+  it('should call addDurationVital on rerender', async () => {
     const addDurationVitalSpy = vi.fn()
-    initializeReactPlugin({
+    await initializeReactPlugin({
       publicApi: {
         addDurationVital: addDurationVitalSpy,
       },

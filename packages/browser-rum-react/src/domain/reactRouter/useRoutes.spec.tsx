@@ -50,11 +50,11 @@ versions.forEach(({ version, MemoryRouter, useNavigate, useRoutes }) => {
   describe(`useRoutes (${version})`, () => {
     let startViewSpy: Mock<(name?: string | object) => void>
 
-    beforeEach(() => {
+    beforeEach(async () => {
       ignoreReactRouterDeprecationWarnings()
       initReactOldBrowsersSupport()
       startViewSpy = vi.fn()
-      initializeReactPlugin({
+      await initializeReactPlugin({
         configuration: {
           router: true,
         },

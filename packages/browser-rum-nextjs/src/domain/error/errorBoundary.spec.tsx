@@ -11,13 +11,13 @@ import { ErrorBoundary } from './errorBoundary'
 // in packages/browser-rum-react/src/domain/error/errorBoundary.spec.tsx
 
 describe('NextjsErrorBoundary', () => {
-  it('reports the error through addNextjsError', () => {
+  it('reports the error through addNextjsError', async () => {
     ignoreConsoleLogs('error', 'Error: error')
     disableUncaughtExceptionTracking()
     initReactOldBrowsersSupport()
 
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    await initializeNextjsPlugin({ addError: addErrorSpy })
     const originalError = new Error('error')
     const ComponentSpy = vi.fn().mockImplementation(() => {
       throw originalError

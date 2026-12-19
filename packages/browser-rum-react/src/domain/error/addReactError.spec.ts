@@ -3,9 +3,9 @@ import { initializeReactPlugin } from '../../../test/initializeReactPlugin'
 import { addReactError } from './addReactError'
 
 describe('addReactError', () => {
-  it('delegates the error to addError', () => {
+  it('delegates the error to addError', async () => {
     const addErrorSpy = vi.fn()
-    initializeReactPlugin({
+    await initializeReactPlugin({
       addError: addErrorSpy,
     })
     const originalError = new Error('error message')
@@ -23,9 +23,9 @@ describe('addReactError', () => {
     })
   })
 
-  it('should merge dd_context from the original error with react error context', () => {
+  it('should merge dd_context from the original error with react error context', async () => {
     const addErrorSpy = vi.fn()
-    initializeReactPlugin({
+    await initializeReactPlugin({
       addError: addErrorSpy,
     })
     const originalError = new Error('error message')

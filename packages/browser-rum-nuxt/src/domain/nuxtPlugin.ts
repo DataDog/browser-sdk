@@ -1,5 +1,7 @@
+import { callMonitored } from '@datadog/js-core/monitor'
+import { BufferedObservable } from '@datadog/js-core/util'
 import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
+import type { RumPlugin, StartRumResult } from '@datadog/browser-rum-core'
 import type { Router } from 'vue-router'
 import { startTrackingNuxtViews } from './router/nuxtRouter'
 import type { NuxtApp } from './error/setupNuxtErrorHandling'
@@ -32,14 +34,18 @@ export interface NuxtPluginConfiguration {
   nuxtApp?: NuxtApp
 }
 
-type InitSubscriber = (rumPublicApi: RumPublicApi) => void
-type StartSubscriber = (addError: StartRumResult['addError']) => void
+type NuxtErrorPayload = Parameters<NonNullable<StartRumResult['addError']>>[0]
 
-let globalPublicApi: RumPublicApi | undefined
-let globalAddError: StartRumResult['addError'] | undefined
+// RUM may start late, or never (e.g. if tracking consent is never granted). Until then, buffer plain
+// data rather than callbacks, which would retain the scope they were created in (component
+// instances...), and cap the buffer like the core SDK pre-start buffer.
+const BUFFER_LIMIT = 500
 
-const onRumInitSubscribers: InitSubscriber[] = []
-const onRumStartSubscribers: StartSubscriber[] = []
+let errors: BufferedObservable<NuxtErrorPayload> | undefined
+
+function getErrors() {
+  return (errors ??= new BufferedObservable(BUFFER_LIMIT))
+}
 
 /**
  * Nuxt plugin constructor.
@@ -75,27 +81,18 @@ export function nuxtRumPlugin(configuration: NuxtPluginConfiguration): NuxtPlugi
   return {
     name: 'nuxt',
     onInit({ publicApi, initConfiguration }) {
-      globalPublicApi = publicApi
       initConfiguration.trackViewsManually = true
       startTrackingNuxtViews(publicApi, configuration.router)
       if (configuration.nuxtApp) {
         setupNuxtErrorHandling(configuration.nuxtApp, (error, instance, info) => {
-          onRumStart((addError) => {
-            reportNuxtError(addError, error, instance, info)
-          })
+          reportNuxtError(addNuxtErrorWhenReady, error, instance, info)
         })
-      }
-
-      for (const subscriber of onRumInitSubscribers) {
-        subscriber(publicApi)
       }
     },
     onRumStart({ addError }) {
-      globalAddError = addError
       if (addError) {
-        for (const subscriber of onRumStartSubscribers) {
-          subscriber(addError)
-        }
+        getErrors().subscribe((error) => callMonitored(() => addError(error)))
+        getErrors().unbuffer()
       }
     },
     getConfigurationTelemetry() {
@@ -110,25 +107,10 @@ export function nuxtRumPlugin(configuration: NuxtPluginConfiguration): NuxtPlugi
   } satisfies RumPlugin
 }
 
-export function onRumInit(callback: InitSubscriber) {
-  if (globalPublicApi) {
-    callback(globalPublicApi)
-  } else {
-    onRumInitSubscribers.push(callback)
-  }
-}
-
-export function onRumStart(callback: StartSubscriber) {
-  if (globalAddError) {
-    callback(globalAddError)
-  } else {
-    onRumStartSubscribers.push(callback)
-  }
+export function addNuxtErrorWhenReady(error: NuxtErrorPayload) {
+  getErrors().notify(error)
 }
 
 export function resetNuxtPlugin() {
-  globalPublicApi = undefined
-  globalAddError = undefined
-  onRumInitSubscribers.length = 0
-  onRumStartSubscribers.length = 0
+  errors = undefined
 }
