@@ -156,6 +156,35 @@ describe('cindy', () => {
     })
   })
 
+  describe('findNotifications', () => {
+    it('should find the notifications of a type in a channel, newest first', async () => {
+      fetchMock.mock.mockImplementation(() =>
+        Promise.resolve(
+          createMockResponse({
+            json: {
+              notifications: [
+                { id: 'uuid-1', title: 'Title', descriptions: [{ content: 'line 1', format: 'MARKDOWN' }] },
+                { title: 'No id' },
+              ],
+            },
+          })
+        )
+      )
+
+      const notifications = await cindy.findNotifications({ channel: 'browser-sdk-deploy', type: 'release-v1' })
+
+      assert.deepEqual(notifications, [{ uuid: 'uuid-1', title: 'Title', descriptions: ['line 1'] }])
+      const [url, options] = fetchMock.mock.calls[0].arguments
+      assert.equal(options?.method, 'GET')
+      const query = new URL(url).searchParams
+      assert.equal(query.get('destination'), 'slack')
+      assert.equal(query.get('annotations'), '{"channel_names":["browser-sdk-deploy"]}')
+      assert.equal(query.get('where.clientNotificationType.included'), 'release-v1')
+      assert.equal(query.get('order.field'), 'ORDER_BY_FIELD_CREATED_AT')
+      assert.equal(query.get('order.direction'), 'ORDER_BY_DIRECTION_DESC')
+    })
+  })
+
   describe('updateNotification', () => {
     it('should replace the message of the notification', async () => {
       await cindy.updateNotification('uuid-1', { title: 'New', descriptions: ['Text'] })

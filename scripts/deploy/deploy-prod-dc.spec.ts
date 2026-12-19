@@ -15,6 +15,7 @@ describe('deploy-prod-dc', () => {
   const fetchHandlingErrorMock = mock.fn()
   const findCordonedDatacentersMock: Mock<(datacenters: string[]) => Promise<Map<string, Cordon[]>>> = mock.fn()
   const printWarningMock = mock.fn()
+  const writeCordonSkipMock: Mock<(cordons: Cordon[]) => void> = mock.fn()
 
   let commands: CommandDetail[]
   let checkTelemetryErrorsCalls: Array<{ version: string; datacenters: string[] }>
@@ -39,6 +40,7 @@ describe('deploy-prod-dc', () => {
     })
     await mockModule(path.resolve(import.meta.dirname, './lib/checkCordons.ts'), {
       findCordonedDatacenters: findCordonedDatacentersMock,
+      writeCordonSkip: writeCordonSkipMock,
     })
   })
 
@@ -54,6 +56,7 @@ describe('deploy-prod-dc', () => {
     checkTelemetryErrorsCalls = []
     findCordonedDatacentersMock.mock.resetCalls()
     printWarningMock.mock.resetCalls()
+    writeCordonSkipMock.mock.resetCalls()
     mockCordonedDatacenters()
     checkTelemetryErrorsMock.mock.mockImplementation((datacenters: string[], version: string) => {
       checkTelemetryErrorsCalls.push({ version, datacenters })
@@ -156,6 +159,7 @@ describe('deploy-prod-dc', () => {
 
     assert.deepEqual(findCordonedDatacentersMock.mock.calls[0].arguments[0], ['ap1', 'ap2', 'us3', 'us5'])
     assert.deepEqual(result, { skippedDatacenters: [] })
+    assert.strictEqual(writeCordonSkipMock.mock.callCount(), 0)
   })
 
   it('should deploy the open datacenters and skip the cordoned ones', async () => {
@@ -177,6 +181,23 @@ describe('deploy-prod-dc', () => {
       assert.deepEqual(call.datacenters, ['ap1', 'us3', 'us5'])
     }
     assert.match(String(printWarningMock.mock.calls[0].arguments[0]), /Skipped cordoned datacenters: ap2/)
+    assert.deepEqual(writeCordonSkipMock.mock.calls[0].arguments[0], [cordonOf('ap2')])
+  })
+
+  it('should write each cordon once for the release notification', async () => {
+    const cordon = cordonOf('freeze')
+    findCordonedDatacentersMock.mock.mockImplementation(() =>
+      Promise.resolve(
+        new Map([
+          ['ap1', [cordon]],
+          ['ap2', [cordon]],
+        ])
+      )
+    )
+
+    await runScript('./deploy-prod-dc.ts', 'v6', 'minor-dcs')
+
+    assert.deepEqual(writeCordonSkipMock.mock.calls[0].arguments[0], [cordon])
   })
 
   it('should not deploy when all target datacenters are cordoned', async () => {
