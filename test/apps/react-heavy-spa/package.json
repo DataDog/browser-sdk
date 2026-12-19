@@ -12,7 +12,7 @@
     "react-dom": "19.3.1",
     "react-is": "19.3.1",
     "react-router-dom": "7.18.7",
-    "react-window": "2.5.5",
+    "react-window": "2.5.6",
     "recharts": "3.11.3"
   },
   "devDependencies": {
