@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { printLog, printWarning } from '../../lib/executionUtils.ts'
 import { fetchRuntimeMetadataService } from '../../lib/runtimeMetadataService.ts'
 
@@ -53,13 +54,50 @@ export const CORDON_SKIP_EXIT_CODE = 75
  * the incident or exception link when running the job.
  */
 export async function checkCordons(targets: CordonTarget[]): Promise<void> {
-  const cordons = await getBlockingCordons(new Map([['targets', targets]]))
+  const cordons = await findActiveCordons(targets)
 
-  if (cordons.size > 0) {
+  if (cordons.length > 0) {
     throw new Error(
-      `Active cordons for ${formatTargetNames(targets)}:\n${formatCordons(cordons)}\n\n${HOW_TO_OVERRIDE}`
+      `Active cordons for ${formatTargetNames(targets)}:\n${formatCordonList(cordons)}\n\n${HOW_TO_OVERRIDE}`
     )
   }
+}
+
+/**
+ * Return the active cordons of the given targets. Like `checkCordons`, `OVERRIDE_CORDON` bypasses
+ * the cordons (the returned list is empty), and an error while fetching the cordons is thrown
+ * unless `OVERRIDE_CORDON` is set.
+ */
+export async function findActiveCordons(targets: CordonTarget[]): Promise<Cordon[]> {
+  const cordons = await getBlockingCordons(new Map([['targets', targets]]))
+  return cordons.get('targets') ?? []
+}
+
+export function formatSkippedTargets(targets: CordonTarget[], cordons: Cordon[]): string {
+  return `Skipped the deploy, active cordons for ${formatTargetNames(targets)}:
+${formatCordonList(cordons)}
+
+${HOW_TO_OVERRIDE}`
+}
+
+/**
+ * File written by a deploy job that a cordon skipped, so that its `after_script` can report the
+ * cordons in the Slack notification.
+ */
+export const CORDON_SKIP_FILE = 'cordon-skip.json'
+
+export function writeCordonSkip(cordons: Cordon[]): void {
+  fs.writeFileSync(CORDON_SKIP_FILE, JSON.stringify({ cordons }, null, 2))
+}
+
+/**
+ * Return the cordons written by `writeCordonSkip`, or `undefined` when the job was not skipped.
+ */
+export function readCordonSkip(): Cordon[] | undefined {
+  if (!fs.existsSync(CORDON_SKIP_FILE)) {
+    return undefined
+  }
+  return (JSON.parse(fs.readFileSync(CORDON_SKIP_FILE, 'utf-8')) as { cordons: Cordon[] }).cordons
 }
 
 /**
@@ -162,7 +200,11 @@ function formatTargetNames(targets: CordonTarget[]): string {
  * cordon) only once.
  */
 function formatCordons(cordonsByGroup: Map<string, Cordon[]>): string {
-  const cordonsByName = new Map([...cordonsByGroup.values()].flat().map((cordon) => [cordon.name, cordon]))
+  return formatCordonList([...cordonsByGroup.values()].flat())
+}
+
+function formatCordonList(cordons: Cordon[]): string {
+  const cordonsByName = new Map(cordons.map((cordon) => [cordon.name, cordon]))
   return [...cordonsByName.values()].map(formatCordon).join('\n')
 }
 
