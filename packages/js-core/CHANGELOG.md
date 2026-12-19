@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.0.27](https://github.com/DataDog/browser-sdk/compare/js-core-v0.0.26...js-core-v0.0.27) (2026-12-19)
+
+
+### Features
+
+* **rum:** Report webdriver automation on view events ([#5417](https://github.com/DataDog/browser-sdk/issues/5417)) ([85a8b1e](https://github.com/DataDog/browser-sdk/commit/85a8b1e203c972a70eb878685fde13f7d6454e3e))
+
+
+### Documentation
+
+* **rum,react,vue,nextjs,nuxt,angular,logs:** Complete the API reference ([#5449](https://github.com/DataDog/browser-sdk/issues/5449)) ([48a3d56](https://github.com/DataDog/browser-sdk/commit/48a3d563235b02e8a6b0e092bfbcf251717112ba))
+
 ## [0.0.26](https://github.com/DataDog/browser-sdk/compare/js-core-v0.0.25...js-core-v0.0.26) (2026-12-14)
 
 
