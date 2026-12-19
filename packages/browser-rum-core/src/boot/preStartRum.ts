@@ -405,6 +405,10 @@ export function createPreStartStrategy(
         registerAssembleEventHook: hooks.assembleEvent.register,
         registerEventCollectedHook: hooks.eventCollected.register,
         isTrackingConsentGranted: trackingConsentState.isGranted,
+        addEvent: (...args) =>
+          bufferApiCalls.notify((startRumResult) => callMonitored(() => startRumResult.addEvent(...args))),
+        addError: (error) =>
+          bufferApiCalls.notify((startRumResult) => callMonitored(() => startRumResult.addError(error))),
         registerCallQueue,
         addTelemetryDebug,
         addTelemetryError: (error, context) => addTelemetryError(error, context, { skipScrubbing: true }),
