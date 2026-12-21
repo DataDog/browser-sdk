@@ -28,11 +28,13 @@ function createPublicApi() {
   return { publicApi: { startView: startViewSpy } as unknown as RumPublicApi, startViewSpy }
 }
 
-function initPlugin() {
+async function initPlugin() {
   const { publicApi, startViewSpy } = createPublicApi()
   const plugin = nextjsPlugin()
   // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
   plugin.onInit({ publicApi, initConfiguration: { ...INIT_CONFIGURATION } } as RumPluginOnInitOptions)
+  // Buffered views are replayed, and new views delivered, after a microtask
+  await waitNextMicrotask()
   return { plugin, publicApi, startViewSpy }
 }
 
@@ -71,22 +73,22 @@ describe('nextjsPlugin', () => {
     expect(initConfiguration.trackViewsManually).toBe(true)
   })
 
-  it('does not start a view on init', () => {
-    const { startViewSpy } = initPlugin()
+  it('does not start a view on init', async () => {
+    const { startViewSpy } = await initPlugin()
 
     expect(startViewSpy).not.toHaveBeenCalled()
   })
 
-  it('delegates startNextjsView to publicApi.startView with name', () => {
-    const { startViewSpy } = initPlugin()
+  it('delegates startNextjsView to publicApi.startView with name', async () => {
+    const { startViewSpy } = await initPlugin()
 
     startNextjsView('/about')
 
     expect(startViewSpy).toHaveBeenCalledExactlyOnceWith({ name: '/about', url: undefined })
   })
 
-  it('uses onRouterTransitionStart URL when available', () => {
-    const { startViewSpy } = initPlugin()
+  it('uses onRouterTransitionStart URL when available', async () => {
+    const { startViewSpy } = await initPlugin()
 
     onRouterTransitionStart('/about?foo=bar')
     startNextjsView('/about')
@@ -97,8 +99,8 @@ describe('nextjsPlugin', () => {
     })
   })
 
-  it('deduplicates successive App Router renders of the same pathname', () => {
-    const { startViewSpy } = initPlugin()
+  it('deduplicates successive App Router renders of the same pathname', async () => {
+    const { startViewSpy } = await initPlugin()
 
     startAppRouterView('/user/42', '/user/[id]')
     startAppRouterView('/user/42', '/user/[id]')
@@ -106,8 +108,8 @@ describe('nextjsPlugin', () => {
     expect(startViewSpy).toHaveBeenCalledExactlyOnceWith({ name: '/user/[id]', url: undefined })
   })
 
-  it('tracks different concrete pathnames and returning to a previous pathname', () => {
-    const { startViewSpy } = initPlugin()
+  it('tracks different concrete pathnames and returning to a previous pathname', async () => {
+    const { startViewSpy } = await initPlugin()
 
     startAppRouterView('/user/42', '/user/[id]')
     startAppRouterView('/user/99', '/user/[id]')
@@ -116,28 +118,63 @@ describe('nextjsPlugin', () => {
     expect(startViewSpy).toHaveBeenCalledTimes(3)
   })
 
-  it('does not deduplicate an App Router render that happened before init', () => {
+  it('delivers an App Router view rendered before init once', async () => {
     startAppRouterView('/user/42', '/user/[id]')
-    const { startViewSpy } = initPlugin()
+    const { startViewSpy } = await initPlugin()
 
     startAppRouterView('/user/42', '/user/[id]')
 
     expect(startViewSpy).toHaveBeenCalledExactlyOnceWith({ name: '/user/[id]', url: undefined })
   })
 
-  it('clears App Router deduplication when the plugin resets', () => {
-    initPlugin()
+  it('delivers views started before init, in order', async () => {
+    startNextjsView('/a')
+    onRouterTransitionStart('/b?foo=bar')
+    startNextjsView('/b')
+
+    const { startViewSpy } = await initPlugin()
+
+    expect(startViewSpy.mock.calls).toEqual([
+      [{ name: '/a', url: undefined }],
+      [{ name: '/b', url: `${window.location.origin}/b?foo=bar` }],
+    ])
+  })
+
+  it('delivers views started before init only once when onInit runs again', async () => {
+    startNextjsView('/a')
+    const { startViewSpy: firstStartViewSpy } = await initPlugin()
+
+    const { startViewSpy: secondStartViewSpy } = await initPlugin()
+    startNextjsView('/b')
+
+    expect(firstStartViewSpy).toHaveBeenCalledExactlyOnceWith({ name: '/a', url: undefined })
+    expect(secondStartViewSpy).toHaveBeenCalledExactlyOnceWith({ name: '/b', url: undefined })
+  })
+
+  it('keeps only the 500 most recent views before onInit', async () => {
+    for (let i = 0; i < 501; i++) {
+      startNextjsView(`/${i}`)
+    }
+
+    const { startViewSpy } = await initPlugin()
+
+    expect(startViewSpy).toHaveBeenCalledTimes(500)
+    expect(startViewSpy.mock.calls[0][0]).toEqual({ name: '/1', url: undefined })
+  })
+
+  it('clears App Router deduplication when the plugin resets', async () => {
+    await initPlugin()
     startAppRouterView('/user/42', '/user/[id]')
     resetNextjsPlugin()
-    const { startViewSpy } = initPlugin()
+    const { startViewSpy } = await initPlugin()
 
     startAppRouterView('/user/42', '/user/[id]')
 
     expect(startViewSpy).toHaveBeenCalledExactlyOnceWith({ name: '/user/[id]', url: undefined })
   })
 
-  it('clears onRouterTransitionStart URL after startNextjsView consumes it', () => {
-    const { startViewSpy } = initPlugin()
+  it('clears onRouterTransitionStart URL after startNextjsView consumes it', async () => {
+    const { startViewSpy } = await initPlugin()
 
     onRouterTransitionStart('/about')
     startNextjsView('/about')
@@ -146,8 +183,8 @@ describe('nextjsPlugin', () => {
     expect(startViewSpy.mock.lastCall![0]).toEqual({ name: '/other', url: undefined })
   })
 
-  it('reports app-router when no __NEXT_DATA__ script is present', () => {
-    const { plugin } = initPlugin()
+  it('reports app-router when no __NEXT_DATA__ script is present', async () => {
+    const { plugin } = await initPlugin()
 
     expect(plugin.getConfigurationTelemetry()).toEqual({
       router: true,
@@ -155,10 +192,10 @@ describe('nextjsPlugin', () => {
     })
   })
 
-  it('reports pages-router when a __NEXT_DATA__ script is present', () => {
+  it('reports pages-router when a __NEXT_DATA__ script is present', async () => {
     appendElement('<script id="__NEXT_DATA__"></script>')
 
-    const { plugin } = initPlugin()
+    const { plugin } = await initPlugin()
 
     expect(plugin.getConfigurationTelemetry()).toEqual({
       router: true,
