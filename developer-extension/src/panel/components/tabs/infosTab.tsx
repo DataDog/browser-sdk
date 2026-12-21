@@ -323,36 +323,46 @@ function endSession() {
 
   evalInWindow(
     `
-      (async () => {
-        const expires = Date.now() + ${fourHours};
-        const cookies = await cookieStore.getAll();
+      const expires = Date.now() + ${fourHours};
+      const buildExpiredValue = (value) => {
+        const params = new URLSearchParams(value);
+        const aid = params.get('aid');
+        const c = params.get('c');
+        let expiredValue = ['isExpired=1', aid && 'aid=' + aid, c && 'c=' + c].filter(Boolean).join('&');
 
-        for (const cookie of cookies) {
-          if (cookie.name === '_dd_s_v2' || cookie.name === '_dd_s') {
-            const params = new URLSearchParams(cookie.value);
-            const aid = params.get('aid');
-            const c = params.get('c');
-            let expiredValue = 'isExpired=1';
+        return expiredValue;
+      };
 
-            if(aid) {
-              expiredValue = expiredValue + '&aid=' + aid;
+      if (window.cookieStore){
+        (async () => {
+          const cookies = await cookieStore.getAll();
+
+          for (const cookie of cookies) {
+            if (cookie.name === '_dd_s_v2' || cookie.name === '_dd_s') {
+              await cookieStore.set({
+                name: cookie.name,
+                value: buildExpiredValue(cookie.value),
+                expires,
+                path: cookie.path,
+                domain: cookie.domain,
+                partitioned: cookie.partitioned,
+                sameSite: cookie.sameSite,
+              });
             }
-            if(c) {
-              expiredValue = expiredValue + '&c=' + c;
-            }
-
-            await cookieStore.set({
-              name: cookie.name,
-              value: expiredValue,
-              expires,
-              path: cookie.path,
-              domain: cookie.domain,          // null = host-only, so it stays host-only
-              partitioned: cookie.partitioned, // same jar as the original
-              sameSite: cookie.sameSite,
-            });
           }
-        }
-      })().catch(e => console.error('endSession failed', e));
+        })().catch(e => console.error('endSession failed', e));
+      } else {
+        const expiresStr = new Date(expires).toUTCString();
+
+        document.cookie.split('; ').forEach((raw) => {
+          const index = raw.indexOf('=');
+          const name = raw.slice(0, index);
+          if (name !== '_dd_s_v2' && name !== '_dd_s') return;
+
+          const value = raw.slice(index + 1);
+          document.cookie = name + '=' + buildExpiredValue(value) + '; expires=' + expiresStr + '; path=/';
+        });
+      }
     `
   ).catch((error) => logger.error('Error while ending session:', error))
 }
