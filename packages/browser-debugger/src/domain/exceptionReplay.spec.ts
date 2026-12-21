@@ -1040,5 +1040,97 @@ describe('exceptionReplay', () => {
       expect(attrs!.frames[0].index).toBe(stackIndexOf(error, 'instrumentedCaller'))
       expect(sentSnapshots()[0].captures.return.arguments.value).toEqual({ type: 'number', value: '55' })
     })
+
+    it('should combine positional entry arrays with named $dc catch objects for active probes and ER', () => {
+      clearProbes()
+      addProbe(
+        createProbe({
+          where: {
+            functionId: PROBED_FUNCTION_ID,
+            typeName: 'test.js',
+            methodName: 'mixedThrowing',
+            paramNames: ['count', 'payload'],
+          },
+        })
+      )
+      const catchProxy = createCatchProxy()
+      function mixedThrowing(count: number, payload: { id: number; secret: string }) {
+        const probes = getProbes(PROBED_FUNCTION_ID)
+        const handle = probes ? onEntry(probes, [count, payload], thisArg) : undefined
+        try {
+          count += 1
+          throw new Error(`mixed boom ${count}`)
+        } catch (e) {
+          catchProxy[PROBED_FUNCTION_ID](e, handle, { count, payload }, thisArg)
+          throw e
+        }
+      }
+
+      const error = catchError(() => mixedThrowing(4, { id: 1, secret: 'super-secret' }))
+
+      const probeSnap = probeSnapshot()
+      expect(probeSnap.captures.entry.arguments.count).toEqual({ type: 'number', value: '4' })
+      expect(probeSnap.captures.return.arguments.count).toEqual({ type: 'number', value: '5' })
+      expect(probeSnap.captures.return.arguments.payload).toEqual({
+        type: 'Object',
+        fields: {
+          id: { type: 'number', value: '1' },
+          secret: { type: 'string', value: 'super-secret' },
+        },
+      })
+
+      reportError(error)
+      const erSnap = sentSnapshots()[1]
+      expect(erSnap.captures.return.arguments.count).toEqual({ type: 'number', value: '5' })
+      expect(erSnap.captures.return.arguments.payload).toEqual({
+        type: 'Object',
+        fields: {
+          id: { type: 'number', value: '1' },
+          secret: { type: 'string', notCapturedReason: 'redactedIdent' },
+        },
+      })
+    })
+
+    it('should fail closed (no numeric keys) if $dc receives a positional array without names', () => {
+      const catchProxy = createCatchProxy()
+      function unexpectedArrayCatch(password: string) {
+        try {
+          throw new Error('auth failed')
+        } catch (e) {
+          catchProxy[THROWING_FUNCTION_ID](e, undefined, [password], thisArg)
+          throw e
+        }
+      }
+
+      const error = catchError(() => unexpectedArrayCatch('hunter2'))
+      reportError(error)
+
+      const erSnap = sentSnapshots()[0]
+      expect(erSnap.captures.return.arguments).toEqual({
+        this: { type: 'Object', fields: { name: { type: 'string', value: 'receiver' } } },
+      })
+    })
+
+    it('should redact sensitive parameter names when $dc receives a named object', () => {
+      const catchProxy = createCatchProxy()
+      function loginThrowing(username: string, password: string) {
+        try {
+          throw new Error('auth failed')
+        } catch (e) {
+          catchProxy[THROWING_FUNCTION_ID](e, undefined, { username, password }, thisArg)
+          throw e
+        }
+      }
+
+      const error = catchError(() => loginThrowing('alice', 'hunter2'))
+      reportError(error)
+
+      const erSnap = sentSnapshots()[0]
+      expect(erSnap.captures.return.arguments.username).toEqual({ type: 'string', value: 'alice' })
+      expect(erSnap.captures.return.arguments.password).toEqual({
+        type: 'string',
+        notCapturedReason: 'redactedIdent',
+      })
+    })
   })
 })

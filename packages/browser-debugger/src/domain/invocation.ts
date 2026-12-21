@@ -45,8 +45,8 @@ export interface ActiveEntry {
   rumAction?: ProbeRumAction
 }
 
-export type EntryArgs = Record<string, any> | 0
-export type ExitFrame = Record<string, any> | 0
+export type EntryArgs = Record<string, any> | readonly unknown[] | 0
+export type ExitFrame = Record<string, any> | readonly unknown[] | 0
 
 /**
  * Callable per-invocation handle returned by `globalThis.$dd.<functionId>(args?, self?)`.
@@ -83,4 +83,15 @@ export interface InvocationHandle {
    */
   self: unknown
   args: CapturedFields | undefined
+  /**
+   * Ordered parameter and local variable names from SymDB / Remote Config, used to hydrate
+   * positional argument and exit-frame arrays into named records.
+   */
+  paramNames?: readonly string[]
+  localNames?: readonly string[]
+  /**
+   * Set when entry positional argument hydration failed closed (missing or mismatched `paramNames`),
+   * so exit hooks can avoid evaluating variables or silently claiming omitted args were captured.
+   */
+  entryArgsError?: EvaluationError
 }

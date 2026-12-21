@@ -3,7 +3,7 @@ import { timeStampNow } from '@datadog/js-core/time'
 import { callMonitored, monitorError } from '@datadog/js-core/monitor'
 import { computeStackTrace, isError } from '@datadog/browser-core'
 import type { StackTrace } from '@datadog/browser-core'
-import { captureArguments, isDebuggerTransportInitialized, queueExceptionSnapshot } from './api'
+import { captureArguments, hydrateArgs, isDebuggerTransportInitialized, queueExceptionSnapshot } from './api'
 import type { ExceptionSnapshot } from './api'
 import type { CaptureContext } from './capture'
 import type { CallableInvocationHandle, CatchProxy, EntryArgs } from './invocation'
@@ -130,7 +130,7 @@ export function createCatchProxy(): CatchProxy {
  * @param functionId - ID of the instrumented function
  * @param error - The thrown value
  * @param handle - Callable handle returned by entry when a probe captured the call, otherwise falsy
- * @param rawArgs - Function arguments object, or `0` / `undefined` when the function has no parameters
+ * @param rawArgs - Function arguments array/object, or `0` / `undefined` when the function has no parameters
  * @param self - The 'this' context
  * @param stackOffset - Stack frames above the instrumented function (1 for direct calls, 2 via `$dc`)
  */
@@ -198,7 +198,7 @@ export function onCatch(
       // Unlike probes, Exception Replay captures data nobody asked for, so redact sensitive names
       redact: true,
     }
-    const args = rawArgs && typeof rawArgs === 'object' ? rawArgs : {}
+    const args = hydrateArgs(rawArgs)
     try {
       const timestamp = timeStampNow()
       const capturedArguments = captureArguments(args, self, {}, captureCtx)
