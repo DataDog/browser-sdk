@@ -1,9 +1,9 @@
 import { instrumentConstructor, instrumentMethod } from '@datadog/browser-core'
+import { addEventListener } from '@datadog/js-core/dom'
 import type { ClocksState } from '@datadog/js-core/time'
 import { clocksNow } from '@datadog/js-core/time'
 import type { GlobalObject } from '@datadog/js-core/util'
-import { computeBytesCount, globalObject, Observable } from '@datadog/js-core/util'
-import { addEventListener } from '@datadog/js-core/dom'
+import { computeBytesCount, globalObject, isNodeLikeEnvironment, Observable } from '@datadog/js-core/util'
 
 type GlobalWithWebSocket = GlobalObject & { WebSocket: typeof WebSocket }
 
@@ -84,9 +84,11 @@ export function initWebSocketObservable(): Observable<WebSocketContext> {
 
 function createWebSocketObservable() {
   return new Observable<WebSocketContext>((observable) => {
-    if (!isGlobalWithWebSocket(globalObject)) {
+    if (globalObject.window === undefined || isNodeLikeEnvironment() || !isGlobalWithWebSocket(globalObject)) {
       return undefined
     }
+
+    const instanceListenersStops = new Set<() => void>()
 
     const { stop: stopInstrumentingConstructor } = instrumentConstructor(
       globalObject,
@@ -104,7 +106,7 @@ function createWebSocketObservable() {
             startClocks,
           })
 
-          attachInstanceListeners(instance, observable)
+          attachInstanceListeners(instance, observable, instanceListenersStops)
         })
       }
     )
@@ -157,11 +159,16 @@ function createWebSocketObservable() {
       stopInstrumentingConstructor()
       stopInstrumentingSend()
       stopInstrumentingClose()
+      instanceListenersStops.forEach((stop) => stop())
     }
   })
 }
 
-function attachInstanceListeners(instance: WebSocket, observable: Observable<WebSocketContext>) {
+function attachInstanceListeners(
+  instance: WebSocket,
+  observable: Observable<WebSocketContext>,
+  instanceListenersStops: Set<() => void>
+) {
   const { stop: stopOpen } = addEventListener(instance, 'open', () => {
     observable.notify({
       state: 'open',
@@ -194,9 +201,17 @@ function attachInstanceListeners(instance: WebSocket, observable: Observable<Web
       at: clocksNow(),
     })
 
+    stop()
+  })
+
+  function stop() {
+    stopOpen()
     stopMessage()
     stopClose()
-  })
+    instanceListenersStops.delete(stop)
+  }
+
+  instanceListenersStops.add(stop)
 }
 
 function computePayloadSize(data: unknown): number {

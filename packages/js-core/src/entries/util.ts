@@ -10,7 +10,7 @@ export type { Display } from '../util/display'
 export { setDebugMode, getDebugMode } from '../util/debug'
 export * from '../util/mergeInto'
 export * from '../util/typeUtils'
-export { globalObject, isWorkerEnvironment } from '../util/globalObject'
+export { globalObject, isWorkerEnvironment, isNodeLikeEnvironment } from '../util/globalObject'
 export type {
   GlobalObject,
   Navigator,

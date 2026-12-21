@@ -12,7 +12,7 @@
 export interface GlobalObject extends Omit<
   // eslint-disable-next-line no-restricted-syntax
   typeof globalThis,
-  'navigator' | 'queueMicrotask' | 'cookieStore' | 'Profiler' | 'window'
+  'navigator' | 'queueMicrotask' | 'cookieStore' | 'Profiler' | 'window' | 'process'
 > {
   /** Not available in Node.js. https://developer.mozilla.org/en-US/docs/Web/API/Navigator */
   navigator?: Navigator
@@ -28,6 +28,13 @@ export interface GlobalObject extends Omit<
 
   /** Not available in workers or SSR environments. https://developer.mozilla.org/en-US/docs/Web/API/Window */
   window?: Window
+
+  /** Available in Node.js and some compatible runtimes. */
+  process?: {
+    versions?: {
+      node?: string
+    }
+  }
 }
 
 /** The global object for the current JS environment. */
@@ -36,6 +43,15 @@ export const globalObject = globalThis as GlobalObject
 
 /** True when the SDK is running inside a Web Worker. */
 export const isWorkerEnvironment = 'WorkerGlobalScope' in globalObject
+
+/**
+ * Detects Node.js and compatible runtimes.
+ *
+ * @returns Whether the global process exposes a Node.js version string.
+ */
+export function isNodeLikeEnvironment() {
+  return typeof globalObject.process?.versions?.node === 'string'
+}
 
 /**
  * The types below are either more accurate than what TypeScript's DOM lib provides, or not yet
