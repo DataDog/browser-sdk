@@ -37,10 +37,24 @@ export function formatMissingPackagesMessage(missingPackages: string[]): string 
     '',
     '- Publish a placeholder and add the trusted publisher: log in to npm as the `datadog` account',
     '  (credentials in the `Shared-Robot-NPM-frontend` 1Password vault), then run',
-    '  `node scripts/release/setup-npm-packages.ts`. The trusted publisher expires if no publish',
-    '  succeeds within 2 days: if the release comes later, see the runbook.',
+    '  `node scripts/release/setup-npm-packages.ts`.',
     '- If the package must not be published yet, set `"private": true` in its package.json.',
+    '',
+    ...formatBox([
+      'WARNING: RELEASE WITHIN 2 DAYS AFTER YOU RUN setup-npm-packages.ts',
+      '',
+      'A new trusted publisher expires if no publish succeeds within 2 days.',
+      'If it expires, the release fails to publish the package.',
+      'Thus, run the script only when you are ready to merge and release.',
+      'If it expired, delete it in the npm package settings and run the script again.',
+    ]),
     '',
     `Runbook: ${RUNBOOK_URL}`,
   ].join('\n')
+}
+
+function formatBox(lines: string[]): string[] {
+  const width = Math.max(...lines.map((line) => line.length))
+  const border = `+${'-'.repeat(width + 2)}+`
+  return [border, ...lines.map((line) => `| ${line.padEnd(width)} |`), border]
 }
