@@ -1,4 +1,6 @@
 {
   "$schema": "https://typedoc.org/schema.json",
-  "entryPoints": ["src/entries/main.ts"]
+  "entryPoints": ["src/entries/main.ts"],
+  // Internal type referenced by the experimental plugin API, kept out of the public API on purpose
+  "intentionallyNotExported": ["src/domain/hooks.ts:AssembleHookParams"]
 }

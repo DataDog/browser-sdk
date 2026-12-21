@@ -20,6 +20,7 @@ export function getTestAppBundlePath(appName: string, originalUrl: string) {
     'angular-app': 'apps/angular-app',
     'angular-v15-app': 'apps/angular-v15-app',
     'tanstack-router-app': 'apps/tanstack-router-app',
+    'logs-plugin-app': 'apps/logs-plugin-app',
     microfrontend: 'apps/microfrontend',
   }
 

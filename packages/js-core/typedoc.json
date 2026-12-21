@@ -8,5 +8,18 @@
     "src/entries/sample.ts",
     "src/entries/configuration.ts",
     "src/entries/dom.ts"
+  ],
+  // Internal helper types referenced by public signatures, kept out of the public API on purpose
+  "intentionallyNotExported": [
+    "src/entries/configuration.ts:InferOutput",
+    "src/entries/configuration.ts:RequiredConfigKeys",
+    "src/entries/configuration.ts:OptionalConfigKeys",
+    "src/dom/addEventListener.ts:AddEventListenerOptions",
+    "src/dom/addEventListener.ts:EventMapFor",
+    "src/dom/domMutationObservable.ts:MutationObserverConstructor",
+    "src/util/globalObject.ts:ProfilerEventMap",
+    "src/util/mergeInto.ts:Combined",
+    "src/util/mergeInto.ts:Merged",
+    "src/util/observable.ts:Observer"
   ]
 }

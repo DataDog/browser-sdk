@@ -48,6 +48,7 @@ const noopStartRum = (): ReturnType<StartRum> => ({
   addAction: () => undefined,
   addError: () => undefined,
   addEvent: () => undefined,
+  startBatch: () => ({ add: () => undefined }),
   addTiming: () => undefined,
   setLoadingTime: () => undefined,
   addFeatureFlagEvaluation: () => undefined,
@@ -328,6 +329,17 @@ describe('rum public api', () => {
         findSession: sessionManager.findSession,
         findTrackedSession: sessionManager.findTrackedSession,
       })
+    })
+
+    it('passes startBatch to plugins on rum start', async () => {
+      const plugin = { name: 'test-plugin', onRumStart: vi.fn<NonNullable<RumPlugin['onRumStart']>>() }
+      const startBatch = vi.fn(() => ({ add: () => undefined }))
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({ startRumResult: { startBatch } })
+
+      rumPublicApi.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] })
+      await collectAsyncCalls(plugin.onRumStart, 1)
+
+      expect(plugin.onRumStart.mock.lastCall![0].startBatch).toBe(startBatch)
     })
 
     it('sets the user and account provided as init context', () => {
@@ -1498,7 +1510,8 @@ describe('rum public api', () => {
           operationKey: '00000000-0000-0000-0000-000000000000',
           handlingStack: expect.any(String),
         },
-        undefined
+        undefined,
+        expect.any(Object)
       )
     })
   })
@@ -1520,7 +1533,8 @@ describe('rum public api', () => {
         {
           operationKey: '00000000-0000-0000-0000-000000000000',
         },
-        undefined
+        undefined,
+        expect.any(Object)
       )
     })
   })
@@ -1540,7 +1554,8 @@ describe('rum public api', () => {
         'foo',
         'end',
         { operationKey: '00000000-0000-0000-0000-000000000000' },
-        'error'
+        'error',
+        expect.any(Object)
       )
     })
   })
@@ -1558,7 +1573,8 @@ describe('rum public api', () => {
         'foo',
         'start',
         { handlingStack: expect.any(String) },
-        undefined
+        undefined,
+        expect.any(Object)
       )
     })
 
@@ -1570,7 +1586,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.succeedFeatureOperation('foo')
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, undefined)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, undefined, expect.any(Object))
     })
 
     it('failFeatureOperation should forward with end status and failure reason', async () => {
@@ -1581,7 +1597,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.failFeatureOperation('foo', 'error')
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, 'error')
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, 'error', expect.any(Object))
     })
   })
 

@@ -41,7 +41,7 @@ They appear under "Internal Changes", and accept any scope.
 ### Scopes
 
 - Package scopes: `core`, `rum` (rum, rum-core, rum-slim), `replay`, `logs`, `worker`, `react`,
-  `angular`, `vue`, `nextjs`, `nuxt`, `shopify`, `debugger`, `wasm`, `js-core`, `extension`
+  `angular`, `vue`, `nextjs`, `nuxt`, `shopify`, `debugger`, `logs-plugin`, `wasm`, `js-core`, `extension`
 - Internal scopes, only with internal types: `ci`, `deps`, `e2e`, `benchmark`, `test`, `sandbox`,
   `scripts`, `release`, `repo`
 
@@ -92,6 +92,8 @@ Always use latest stable versions for new dependencies. Check with:
 ```bash
 npm view <package>@latest version
 ```
+
+Yarn only resolves npm versions published at least 7 days ago (`npmMinimalAgeGate` in `.yarnrc.yml`, aligned with Renovate's `minimumReleaseAge`). `yarn add <package>` picks the newest version older than 7 days, and an exact pin on a younger version fails with "All versions satisfying ... are quarantined". For an urgent fix (for example a security patch), add the package to `npmPreapprovedPackages` in `.yarnrc.yml` in the same PR, so reviewers see the exception.
 
 ## RUM Events Schema Management
 

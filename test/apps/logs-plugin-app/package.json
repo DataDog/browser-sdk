@@ -1,0 +1,36 @@
+{
+  "name": "logs-plugin-app",
+  "private": true,
+  "scripts": {
+    "build": "webpack"
+  },
+  "peerDependencies": {
+    "@datadog/browser-plugin-logs": "*",
+    "@datadog/browser-rum": "*"
+  },
+  "peerDependenciesMeta": {
+    "@datadog/browser-plugin-logs": {
+      "optional": true
+    },
+    "@datadog/browser-rum": {
+      "optional": true
+    }
+  },
+  "resolutions": {
+    "@datadog/browser-core": "file:../../../packages/browser-core/package.tgz",
+    "@datadog/js-core": "file:../../../packages/js-core/package.tgz",
+    "@datadog/browser-rum": "file:../../../packages/browser-rum/package.tgz",
+    "@datadog/browser-rum-core": "file:../../../packages/browser-rum-core/package.tgz",
+    "@datadog/browser-logs": "file:../../../packages/browser-logs/package.tgz",
+    "@datadog/browser-plugin-logs": "file:../../../packages/browser-plugin-logs/package.tgz"
+  },
+  "devDependencies": {
+    "ts-loader": "9.6.2",
+    "typescript": "6.0.3",
+    "webpack": "5.113.0",
+    "webpack-cli": "7.3.3"
+  },
+  "volta": {
+    "extends": "../../../package.json"
+  }
+}

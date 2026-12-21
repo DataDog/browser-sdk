@@ -78,7 +78,7 @@ function getPackageSize(packageName: string): BundleSizes {
 }
 
 // The Salesforce and Shopify Profiler and Recorder chunks are almost the same as the RUM chunks.
-// Do not report them.
+// Do not show them in the PR comment unless they differ (see `getDisplayedChunkCopyNames`).
 const redundantBundleNameBaseNames = new Map<string, string>([
   ['rum_salesforce_profiler', 'rum_profiler'],
   ['rum_salesforce_recorder', 'rum_recorder'],
@@ -90,44 +90,36 @@ export function isReportedBundleName(name: string): boolean {
   return !redundantBundleNameBaseNames.has(name)
 }
 
-// Returns the name of the RUM chunk that a chunk copy duplicates, for example
-// `rum_salesforce_recorder` -> `rum_recorder`.
-export function getRedundantBundleNameBaseName(name: string): string | undefined {
-  return redundantBundleNameBaseNames.get(name)
-}
-
 export interface BundleSizeEntry {
   name: string
   value: number
-}
-
-export interface ChunkCopySizeDifference {
-  chunkCopy: BundleSizeEntry
-  rumChunk: BundleSizeEntry
 }
 
 // A chunk copy with a size difference larger than this is not a copy anymore: the derived bundle
 // kept the chunk code in its main bundle.
 const CHUNK_COPY_SIZE_DIFFERENCE_THRESHOLD = 0.01
 
-// Returns each chunk copy whose size differs by more than 1% from the size of the RUM chunk in
-// the same build. The RUM chunk is the reference of the comparison.
-export function getChunkCopiesWithSizeDifference(bundleSizes: BundleSizeEntry[]): ChunkCopySizeDifference[] {
-  const chunkCopiesWithSizeDifference: ChunkCopySizeDifference[] = []
-  for (const chunkCopy of bundleSizes) {
-    const rumChunkName = getRedundantBundleNameBaseName(chunkCopy.name)
-    if (!rumChunkName) {
-      continue
-    }
-    const rumChunk = bundleSizes.find(({ name }) => name === rumChunkName)
-    if (!rumChunk) {
-      continue
-    }
-    if (Math.abs((chunkCopy.value - rumChunk.value) / rumChunk.value) > CHUNK_COPY_SIZE_DIFFERENCE_THRESHOLD) {
-      chunkCopiesWithSizeDifference.push({ chunkCopy, rumChunk })
-    }
+// Returns the names of the chunk copies to show in the PR comment: the copies whose size differs
+// by more than 1% from the RUM chunk (for example `rum_shopify_recorder` vs `rum_recorder`), in
+// the local build or in the base build. Including the base build shows a change that brings a copy
+// back to the size of the RUM chunk.
+export function getDisplayedChunkCopyNames(
+  localBundleSizes: BundleSizeEntry[],
+  baseBundleSizes: BundleSizeEntry[]
+): string[] {
+  return localBundleSizes
+    .map(({ name }) => name)
+    .filter((name) => hasSizeDifference(name, localBundleSizes) || hasSizeDifference(name, baseBundleSizes))
+}
+
+function hasSizeDifference(chunkCopyName: string, bundleSizes: BundleSizeEntry[]): boolean {
+  const rumChunkName = redundantBundleNameBaseNames.get(chunkCopyName)
+  const chunkCopy = bundleSizes.find(({ name }) => name === chunkCopyName)
+  const rumChunk = bundleSizes.find(({ name }) => name === rumChunkName)
+  if (!chunkCopy || !rumChunk) {
+    return false
   }
-  return chunkCopiesWithSizeDifference
+  return Math.abs((chunkCopy.value - rumChunk.value) / rumChunk.value) > CHUNK_COPY_SIZE_DIFFERENCE_THRESHOLD
 }
 
 export function calculateBundleSizes(): BundleSizes {
