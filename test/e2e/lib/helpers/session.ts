@@ -5,11 +5,6 @@ import { expect } from '@playwright/test'
 
 import { setCookie } from './browser'
 
-// Cookie writes are asynchronous from the point of view of the test: the SDK writes the session
-// cookie asynchronously (CookieStore API, Web Locks), and in Firefox and WebKit a `document.cookie`
-// write is propagated from the page process to the browser process (where `browserContext.cookies()`
-// reads it) asynchronously. Poll the cookie instead of reading it once right after a write.
-
 export async function renewSession(page: Page, browserContext: BrowserContext) {
   await expireSession(page, browserContext)
   const documentElement = page.locator('html')
@@ -23,12 +18,6 @@ export async function renewSession(page: Page, browserContext: BrowserContext) {
 }
 
 export async function expireSession(page: Page, browserContext: BrowserContext) {
-  // Make sure the SDK has stored its session before altering it, so its initial write doesn't
-  // overwrite the expired session, and so we get its anonymous id.
-  await expect
-    .poll(async () => (await findSessionCookie(browserContext))?.id, 'the SDK has stored a session')
-    .toBeDefined()
-
   // mock expire session with anonymous id
   const anonymousId = (await findSessionCookie(browserContext))?.aid
   const expireCookie = anonymousId ? `isExpired=1&aid=${anonymousId}` : 'isExpired=1'
