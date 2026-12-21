@@ -1,0 +1,46 @@
+// The CI job runs this script without installing the dependencies. Thus, only import Node.js
+// built-in modules here, directly or through other files.
+import { printError, printLog, runMain } from '../lib/executionUtils.ts'
+import { findMissingPackages, findPublicPackageNames } from './lib/npmRegistry.ts'
+
+const RUNBOOK_URL =
+  'https://datadoghq.atlassian.net/wiki/spaces/CS0/pages/1509917362/Dev+release+workflow#Publish-to-NPM'
+
+/**
+ * Fail when a public package is not on npm yet. npm trusted publishing (OIDC) works only for a
+ * package that exists on npm, so the release would fail to publish it.
+ * Usage:
+ * node scripts/release/check-npm-packages.ts
+ */
+if (!process.env.NODE_TEST_CONTEXT) {
+  runMain(() => main())
+}
+
+export async function main(): Promise<void> {
+  const missingPackages = await findMissingPackages(findPublicPackageNames())
+
+  if (missingPackages.length > 0) {
+    printError(formatMissingPackagesMessage(missingPackages))
+    process.exit(1)
+  }
+
+  printLog('All public packages are on npm.')
+}
+
+export function formatMissingPackagesMessage(missingPackages: string[]): string {
+  return [
+    'These public packages are not on npm yet:',
+    ...missingPackages.map((packageName) => `  - ${packageName}`),
+    '',
+    'The release publishes npm packages with trusted publishing (OIDC), which works only for a package',
+    'that is already on npm. Before you merge, do one of these:',
+    '',
+    '- Publish a placeholder and add the trusted publisher: log in to npm as the `datadog` account',
+    '  (credentials in the `Shared-Robot-NPM-frontend` 1Password vault), then run',
+    '  `node scripts/release/setup-npm-packages.ts`. The trusted publisher expires if no publish',
+    '  succeeds within 2 days: if the release comes later, see the runbook.',
+    '- If the package must not be published yet, set `"private": true` in its package.json.',
+    '',
+    `Runbook: ${RUNBOOK_URL}`,
+  ].join('\n')
+}

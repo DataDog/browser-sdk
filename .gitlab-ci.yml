@@ -303,6 +303,15 @@ check-node-version:
     - yarn
     - node scripts/check-node-version.ts
 
+check-npm-packages:
+  extends:
+    - .base-configuration
+    - .test-allowed-branches
+  interruptible: true
+  script:
+    # No `yarn` install: the script only uses Node.js built-in modules
+    - node scripts/release/check-npm-packages.ts
+
 check-release:
   extends:
     - .base-configuration
