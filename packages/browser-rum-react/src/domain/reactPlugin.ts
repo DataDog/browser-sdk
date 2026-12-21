@@ -1,9 +1,7 @@
 import { version as reactVersion } from 'react'
-import { callMonitored } from '@datadog/js-core/monitor'
-import { BufferedObservable } from '@datadog/js-core/util'
-import type { Subscription } from '@datadog/js-core/util'
 import { display, toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
+import type { PluginInitBuffer, RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
+import { createPluginInitBuffer } from '@datadog/browser-rum-core'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type ReactInitItem =
@@ -11,24 +9,17 @@ type ReactInitItem =
 export type ReactErrorPayload = Parameters<NonNullable<StartRumResult['addError']>>[0]
 
 let routerType: ReactRouterType | undefined
-
-// RUM may start late, or never (e.g. during server-side rendering). Until then, buffer plain data
-// rather than callbacks, which would retain the scope they were created in (router, component
-// instances...), and cap the buffers like the core SDK pre-start buffer.
-const BUFFER_LIMIT = 500
-
-// Views and vitals are delivered once the plugin is initialized, errors once RUM has started
-let initItems: BufferedObservable<ReactInitItem> | undefined
-let errors: BufferedObservable<ReactErrorPayload> | undefined
-// onInit may run several times (e.g. init retried after an invalid configuration): keep a single subscriber
-let initItemSubscription: Subscription | undefined
+// RUM may start late, or never (e.g. during server-side rendering): buffer plain data until then.
+// Views and vitals are delivered once the plugin is initialized, errors once RUM has started.
+let initItems: PluginInitBuffer<ReactInitItem> | undefined
+let errors: PluginInitBuffer<ReactErrorPayload> | undefined
 
 function getInitItems() {
-  return (initItems ??= new BufferedObservable(BUFFER_LIMIT))
+  return (initItems ??= createPluginInitBuffer())
 }
 
 function getErrors() {
-  return (errors ??= new BufferedObservable(BUFFER_LIMIT))
+  return (errors ??= createPluginInitBuffer())
 }
 
 /**
@@ -78,8 +69,7 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
   return {
     name: 'react',
     onInit({ publicApi, initConfiguration }) {
-      initItemSubscription?.unsubscribe()
-      initItemSubscription = getInitItems().subscribe((item) => {
+      getInitItems().start((item) => {
         if (item.type === 'durationVital') {
           publicApi.addDurationVital(...item.args)
           return
@@ -90,15 +80,13 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
         }
         publicApi.startView(item.name)
       })
-      getInitItems().unbuffer()
       if (configuration.router) {
         initConfiguration.trackViewsManually = true
       }
     },
     onRumStart({ addError }) {
       if (addError) {
-        getErrors().subscribe((error) => callMonitored(() => addError(error)))
-        getErrors().unbuffer()
+        getErrors().start(addError)
       }
     },
     getConfigurationTelemetry() {
@@ -116,16 +104,16 @@ export function setReactRouterType(type: ReactRouterType) {
 }
 
 export function addReactInitItemWhenReady(item: ReactInitItem) {
-  getInitItems().notify(item)
+  getInitItems().add(item)
 }
 
 export function addReactErrorWhenReady(error: ReactErrorPayload) {
-  getErrors().notify(error)
+  getErrors().add(error)
 }
 
 export function resetReactPlugin() {
-  initItemSubscription?.unsubscribe()
-  initItemSubscription = undefined
+  initItems?.stop()
+  errors?.stop()
   initItems = undefined
   errors = undefined
   routerType = undefined

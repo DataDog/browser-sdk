@@ -74,6 +74,15 @@ describe('angularPlugin', () => {
     expect(startViewSpy).toHaveBeenCalledExactlyOnceWith({ name: '/a', url: '/a' })
   })
 
+  it('keeps the views added before onInit when onInit runs again in the same task', async () => {
+    startAngularViewWhenReady({ name: '/before', url: '/before' })
+    const startViewSpy = callOnInit()
+    callOnInit(undefined, startViewSpy)
+    await waitNextMicrotask()
+
+    expect(startViewSpy).toHaveBeenCalledExactlyOnceWith({ name: '/before', url: '/before' })
+  })
+
   it('does not start views and warns when router is disabled', async () => {
     const warnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
     startAngularViewWhenReady({ name: '/a', url: '/a' })

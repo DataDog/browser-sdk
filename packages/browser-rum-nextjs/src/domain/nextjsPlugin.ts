@@ -1,8 +1,7 @@
-import { BufferedObservable, buildUrl, globalObject, mockable } from '@datadog/js-core/util'
-import type { Subscription } from '@datadog/js-core/util'
-import { callMonitored } from '@datadog/js-core/monitor'
+import { buildUrl, globalObject, mockable } from '@datadog/js-core/util'
 import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, StartRumResult, ViewOptions } from '@datadog/browser-rum-core'
+import type { PluginInitBuffer, RumPlugin, StartRumResult, ViewOptions } from '@datadog/browser-rum-core'
+import { createPluginInitBuffer } from '@datadog/browser-rum-core'
 
 /**
  * Next.js plugin type.
@@ -23,22 +22,16 @@ let lastNavigationUrl: string | undefined
 let lastStartedAppRouterPathname: string | undefined
 let routerType: NextjsRouterType | undefined
 
-// RUM may start late, or never (e.g. if tracking consent is never granted). Until then, buffer plain
-// data rather than callbacks, which would retain the scope they were created in (error info...),
-// and cap the buffers like the core SDK pre-start buffer.
-const BUFFER_LIMIT = 500
-
-let views: BufferedObservable<ViewOptions> | undefined
-let errors: BufferedObservable<NextjsErrorPayload> | undefined
-// onInit may run several times (e.g. init retried after an invalid configuration): keep a single view subscriber
-let viewSubscription: Subscription | undefined
+// RUM may start late, or never: buffer plain data until then
+let views: PluginInitBuffer<ViewOptions> | undefined
+let errors: PluginInitBuffer<NextjsErrorPayload> | undefined
 
 function getViews() {
-  return (views ??= new BufferedObservable(BUFFER_LIMIT))
+  return (views ??= createPluginInitBuffer())
 }
 
 function getErrors() {
-  return (errors ??= new BufferedObservable(BUFFER_LIMIT))
+  return (errors ??= createPluginInitBuffer())
 }
 
 /**
@@ -67,16 +60,13 @@ export function nextjsPlugin(): NextjsPlugin {
   return {
     name: 'nextjs',
     onInit({ publicApi, initConfiguration }) {
-      viewSubscription?.unsubscribe()
-      viewSubscription = getViews().subscribe((view) => publicApi.startView(view))
-      getViews().unbuffer()
+      getViews().start((view) => publicApi.startView(view))
       initConfiguration.trackViewsManually = true
       routerType = mockable(detectNextjsRouterType)()
     },
     onRumStart({ addError }) {
       if (addError) {
-        getErrors().subscribe((error) => callMonitored(() => addError(error)))
-        getErrors().unbuffer()
+        getErrors().start(addError)
       }
     },
     getConfigurationTelemetry() {
@@ -109,7 +99,7 @@ export function startNextjsView(viewName: string) {
   // Use the URL captured by onRouterTransitionStart if available, since React renders before pushState updates window.location
   const url = lastNavigationUrl ? buildUrl(lastNavigationUrl, window.location.origin).href : undefined
   lastNavigationUrl = undefined
-  getViews().notify({ name: viewName, url })
+  getViews().add({ name: viewName, url })
 }
 
 /**
@@ -133,13 +123,13 @@ export function onRouterTransitionStart(url: string) {
 }
 
 export function addNextjsErrorWhenReady(error: NextjsErrorPayload) {
-  getErrors().notify(error)
+  getErrors().add(error)
 }
 
 export function resetNextjsPlugin() {
-  viewSubscription?.unsubscribe()
-  viewSubscription = undefined
+  views?.stop()
   views = undefined
+  errors?.stop()
   errors = undefined
   lastNavigationUrl = undefined
   lastStartedAppRouterPathname = undefined

@@ -60,6 +60,15 @@ describe('vuePlugin', () => {
     expect(startView).toHaveBeenCalledExactlyOnceWith('/a')
   })
 
+  it('keeps the views added before onInit when onInit is called again in the same task', async () => {
+    startVueViewWhenReady('/before')
+    const firstStartView = initPlugin({ router: true })
+    const startView = initPlugin({ router: true })
+    await waitNextMicrotask()
+    expect(firstStartView).not.toHaveBeenCalled()
+    expect(startView).toHaveBeenCalledExactlyOnceWith('/before')
+  })
+
   it('warns and does not start views when router is not enabled', async () => {
     const warnSpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
     startVueViewWhenReady('/a')

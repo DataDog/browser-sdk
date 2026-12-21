@@ -151,6 +151,20 @@ describe('nextjsPlugin', () => {
     expect(secondStartViewSpy).toHaveBeenCalledExactlyOnceWith({ name: '/b', url: undefined })
   })
 
+  it('delivers views started before init once when onInit runs again in the same task', async () => {
+    startNextjsView('/a')
+    const { publicApi, startViewSpy } = createPublicApi()
+    const plugin = nextjsPlugin()
+
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
+    plugin.onInit({ publicApi, initConfiguration: { ...INIT_CONFIGURATION } } as RumPluginOnInitOptions)
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
+    plugin.onInit({ publicApi, initConfiguration: { ...INIT_CONFIGURATION } } as RumPluginOnInitOptions)
+    await waitNextMicrotask()
+
+    expect(startViewSpy).toHaveBeenCalledExactlyOnceWith({ name: '/a', url: undefined })
+  })
+
   it('keeps only the 500 most recent views before onInit', async () => {
     for (let i = 0; i < 501; i++) {
       startNextjsView(`/${i}`)

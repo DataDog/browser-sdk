@@ -1,7 +1,6 @@
-import { callMonitored } from '@datadog/js-core/monitor'
-import { BufferedObservable } from '@datadog/js-core/util'
 import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, StartRumResult } from '@datadog/browser-rum-core'
+import type { PluginInitBuffer, RumPlugin, StartRumResult } from '@datadog/browser-rum-core'
+import { createPluginInitBuffer } from '@datadog/browser-rum-core'
 import type { Router } from 'vue-router'
 import { startTrackingNuxtViews } from './router/nuxtRouter'
 import type { NuxtApp } from './error/setupNuxtErrorHandling'
@@ -36,15 +35,13 @@ export interface NuxtPluginConfiguration {
 
 type NuxtErrorPayload = Parameters<NonNullable<StartRumResult['addError']>>[0]
 
-// RUM may start late, or never (e.g. if tracking consent is never granted). Until then, buffer plain
-// data rather than callbacks, which would retain the scope they were created in (component
-// instances...), and cap the buffer like the core SDK pre-start buffer.
-const BUFFER_LIMIT = 500
-
-let errors: BufferedObservable<NuxtErrorPayload> | undefined
+// RUM may start late, or never: buffer plain data until then
+let errors: PluginInitBuffer<NuxtErrorPayload> | undefined
+// onInit runs again when init() is called again: track the router and errors only once
+let isPluginInitialized = false
 
 function getErrors() {
-  return (errors ??= new BufferedObservable(BUFFER_LIMIT))
+  return (errors ??= createPluginInitBuffer())
 }
 
 /**
@@ -82,6 +79,10 @@ export function nuxtRumPlugin(configuration: NuxtPluginConfiguration): NuxtPlugi
     name: 'nuxt',
     onInit({ publicApi, initConfiguration }) {
       initConfiguration.trackViewsManually = true
+      if (isPluginInitialized) {
+        return
+      }
+      isPluginInitialized = true
       startTrackingNuxtViews(publicApi, configuration.router)
       if (configuration.nuxtApp) {
         setupNuxtErrorHandling(configuration.nuxtApp, (error, instance, info) => {
@@ -91,8 +92,7 @@ export function nuxtRumPlugin(configuration: NuxtPluginConfiguration): NuxtPlugi
     },
     onRumStart({ addError }) {
       if (addError) {
-        getErrors().subscribe((error) => callMonitored(() => addError(error)))
-        getErrors().unbuffer()
+        getErrors().start(addError)
       }
     },
     getConfigurationTelemetry() {
@@ -108,9 +108,11 @@ export function nuxtRumPlugin(configuration: NuxtPluginConfiguration): NuxtPlugi
 }
 
 export function addNuxtErrorWhenReady(error: NuxtErrorPayload) {
-  getErrors().notify(error)
+  getErrors().add(error)
 }
 
 export function resetNuxtPlugin() {
+  errors?.stop()
   errors = undefined
+  isPluginInitialized = false
 }

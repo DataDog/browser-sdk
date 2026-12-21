@@ -135,6 +135,18 @@ describe('reactPlugin', () => {
       expect(publicApi.startView.mock.calls[0][0]).toBe('/1')
     })
 
+    it('delivers views once when onInit runs again in the same task', async () => {
+      const publicApi = createPublicApi()
+      const plugin = reactPlugin({ router: true })
+      addReactInitItemWhenReady({ type: 'view', name: '/before' })
+
+      callOnInit(plugin, publicApi)
+      callOnInit(plugin, publicApi)
+      await waitNextMicrotask()
+
+      expect(publicApi.startView.mock.calls).toEqual([['/before']])
+    })
+
     it('warns instead of starting a view when the router option is missing', async () => {
       const displaySpy = vi.spyOn(display, 'warn').mockReturnValue(undefined)
       const publicApi = createPublicApi()
