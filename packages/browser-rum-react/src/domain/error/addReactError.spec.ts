@@ -6,7 +6,7 @@ describe('addReactError', () => {
   it('delegates the error to addError', () => {
     const addErrorSpy = vi.fn()
     initializeReactPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
 
@@ -26,7 +26,7 @@ describe('addReactError', () => {
   it('should merge dd_context from the original error with react error context', () => {
     const addErrorSpy = vi.fn()
     initializeReactPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
     ;(originalError as any).dd_context = { component: 'Menu', param: 123 }

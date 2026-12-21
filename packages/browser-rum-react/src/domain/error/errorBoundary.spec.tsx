@@ -93,7 +93,7 @@ describe('ErrorBoundary', () => {
   it('reports the error through addReactError', () => {
     const addErrorSpy = vi.fn()
     initializeReactPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error')
     const ComponentSpy = vi.fn().mockImplementation(() => {

@@ -6,7 +6,7 @@ describe('addAngularError', () => {
   it('delegates the error to addError', async () => {
     const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
 
@@ -22,7 +22,7 @@ describe('addAngularError', () => {
   it('should merge dd_context from the original error with angular error context', async () => {
     const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
     ;(originalError as any).dd_context = { component: 'UserList', param: 42 }
@@ -39,7 +39,7 @@ describe('addAngularError', () => {
   it('handles non-Error values', async () => {
     const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
 
     addAngularError('string error')
@@ -54,7 +54,7 @@ describe('addAngularError', () => {
   it('does not throw when reading dd_context throws', async () => {
     const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
     Object.defineProperty(originalError, 'dd_context', {

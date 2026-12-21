@@ -14,7 +14,7 @@ describe('addNextjsError', () => {
 
   it('delegates the error to addError', () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    initializeNextjsPlugin({ publicApi: { addError: addErrorSpy } })
     const originalError = new Error('test error')
 
     addNextjsError(originalError, { componentStack: 'at ComponentSpy toto.js' })
@@ -32,7 +32,7 @@ describe('addNextjsError', () => {
 
   it('merges dd_context from the original error with nextjs error context', () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    initializeNextjsPlugin({ publicApi: { addError: addErrorSpy } })
     const originalError = new Error('error message')
     ;(originalError as any).dd_context = { component: 'Menu', param: 123 }
 
@@ -47,7 +47,7 @@ describe('addNextjsError', () => {
 
   it('adds nextjs.digest context when error.digest is present', () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    initializeNextjsPlugin({ publicApi: { addError: addErrorSpy } })
     const error = Object.assign(new Error('server error'), { digest: 'abc123' })
 
     addNextjsError(error, {})
@@ -57,7 +57,7 @@ describe('addNextjsError', () => {
 
   it('omits nextjs key when digest is undefined', () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    initializeNextjsPlugin({ publicApi: { addError: addErrorSpy } })
     const error = new Error('client error')
 
     addNextjsError(error)
@@ -67,7 +67,7 @@ describe('addNextjsError', () => {
 
   it('omits componentStack when errorInfo is missing', () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    initializeNextjsPlugin({ publicApi: { addError: addErrorSpy } })
     const error = new Error('client error')
 
     addNextjsError(error)
@@ -77,7 +77,7 @@ describe('addNextjsError', () => {
 
   it('does not let error.dd_context overwrite framework', () => {
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    initializeNextjsPlugin({ publicApi: { addError: addErrorSpy } })
     const error = Object.assign(new Error('test error'), { dd_context: { framework: 'from-dd-context' } })
 
     addNextjsError(error, {})

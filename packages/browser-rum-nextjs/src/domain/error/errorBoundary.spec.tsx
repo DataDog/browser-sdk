@@ -17,7 +17,7 @@ describe('NextjsErrorBoundary', () => {
     initReactOldBrowsersSupport()
 
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    initializeNextjsPlugin({ publicApi: { addError: addErrorSpy } })
     const originalError = new Error('error')
     const ComponentSpy = vi.fn().mockImplementation(() => {
       throw originalError

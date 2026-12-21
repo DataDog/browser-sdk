@@ -6,7 +6,7 @@ import { addNuxtError } from './addNuxtError'
 describe('addNuxtError', () => {
   it('reports the error to the SDK with info as first line of component_stack', () => {
     const addErrorSpy = vi.fn()
-    initializeNuxtPlugin({ addError: addErrorSpy })
+    initializeNuxtPlugin({ publicApi: { addError: addErrorSpy } })
 
     const error = new Error('something broke')
     addNuxtError(error, null, 'mounted hook')
@@ -20,7 +20,7 @@ describe('addNuxtError', () => {
 
   it('includes component hierarchy in component_stack when instance is provided', () => {
     const addErrorSpy = vi.fn()
-    initializeNuxtPlugin({ addError: addErrorSpy })
+    initializeNuxtPlugin({ publicApi: { addError: addErrorSpy } })
 
     const parentInternal = { type: { name: 'ParentComponent' }, parent: null } as unknown as ComponentInternalInstance
     const childInternal = {
@@ -39,7 +39,7 @@ describe('addNuxtError', () => {
 
   it('handles empty info gracefully', () => {
     const addErrorSpy = vi.fn()
-    initializeNuxtPlugin({ addError: addErrorSpy })
+    initializeNuxtPlugin({ publicApi: { addError: addErrorSpy } })
     addNuxtError(new Error('oops'), null, '')
     expect(addErrorSpy).toHaveBeenCalledTimes(1)
     expect(addErrorSpy.mock.lastCall![2].componentStack).toBeUndefined()
@@ -47,7 +47,7 @@ describe('addNuxtError', () => {
 
   it('should merge dd_context from the original error with nuxt error context', () => {
     const addErrorSpy = vi.fn()
-    initializeNuxtPlugin({ addError: addErrorSpy })
+    initializeNuxtPlugin({ publicApi: { addError: addErrorSpy } })
     const originalError = new Error('error message')
     ;(originalError as any).dd_context = { component: 'Menu', param: 123 }
 
