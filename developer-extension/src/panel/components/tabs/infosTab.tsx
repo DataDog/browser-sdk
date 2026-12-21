@@ -320,6 +320,7 @@ function formatSessionType(value: string, ...labels: string[]) {
 
 function endSession() {
   const fourHours = 1000 * 60 * 60 * 4
+  const oneYear = 365 * 24 * 60 * 60 * 1000
 
   evalInWindow(
     `
@@ -328,9 +329,11 @@ function endSession() {
         const params = new URLSearchParams(value);
         const aid = params.get('aid');
         const c = params.get('c');
-        let expiredValue = ['isExpired=1', aid && 'aid=' + aid, c && 'c=' + c].filter(Boolean).join('&');
-
-        return expiredValue;
+        
+        return {
+          value: ['isExpired=1', aid && 'aid=' + aid, c && 'c=' + c].filter(Boolean).join('&'),
+          expires: Date.now() + (aid ? ${oneYear} : ${fourHours}),
+        }
       };
 
       if (window.cookieStore){
@@ -339,10 +342,11 @@ function endSession() {
 
           for (const cookie of cookies) {
             if (cookie.name === '_dd_s_v2' || cookie.name === '_dd_s') {
+              const expired = buildExpiredValue(cookie.value)
               await cookieStore.set({
                 name: cookie.name,
-                value: buildExpiredValue(cookie.value),
-                expires,
+                value: expired.value,
+                expires: expired.expires,
                 path: cookie.path,
                 domain: cookie.domain,
                 partitioned: cookie.partitioned,
@@ -352,15 +356,15 @@ function endSession() {
           }
         })().catch(e => console.error('endSession failed', e));
       } else {
-        const expiresStr = new Date(expires).toUTCString();
-
+        // const expiresStr = new Date(expires).toUTCString();
         document.cookie.split('; ').forEach((raw) => {
           const index = raw.indexOf('=');
           const name = raw.slice(0, index);
           if (name !== '_dd_s_v2' && name !== '_dd_s') return;
 
           const value = raw.slice(index + 1);
-          document.cookie = name + '=' + buildExpiredValue(value) + '; expires=' + expiresStr + '; path=/';
+          const expired = buildExpiredValue(value)
+          document.cookie = name + '=' + expired.value + '; expires=' + new Date(expired.expires).toUTCString() + '; path=/';
         });
       }
     `
