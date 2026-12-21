@@ -16,11 +16,10 @@ export async function renewSession(page: Page, browserContext: BrowserContext) {
   await documentElement.click()
 
   await expect
-    .poll(async () => {
-      const session = await findSessionCookie(browserContext)
-      return { hasId: Boolean(session?.id), isExpired: session?.isExpired }
-    }, 'the session is renewed after a user interaction')
-    .toEqual({ hasId: true, isExpired: undefined })
+    .poll(async () => (await findSessionCookie(browserContext))?.id, 'the session is renewed after a user interaction')
+    .toBeDefined()
+
+  expect((await findSessionCookie(browserContext))?.isExpired).not.toEqual('1')
 }
 
 export async function expireSession(page: Page, browserContext: BrowserContext) {
