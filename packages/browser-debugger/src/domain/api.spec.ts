@@ -2,9 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import { globalObject } from '@datadog/js-core/util'
 import { mockClock, mockSourceCodeContext, registerCleanupTask } from '@datadog/browser-core/test'
-import { onEntry, onReturn, onThrow, initDebuggerTransport, resetDebuggerTransport } from './api'
+import { createProbeEntry, onEntry, initDebuggerTransport, resetDebuggerTransport } from './api'
 import { display } from './display'
-import type { InvocationHandle } from './invocation'
 import { addProbe, removeProbe, getProbes, clearProbes } from './probes'
 import type { Probe } from './probes'
 import { createProbe } from './probe.specHelper'
@@ -51,8 +50,8 @@ describe('api', () => {
       const self = { name: 'testObj' }
       const args = { a: 1, b: 2 }
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, self, args)!
-      onReturn(invocation, 'result')
+      const invocation = onEntry(probes, args, self)!
+      invocation('result')
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -93,8 +92,8 @@ describe('api', () => {
 
       const args = { a: 1 }
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, globalObject, args)!
-      onReturn(invocation, 'result')
+      const invocation = onEntry(probes, args, globalObject)!
+      invocation('result')
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -114,8 +113,8 @@ describe('api', () => {
       const args = { arg1: 'value1', arg2: 42 }
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, self, args)!
-      const result = onReturn(invocation, 'returnValue')
+      const invocation = onEntry(probes, args, self)!
+      const result = invocation('returnValue')
 
       expect(result).toBe('returnValue')
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
@@ -135,7 +134,7 @@ describe('api', () => {
       )
 
       const probes = getProbes('src/utils.js;add')!
-      onReturn(onEntry(probes, thisArg)!, null)
+      onEntry(probes, undefined, thisArg)!(null)
 
       expect(mockBatchAdd.mock.lastCall![0].debugger.snapshot.probe.location).toEqual({
         method: 'add',
@@ -147,7 +146,7 @@ describe('api', () => {
       addProbe(createProbe({ where: { functionId: 'src/utils.js;<anonymous>@1:11:0', typeName: 'src/utils.js' } }))
 
       const probes = getProbes('src/utils.js;<anonymous>@1:11:0')!
-      onReturn(onEntry(probes, thisArg)!, null)
+      onEntry(probes, undefined, thisArg)!(null)
 
       expect(mockBatchAdd).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
@@ -168,11 +167,11 @@ describe('api', () => {
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       // First call should work
-      onReturn(onEntry(probes, thisArg)!, null)
+      onEntry(probes, undefined, thisArg)!(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
       // Second immediate call should be skipped (less than 2000ms passed)
-      expect(onEntry(probes, thisArg)).toBeUndefined()
+      expect(onEntry(probes, undefined, thisArg)).toBeUndefined()
 
       // Still only one call because sampling budget not refreshed
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
@@ -191,10 +190,10 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      onReturn(onEntry(probes, thisArg, { missing: { value: true } })!, null)
+      onEntry(probes, { missing: { value: true } }, thisArg)!(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
-      expect(onEntry(probes, thisArg)).toBeUndefined()
+      expect(onEntry(probes, undefined, thisArg)).toBeUndefined()
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
@@ -211,10 +210,10 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      onReturn(onEntry(probes, thisArg, { missing: { value: true } })!, null)
+      onEntry(probes, { missing: { value: true } }, thisArg)!(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
-      expect(onEntry(probes, thisArg)).toBeUndefined()
+      expect(onEntry(probes, undefined, thisArg)).toBeUndefined()
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
@@ -231,7 +230,7 @@ describe('api', () => {
 
       let probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       // Should fire when condition passes
-      onReturn(onEntry(probes, thisArg, { x: 10 })!, null)
+      onEntry(probes, { x: 10 }, thisArg)!(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
       clearProbes()
@@ -240,7 +239,7 @@ describe('api', () => {
 
       probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       // Should not fire when condition fails
-      expect(onEntry(probes, thisArg, { x: 3 })).toBeUndefined()
+      expect(onEntry(probes, { x: 3 }, thisArg)).toBeUndefined()
       expect(mockBatchAdd).not.toHaveBeenCalled()
     })
 
@@ -255,7 +254,7 @@ describe('api', () => {
 
       let probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       // Should fire when return value > 10
-      onReturn(onEntry(probes, thisArg)!, 15)
+      onEntry(probes, undefined, thisArg)!(15)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
       clearProbes()
@@ -264,7 +263,7 @@ describe('api', () => {
 
       probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       // Should not fire when return value <= 10
-      onReturn(onEntry(probes, thisArg)!, 5)
+      onEntry(probes, undefined, thisArg)!(5)
       expect(mockBatchAdd).not.toHaveBeenCalled()
     })
 
@@ -282,8 +281,8 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg, { arg: { value: 42 }, longString: 'abcdef' })!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, { arg: { value: 42 }, longString: 'abcdef' }, thisArg)!
+      invocation(null)
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -311,8 +310,8 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, { nested: 'return' }, { local: { value: 'data' } })
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation({ nested: 'return' }, { local: { value: 'data' } })
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -344,8 +343,8 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg, { existing: 'value' })!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, { existing: 'value' }, thisArg)!
+      invocation(null)
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -364,8 +363,8 @@ describe('api', () => {
       addProbe(createProbe({ evaluateAt: 'ENTRY' }))
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, { name: 'obj' }, { arg: 'value' })!
-      onReturn(invocation, 'result', { local: 'data' })
+      const invocation = onEntry(probes, { arg: 'value' }, { name: 'obj' })!
+      invocation('result', { local: 'data' })
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -393,8 +392,8 @@ describe('api', () => {
       addProbe(createProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, { name: 'obj' }, { arg: 'value' })!
-      onReturn(invocation, 'result', { local: 'data' })
+      const invocation = onEntry(probes, { arg: 'value' }, { name: 'obj' })!
+      invocation('result', { local: 'data' })
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -429,8 +428,8 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg, { arg: 'value' })!
-      onReturn(invocation, true)
+      const invocation = onEntry(probes, { arg: 'value' }, thisArg)!
+      invocation(true)
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -444,11 +443,11 @@ describe('api', () => {
       addProbe(createProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
+      const invocation = onEntry(probes, undefined, thisArg)!
 
       clock.tick(10)
 
-      onReturn(invocation, null)
+      invocation(null)
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -468,7 +467,7 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      expect(onEntry(probes, thisArg)).toBeUndefined()
+      expect(onEntry(probes, undefined, thisArg)).toBeUndefined()
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       const payload = mockBatchAdd.mock.lastCall![0]
@@ -497,8 +496,8 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation(null)
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       const payload = mockBatchAdd.mock.lastCall![0]
@@ -528,13 +527,13 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      onEntry(probes, thisArg)
-      onEntry(probes, thisArg)
+      onEntry(probes, undefined, thisArg)
+      onEntry(probes, undefined, thisArg)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
       clock.tick(5 * 60 * 1000)
 
-      onEntry(probes, thisArg)
+      onEntry(probes, undefined, thisArg)
       expect(mockBatchAdd).toHaveBeenCalledTimes(2)
     })
   })
@@ -554,8 +553,8 @@ describe('api', () => {
 
       addProbe(createProbe())
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation(null)
 
       const payload = mockBatchAdd.mock.lastCall![0]
       expect(payload._dd).toEqual({ debug_ids: [{ url: entryUrl, id: 'entry-id' }] })
@@ -575,8 +574,8 @@ describe('api', () => {
 
       addProbe(createProbe())
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onThrow(invocation, error)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation.$ddt(error)
 
       const payload = mockBatchAdd.mock.lastCall![0]
       expect(payload._dd.debug_ids).toHaveLength(2)
@@ -595,8 +594,8 @@ describe('api', () => {
 
       addProbe(createProbe())
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation(null)
 
       const payload = mockBatchAdd.mock.lastCall![0]
       expect(payload._dd).toBeUndefined()
@@ -611,8 +610,8 @@ describe('api', () => {
       const args = { a: 1, b: 2 }
       const error = new Error('Test error')
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, self, args)!
-      onThrow(invocation, error)
+      const invocation = onEntry(probes, args, self)!
+      invocation.$ddt(error)
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -651,8 +650,8 @@ describe('api', () => {
 
       const args = { a: 1 }
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, globalObject, args)!
-      onThrow(invocation, new Error('Test error'))
+      const invocation = onEntry(probes, args, globalObject)!
+      invocation.$ddt(new Error('Test error'))
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -671,8 +670,8 @@ describe('api', () => {
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       const error = new Error('Test error')
-      const invocation = onEntry(probes, thisArg, { arg: 'value' })!
-      onThrow(invocation, error)
+      const invocation = onEntry(probes, { arg: 'value' }, thisArg)!
+      invocation.$ddt(error)
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
@@ -698,8 +697,8 @@ describe('api', () => {
       addProbe(createProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onThrow(invocation, 'Test error')
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation.$ddt('Test error')
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -719,8 +718,8 @@ describe('api', () => {
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       const iframeWindow = iframe.contentWindow as Window & { Error: ErrorConstructor }
       const error = new iframeWindow.Error('Iframe error')
-      const invocation = onEntry(probes, thisArg)!
-      onThrow(invocation, error)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation.$ddt(error)
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -734,8 +733,8 @@ describe('api', () => {
       addProbe(createProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      expect(() => onThrow(invocation, Object.create(null))).not.toThrow()
+      const invocation = onEntry(probes, undefined, thisArg)!
+      expect(() => invocation.$ddt(Object.create(null))).not.toThrow()
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -758,7 +757,7 @@ describe('api', () => {
         },
       }
       const invocation = onEntry(probes, {}, {})!
-      expect(() => onThrow(invocation, error)).not.toThrow()
+      expect(() => invocation.$ddt(error)).not.toThrow()
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -779,7 +778,7 @@ describe('api', () => {
         },
       }
       const invocation = onEntry(probes, {}, {})!
-      expect(() => onThrow(invocation, error)).not.toThrow()
+      expect(() => invocation.$ddt(error)).not.toThrow()
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -803,8 +802,8 @@ describe('api', () => {
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       const error = new Error('Test error')
-      const invocation = onEntry(probes, thisArg)!
-      onThrow(invocation, error)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation.$ddt(error)
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
@@ -824,8 +823,8 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onThrow(invocation, new Error('Test error'))
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation.$ddt(new Error('Test error'))
 
       const payload = mockBatchAdd.mock.lastCall![0]
       const snapshot = payload.debugger.snapshot
@@ -855,8 +854,8 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onThrow(invocation, new Error('Test error'))
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation.$ddt(new Error('Test error'))
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       const payload = mockBatchAdd.mock.lastCall![0]
@@ -889,9 +888,9 @@ describe('api', () => {
       // Try to fire 30 probes rapidly
       for (let i = 0; i < 30; i++) {
         const probes = getProbes(`test.js;method${i}`)!
-        const invocation = onEntry(probes, thisArg)
+        const invocation = onEntry(probes, undefined, thisArg)
         if (invocation) {
-          onReturn(invocation, null)
+          invocation(null)
         }
       }
 
@@ -913,9 +912,9 @@ describe('api', () => {
 
       for (let i = 0; i < 3; i++) {
         const probes = getProbes(`test.js;configuredGlobal${i}`)!
-        const invocation = onEntry(probes, thisArg)
+        const invocation = onEntry(probes, undefined, thisArg)
         if (invocation) {
-          onReturn(invocation, null)
+          invocation(null)
         }
       }
 
@@ -936,9 +935,9 @@ describe('api', () => {
 
       for (let i = 0; i < 30; i++) {
         const probes = getProbes(`test.js;captureExpressionGlobal${i}`)!
-        const invocation = onEntry(probes, thisArg, { x: i })
+        const invocation = onEntry(probes, { x: i }, thisArg)
         if (invocation) {
-          onReturn(invocation, null)
+          invocation(null)
         }
       }
 
@@ -953,8 +952,8 @@ describe('api', () => {
       addProbe(createProbe({ sampling: undefined }))
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      onReturn(onEntry(probes, thisArg)!, null)
-      expect(onEntry(probes, thisArg)).toBeUndefined()
+      onEntry(probes, undefined, thisArg)!(null)
+      expect(onEntry(probes, undefined, thisArg)).toBeUndefined()
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
@@ -970,8 +969,8 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      onReturn(onEntry(probes, thisArg)!, null)
-      expect(onEntry(probes, thisArg)).toBeUndefined()
+      onEntry(probes, undefined, thisArg)!(null)
+      expect(onEntry(probes, undefined, thisArg)).toBeUndefined()
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
@@ -987,8 +986,8 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      onReturn(onEntry(probes, thisArg, { x: 1 })!, null)
-      expect(onEntry(probes, thisArg, { x: 2 })).toBeUndefined()
+      onEntry(probes, { x: 1 }, thisArg)!(null)
+      expect(onEntry(probes, { x: 2 }, thisArg)).toBeUndefined()
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
@@ -1007,13 +1006,13 @@ describe('api', () => {
 
       // First invocation: probe sends its single allowed event.
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
       // Second invocation: the lifetime budget is now exhausted. Nothing is captured, so no new
       // event is queued, and the probe is auto-unregistered.
-      expect(onEntry(probes, thisArg)).toBeUndefined()
+      expect(onEntry(probes, undefined, thisArg)).toBeUndefined()
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       expect(getProbes(DEFAULT_PROBE_FUNCTION_ID)).toBeUndefined()
     })
@@ -1039,11 +1038,11 @@ describe('api', () => {
       // (context spread + captureFields) + 1 read from return capture = 3 reads.
       // This exhausts the lifetime budget.
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      onReturn(onEntry(probes, thisArg, args)!, null)
+      onEntry(probes, args, thisArg)!(null)
 
       // Second invocation: onEntry detects the exhausted budget up front and skips all capture
       // work — no further reads from args.
-      expect(onEntry(probes, thisArg, args)).toBeUndefined()
+      expect(onEntry(probes, args, thisArg)).toBeUndefined()
 
       expect(getterSpy).toHaveBeenCalledTimes(3)
     })
@@ -1062,13 +1061,13 @@ describe('api', () => {
 
       // First invocation: probe sends its single allowed event.
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
       // Second invocation: the lifetime budget is now exhausted. Nothing is captured, so no new
       // event is queued, and the probe is auto-unregistered.
-      expect(onEntry(probes, thisArg)).toBeUndefined()
+      expect(onEntry(probes, undefined, thisArg)).toBeUndefined()
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       expect(getProbes(DEFAULT_PROBE_FUNCTION_ID)).toBeUndefined()
     })
@@ -1084,15 +1083,15 @@ describe('api', () => {
       )
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const outerInvocation = onEntry(probes, thisArg)!
-      const innerInvocation = onEntry(probes, thisArg)!
+      const outerInvocation = onEntry(probes, undefined, thisArg)!
+      const innerInvocation = onEntry(probes, undefined, thisArg)!
 
-      onReturn(innerInvocation, null)
+      innerInvocation(null)
       expect(getProbes(DEFAULT_PROBE_FUNCTION_ID)).toBeUndefined()
 
       // The lifetime budget gates new entries, but already accepted in-flight
       // entries still drain even if another frame exhausts the budget first.
-      onReturn(outerInvocation, null)
+      outerInvocation(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(2)
     })
 
@@ -1103,8 +1102,8 @@ describe('api', () => {
       addProbe(probe)
 
       let probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
       // The old probe has reached its lifetime budget and was auto-unregistered.
@@ -1112,8 +1111,8 @@ describe('api', () => {
       addProbe({ ...probe, version: 1 })
 
       probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation2 = onEntry(probes, thisArg)!
-      onReturn(invocation2, null)
+      const invocation2 = onEntry(probes, undefined, thisArg)!
+      invocation2(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(2)
     })
 
@@ -1123,7 +1122,7 @@ describe('api', () => {
       addProbe(createProbe({ sampling: { snapshotsPerSecond: 5000 } }))
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      expect(onEntry(probes, thisArg)).toBeUndefined()
+      expect(onEntry(probes, undefined, thisArg)).toBeUndefined()
 
       expect(mockBatchAdd).not.toHaveBeenCalled()
       expect(getProbes(DEFAULT_PROBE_FUNCTION_ID)).toBeUndefined()
@@ -1156,8 +1155,8 @@ describe('api', () => {
       // First invocation: both probes emit one event. probeA hits its cap (eventsSent=1,
       // max=1) but is not removed yet — the pre-call budget check still passed.
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(2)
 
       // Second invocation: probeA's pre-call check now fails and it is queued for
@@ -1165,14 +1164,14 @@ describe('api', () => {
       // probeA gets spliced out of the probes array.
       mockBatchAdd.mockClear()
       const probesAfterFirst = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation2 = onEntry(probesAfterFirst, thisArg)!
-      onReturn(invocation2, null)
+      const invocation2 = onEntry(probesAfterFirst, undefined, thisArg)!
+      invocation2(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       expect(getProbes(DEFAULT_PROBE_FUNCTION_ID)).toEqual([expect.objectContaining({ id: 'sibling-probe-b' })])
 
       // probeB's entry must not leak: exiting the same invocation again is a no-op.
       mockBatchAdd.mockClear()
-      onReturn(invocation2, null)
+      invocation2(null)
       expect(mockBatchAdd).not.toHaveBeenCalled()
     })
   })
@@ -1183,10 +1182,10 @@ describe('api', () => {
       addProbe(probe)
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
+      const invocation = onEntry(probes, undefined, thisArg)!
 
       removeProbe(probe.id)
-      onReturn(invocation, null)
+      invocation(null)
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
@@ -1196,7 +1195,7 @@ describe('api', () => {
       addProbe(probe)
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
+      const invocation = onEntry(probes, undefined, thisArg)!
 
       removeProbe(probe.id)
       const replacement = createProbe({ id: probe.id })
@@ -1204,14 +1203,14 @@ describe('api', () => {
 
       // The in-flight invocation reports through the probe instance it entered with, so the
       // replacement does not inherit it.
-      onReturn(invocation, null)
+      invocation(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       expect(mockBatchAdd.mock.lastCall![0].debugger.snapshot.probe.version).toBe(probe.version)
 
       // The replacement starts from a clean slate: its own invocation is independent.
       mockBatchAdd.mockClear()
       const newProbes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      onReturn(onEntry(newProbes, thisArg)!, null)
+      onEntry(newProbes, undefined, thisArg)!(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
 
@@ -1219,12 +1218,12 @@ describe('api', () => {
       addProbe(createProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
+      const invocation = onEntry(probes, undefined, thisArg)!
 
       clearProbes()
       addProbe(createProbe())
 
-      onReturn(invocation, null)
+      invocation(null)
 
       expect(mockBatchAdd).not.toHaveBeenCalled()
     })
@@ -1235,13 +1234,13 @@ describe('api', () => {
       addProbe(createProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation(null)
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
       mockBatchAdd.mockClear()
 
-      onReturn(invocation, null)
+      invocation(null)
       expect(mockBatchAdd).not.toHaveBeenCalled()
     })
 
@@ -1249,13 +1248,13 @@ describe('api', () => {
       addProbe(createProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onThrow(invocation, new Error('test'))
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation.$ddt(new Error('test'))
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
       mockBatchAdd.mockClear()
 
-      onThrow(invocation, new Error('test'))
+      invocation.$ddt(new Error('test'))
       expect(mockBatchAdd).not.toHaveBeenCalled()
     })
 
@@ -1263,13 +1262,13 @@ describe('api', () => {
       addProbe(createProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, 'value')
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation('value')
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
 
       mockBatchAdd.mockClear()
 
-      onThrow(invocation, new Error('test'))
+      invocation.$ddt(new Error('test'))
       expect(mockBatchAdd).not.toHaveBeenCalled()
     })
 
@@ -1285,14 +1284,14 @@ describe('api', () => {
         addProbe(createProbe({ sampling: { snapshotsPerSecond: Infinity } }))
 
         const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-        const invocationA = onEntry(probes, thisArg, { name: 'A' })!
+        const invocationA = onEntry(probes, { name: 'A' }, thisArg)!
         clock.tick(10)
-        const invocationB = onEntry(probes, thisArg, { name: 'B' })!
+        const invocationB = onEntry(probes, { name: 'B' }, thisArg)!
 
         clock.tick(90)
-        onReturn(invocationA, 'resultA', { local: 'localA' })
+        invocationA('resultA', { local: 'localA' })
         clock.tick(910)
-        onReturn(invocationB, 'resultB', { local: 'localB' })
+        invocationB('resultB', { local: 'localB' })
 
         const [snapshotA, snapshotB] = getSnapshots()
         expect(snapshotA.captures.entry.arguments.name.value).toBe('A')
@@ -1313,14 +1312,14 @@ describe('api', () => {
         addProbe(createProbe({ sampling: { snapshotsPerSecond: Infinity } }))
 
         const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-        const invocationA = onEntry(probes, thisArg, { name: 'A' })!
+        const invocationA = onEntry(probes, { name: 'A' }, thisArg)!
         clock.tick(10)
-        const invocationB = onEntry(probes, thisArg, { name: 'B' })!
+        const invocationB = onEntry(probes, { name: 'B' }, thisArg)!
 
         clock.tick(90)
-        onReturn(invocationB, 'resultB')
+        invocationB('resultB')
         clock.tick(910)
-        onReturn(invocationA, 'resultA')
+        invocationA('resultA')
 
         const [snapshotB, snapshotA] = getSnapshots()
         expect(snapshotB.captures.entry.arguments.name.value).toBe('B')
@@ -1336,11 +1335,11 @@ describe('api', () => {
         addProbe(createProbe({ sampling: { snapshotsPerSecond: Infinity } }))
 
         const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-        const invocationA = onEntry(probes, thisArg, { name: 'A' })!
-        const invocationB = onEntry(probes, thisArg, { name: 'B' })!
+        const invocationA = onEntry(probes, { name: 'A' }, thisArg)!
+        const invocationB = onEntry(probes, { name: 'B' }, thisArg)!
 
-        onReturn(invocationA, 'resultA')
-        onThrow(invocationB, new Error('failed B'))
+        invocationA('resultA')
+        invocationB.$ddt(new Error('failed B'))
 
         const [snapshotA, snapshotB] = getSnapshots()
         expect(snapshotA.captures.entry.arguments.name.value).toBe('A')
@@ -1357,11 +1356,11 @@ describe('api', () => {
         addProbe(createProbe({ id: 'probe-b', template: 'B', sampling: { snapshotsPerSecond: Infinity } }))
 
         const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-        const invocationFirst = onEntry(probes, thisArg, { name: 'first' })!
-        const invocationSecond = onEntry(probes, thisArg, { name: 'second' })!
+        const invocationFirst = onEntry(probes, { name: 'first' }, thisArg)!
+        const invocationSecond = onEntry(probes, { name: 'second' }, thisArg)!
 
-        onReturn(invocationFirst, 'resultFirst')
-        onReturn(invocationSecond, 'resultSecond')
+        invocationFirst('resultFirst')
+        invocationSecond('resultSecond')
 
         expect(
           getSnapshots().map((snapshot) => [
@@ -1383,11 +1382,11 @@ describe('api', () => {
         addProbe(createProbe({ id: 'sampled-probe', sampling: { snapshotsPerSecond: 0.5 } }))
 
         const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-        const invocationFirst = onEntry(probes, thisArg, { name: 'first' })!
-        const invocationSecond = onEntry(probes, thisArg, { name: 'second' })!
+        const invocationFirst = onEntry(probes, { name: 'first' }, thisArg)!
+        const invocationSecond = onEntry(probes, { name: 'second' }, thisArg)!
 
-        onReturn(invocationFirst, 'resultFirst')
-        onReturn(invocationSecond, 'resultSecond')
+        invocationFirst('resultFirst')
+        invocationSecond('resultSecond')
 
         expect(
           getSnapshots().map((snapshot) => [
@@ -1411,10 +1410,10 @@ describe('api', () => {
         )
 
         const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-        const invocationPassing = onEntry(probes, thisArg, { x: 10 })!
-        expect(onEntry(probes, thisArg, { x: 3 })).toBeUndefined()
+        const invocationPassing = onEntry(probes, { x: 10 }, thisArg)!
+        expect(onEntry(probes, { x: 3 }, thisArg)).toBeUndefined()
 
-        onReturn(invocationPassing, 'result')
+        invocationPassing('result')
 
         const [snapshot] = getSnapshots()
         expect(getSnapshots().length).toBe(1)
@@ -1427,15 +1426,15 @@ describe('api', () => {
         addProbe(createProbe({ sampling: { snapshotsPerSecond: Infinity } }))
 
         const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-        const outerInvocation = onEntry(probes, thisArg, { depth: 2 })!
+        const outerInvocation = onEntry(probes, { depth: 2 }, thisArg)!
         clock.tick(10)
-        const innerInvocation = onEntry(probes, thisArg, { depth: 1 })!
+        const innerInvocation = onEntry(probes, { depth: 1 }, thisArg)!
 
         // Recursive frames exit innermost-first.
         clock.tick(10)
-        onReturn(innerInvocation, 'inner')
+        innerInvocation('inner')
         clock.tick(10)
-        onReturn(outerInvocation, 'outer')
+        outerInvocation('outer')
 
         const [innerSnapshot, outerSnapshot] = getSnapshots()
         expect(innerSnapshot.captures.entry.arguments.depth.value).toBe('1')
@@ -1465,25 +1464,25 @@ describe('api', () => {
     })
 
     it('should capture the arguments and the receiver of the entry when the return hook does not get them', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, self)!
 
-      onReturn(invocation, 'result', { local: 'value' })
+      invocation('result', { local: 'value' })
 
       expect(exitArguments()).toEqual({ a: { type: 'number', value: '1' }, this: capturedSelf })
     })
 
     it('should capture the arguments that the return hook gets', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, self)!
 
-      onReturn(invocation, 'result', undefined, { a: 2 })
+      invocation('result', { a: 2 })
 
       expect(exitArguments()).toEqual({ a: { type: 'number', value: '2' }, this: capturedSelf })
     })
 
     it('should capture the receiver that the return hook gets', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, undefined, { a: 1 })!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, undefined)!
 
-      onReturn(invocation, 'result', undefined, undefined, self)
+      invocation('result', 0, self)
 
       expect(exitArguments()).toEqual({ a: { type: 'number', value: '1' }, this: capturedSelf })
     })
@@ -1491,41 +1490,41 @@ describe('api', () => {
     it('should evaluate EXIT conditions on the arguments that the return hook gets', () => {
       clearProbes()
       addProbe(createProbe({ when: { dsl: 'a == 2', json: { eq: [{ ref: 'a' }, 2] } } }))
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, self)!
 
-      onReturn(invocation, 'result', undefined, { a: 2 })
+      invocation('result', { a: 2 })
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
 
     it('should capture the arguments and the receiver of the entry when the throw hook does not get them', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, self)!
 
-      onThrow(invocation, new Error('boom'))
+      invocation.$ddt(new Error('boom'))
 
       expect(exitArguments()).toEqual({ a: { type: 'number', value: '1' }, this: capturedSelf })
     })
 
     it('should capture the arguments and the receiver that the throw hook gets', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, undefined, { a: 1 })!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, undefined)!
 
-      onThrow(invocation, new Error('boom'), { a: 2 }, self)
+      invocation.$ddt(new Error('boom'), { a: 2 }, self)
 
       expect(exitArguments()).toEqual({ a: { type: 'number', value: '2' }, this: capturedSelf })
     })
 
     it('should capture the receiver that the throw hook gets', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, undefined, { a: 1 })!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, undefined)!
 
-      onThrow(invocation, new Error('boom'), undefined, self)
+      invocation.$ddt(new Error('boom'), undefined, self)
 
       expect(exitArguments()).toEqual({ a: { type: 'number', value: '1' }, this: capturedSelf })
     })
 
     it('should report a return without a value', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, self)!
 
-      onReturn(invocation)
+      invocation()
 
       const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
       expect(snapshot.captures.return.locals).toEqual({ '@return': { type: 'undefined' } })
@@ -1545,83 +1544,155 @@ describe('api', () => {
           throw batchError
         }
       })
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, self)!
 
       expect(() => {
-        onReturn(invocation, 'result')
+        invocation('result')
       }).toThrow(batchError)
-      onThrow(invocation, batchError)
+      invocation.$ddt(batchError)
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(2)
       expect(exitArguments()).toEqual({ a: { type: 'number', value: '1' }, this: capturedSelf })
-      expect(invocation).toEqual({ entries: [undefined, undefined], self: undefined, args: undefined })
+      // Subsequent exit calls are no-ops once all probes have been consumed
+      invocation.$ddt(batchError)
+      expect(mockBatchAdd).toHaveBeenCalledTimes(2)
     })
 
-    it('should release the arguments and the receiver when the throw hook throws', () => {
+    it('should not emit again when the throw hook throws', () => {
       mockBatchAdd.mockImplementation(() => {
         throw new Error('batch')
       })
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, self)!
 
-      expect(() => onThrow(invocation, new Error('boom'))).toThrowError('batch')
+      expect(() => invocation.$ddt(new Error('boom'))).toThrowError('batch')
 
-      expect(invocation).toEqual({ entries: [undefined], self: undefined, args: undefined })
-    })
-
-    // Builds made before build-plugins#664 pass the receiver where the hooks now expect the locals
-    // (return hook) or the arguments (throw hook), and it can be `null`.
-    // TODO: remove once web-ui no longer serves them (DEBUG-6659).
-    it('should not throw when a build made before the current hooks calls the return hook with a null receiver', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, null, { a: 1 })!
-
-      expect(onReturn(invocation, 'result', null, { a: 1 }, { sum: 1 })).toBe('result')
-
-      expect(mockBatchAdd).toHaveBeenCalledTimes(1)
-    })
-
-    it('should not throw when a build made before the current hooks calls the throw hook with a null receiver', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, null, { a: 1 })!
-
-      onThrow(invocation, new Error('boom'), null, { a: 1 })
-
-      expect(mockBatchAdd).toHaveBeenCalledTimes(1)
-    })
-
-    it('should ignore a handle that is still the probes of the function', () => {
-      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const registeredProbes = [...probes]
-      const handle = probes as unknown as InvocationHandle
-
-      expect(onReturn(handle, 'result')).toBe('result')
-      onThrow(handle, new Error('boom'))
-
+      mockBatchAdd.mockReset()
+      invocation('result')
+      invocation.$ddt(new Error('boom'))
       expect(mockBatchAdd).not.toHaveBeenCalled()
-      expect(getProbes(DEFAULT_PROBE_FUNCTION_ID)).toEqual(registeredProbes)
     })
 
-    it('should keep the arguments and the receiver in the handle until the function exits', () => {
-      const args = { a: 1 }
+    it('should partition a combined exit frame into reassigned arguments and locals while preserving untouched entry arguments', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1, b: 2 }, self)!
 
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, args)!
+      invocation('result', { a: 99, sum: 101 })
 
-      expect(invocation.self).toBe(self)
-      expect(invocation.args).toBe(args)
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.return.arguments).toEqual({
+        a: { type: 'number', value: '99' },
+        b: { type: 'number', value: '2' },
+        this: capturedSelf,
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        sum: { type: 'number', value: '101' },
+        '@return': { type: 'string', value: 'result' },
+      })
     })
 
-    it('should release the arguments and the receiver once the return hook consumes the handle', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+    it('should route a reassigned parameter whose entry value was undefined to arguments rather than locals', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: undefined }, self)!
 
-      onReturn(invocation, 'result')
+      invocation('result', { a: 'assigned', local: 1 })
 
-      expect(invocation).toEqual({ entries: [undefined], self: undefined, args: undefined })
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.return.arguments).toEqual({
+        a: { type: 'string', value: 'assigned' },
+        this: capturedSelf,
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        local: { type: 'number', value: '1' },
+        '@return': { type: 'string', value: 'result' },
+      })
     })
 
-    it('should release the arguments and the receiver once the throw hook consumes the handle', () => {
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, self, { a: 1 })!
+    it('should keep locals named like Object.prototype properties in locals', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, self)!
 
-      onThrow(invocation, new Error('boom'))
+      invocation('result', { toString: 'custom-local', valueOf: 'value-local', hasOwnProperty: 'own-local' })
 
-      expect(invocation).toEqual({ entries: [undefined], self: undefined, args: undefined })
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.return.arguments).toEqual({
+        a: { type: 'number', value: '1' },
+        this: capturedSelf,
+      })
+      expect(snapshot.captures.return.locals).toEqual({
+        toString: { type: 'string', value: 'custom-local' },
+        valueOf: { type: 'string', value: 'value-local' },
+        hasOwnProperty: { type: 'string', value: 'own-local' },
+        '@return': { type: 'string', value: 'result' },
+      })
+    })
+
+    it('should merge partial reassigned arguments with untouched entry arguments on throw', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1, b: 2 }, self)!
+
+      invocation.$ddt(new Error('boom'), { a: 10 })
+
+      expect(exitArguments()).toEqual({
+        a: { type: 'number', value: '10' },
+        b: { type: 'number', value: '2' },
+        this: capturedSelf,
+      })
+    })
+
+    it('should treat 0 as an omitted arguments or frame placeholder', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, 0, self)!
+
+      invocation('result', 0, self)
+
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.entry.arguments).toEqual({ this: capturedSelf })
+      expect(snapshot.captures.return.arguments).toEqual({ this: capturedSelf })
+      expect(snapshot.captures.return.locals).toEqual({ '@return': { type: 'string', value: 'result' } })
+    })
+
+    it('should treat 0 as an omitted arguments placeholder on throw', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, undefined)!
+
+      invocation.$ddt(new Error('boom'), 0, self)
+
+      expect(exitArguments()).toEqual({ a: { type: 'number', value: '1' }, this: capturedSelf })
+    })
+
+    it('should preserve falsy return values and falsy receivers without coercion', () => {
+      for (const falsyValue of [0, false, '', null, undefined]) {
+        clearProbes()
+        addProbe(createProbe({ sampling: { snapshotsPerSecond: Infinity } }))
+        const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, 0, falsyValue)!
+        const returned = invocation(falsyValue)
+
+        expect(returned).toBe(falsyValue)
+        const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+        const expectedType = falsyValue === null ? 'null' : typeof falsyValue
+        expect(snapshot.captures.return.locals['@return'].type).toBe(expectedType)
+        expect(snapshot.captures.entry.arguments.this.type).toBe(expectedType)
+      }
+    })
+
+    it('should skip the createProbeEntry wrapper frame when capturing stack traces', () => {
+      const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
+      const entry = createProbeEntry(probes)
+
+      function instrumentedCaller() {
+        const handle = entry({ a: 1 }, self)!
+        return handle('ok')
+      }
+
+      expect(instrumentedCaller()).toBe('ok')
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.stack[0].function).toBe('instrumentedCaller')
+    })
+
+    it('should ignore a second return call cleanly (e.g. try { return 1 } finally { return 2 })', () => {
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, { a: 1 }, self)!
+
+      expect(invocation(1, { a: 2, local: 'first' })).toBe(1)
+      expect(invocation(2, { a: 3, local: 'second' })).toBe(2)
+
+      expect(mockBatchAdd).toHaveBeenCalledTimes(1)
+      const snapshot = mockBatchAdd.mock.lastCall![0].debugger.snapshot
+      expect(snapshot.captures.return.arguments.a).toEqual({ type: 'number', value: '2' })
+      expect(snapshot.captures.return.locals['@return']).toEqual({ type: 'number', value: '1' })
     })
   })
 
@@ -1656,8 +1727,8 @@ describe('api', () => {
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       const deepObj = { level1: { level2: { level3: { level4: 'deep' } } } }
-      const invocation = onEntry(probes, thisArg, { arg: deepObj })!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, { arg: deepObj }, thisArg)!
+      invocation(null)
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       const payload = mockBatchAdd.mock.lastCall![0]
@@ -1671,7 +1742,7 @@ describe('api', () => {
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
 
       // Let onEntry succeed with real time
-      const invocation = onEntry(probes, thisArg, { x: 1 })!
+      const invocation = onEntry(probes, { x: 1 }, thisArg)!
 
       // Now make performance.now jump forward so the return capture times out
       let callCount = 0
@@ -1684,7 +1755,7 @@ describe('api', () => {
         return realNow() + 20
       })
 
-      onReturn(invocation, null, { local: 'value' })
+      invocation(null, { local: 'value' })
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       const payload = mockBatchAdd.mock.lastCall![0]
@@ -1698,7 +1769,7 @@ describe('api', () => {
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
 
       // Let onEntry succeed with real time
-      const invocation = onEntry(probes, thisArg, { x: 1 })!
+      const invocation = onEntry(probes, { x: 1 }, thisArg)!
 
       // Now make performance.now jump forward so the throw capture times out
       let callCount = 0
@@ -1711,7 +1782,7 @@ describe('api', () => {
         return realNow() + 20
       })
 
-      onThrow(invocation, new Error('test'))
+      invocation.$ddt(new Error('test'))
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
       const payload = mockBatchAdd.mock.lastCall![0]
@@ -1740,8 +1811,8 @@ describe('api', () => {
       })
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, undefined, thisArg)!
+      invocation(null)
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
@@ -1762,12 +1833,12 @@ describe('api', () => {
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       // This onEntry will time out but should still record the partial snapshot entry
-      const invocation = onEntry(probes, thisArg, { x: 1 })!
+      const invocation = onEntry(probes, { x: 1 }, thisArg)!
 
       // onReturn should consume the timed-out entry and send its partial snapshot
       shouldTimeout = false
       callCount = 0
-      onReturn(invocation, null)
+      invocation(null)
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
     })
@@ -1801,8 +1872,8 @@ describe('api', () => {
       })
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg, { x: { nested: 'value' } })!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, { x: { nested: 'value' } }, thisArg)!
+      invocation(null)
 
       // All probes should still send, with snapshot probes marked as timed out
       const calls = mockBatchAdd.mock.calls
@@ -1839,8 +1910,8 @@ describe('api', () => {
       })
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg, { x: { nested: 'value' } })!
-      onReturn(invocation, null)
+      const invocation = onEntry(probes, { x: { nested: 'value' } }, thisArg)!
+      invocation(null)
 
       // Both snapshot probes share the deadline, so the second probe should send a timeout marker immediately.
       const calls = mockBatchAdd.mock.calls
@@ -1878,9 +1949,9 @@ describe('api', () => {
 
     function callProbedFunction(args: Record<string, any> = {}) {
       // Like instrumented code, skip the exit hook when no probe captured the invocation
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, thisArg, args)
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, args, thisArg)
       if (invocation) {
-        onReturn(invocation, null)
+        invocation(null)
       }
     }
 
@@ -1888,7 +1959,7 @@ describe('api', () => {
       addProbe(createEntryProbe({ id: 'probe-1', version: 2 }))
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocation = onEntry(probes, thisArg)!
+      const invocation = onEntry(probes, undefined, thisArg)!
 
       expect(startActionSpy).toHaveBeenCalledExactlyOnceWith('probe: testMethod (test.js)', {
         actionKey: expect.any(String),
@@ -1901,7 +1972,7 @@ describe('api', () => {
       })
       expect(stopActionSpy).not.toHaveBeenCalled()
 
-      onReturn(invocation, null)
+      invocation(null)
 
       const { actionKey } = startActionSpy.mock.calls[0][1]
       expect(stopActionSpy).toHaveBeenCalledExactlyOnceWith('probe: testMethod (test.js)', {
@@ -1914,7 +1985,7 @@ describe('api', () => {
     it('should name the action after the function ID when the probe has no method or type name', () => {
       addProbe(createEntryProbe({ where: { functionId: DEFAULT_PROBE_FUNCTION_ID } }))
 
-      onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, thisArg)
+      onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, undefined, thisArg)
 
       expect(startActionSpy).toHaveBeenCalledExactlyOnceWith(`probe: ${DEFAULT_PROBE_FUNCTION_ID}`, expect.any(Object))
     })
@@ -1932,7 +2003,7 @@ describe('api', () => {
       addProbe(createEntryProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      onThrow(onEntry(probes, thisArg)!, new TypeError('secret message'))
+      onEntry(probes, undefined, thisArg)!.$ddt(new TypeError('secret message'))
 
       expect(stopActionSpy).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
         actionKey: expect.any(String),
@@ -1944,7 +2015,7 @@ describe('api', () => {
       addProbe(createEntryProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      onThrow(onEntry(probes, thisArg)!, 'not an error')
+      onEntry(probes, undefined, thisArg)!.$ddt('not an error')
 
       expect(stopActionSpy.mock.calls[0][1].context).toEqual({
         debugger: { outcome: 'throw', error: undefined },
@@ -2031,12 +2102,12 @@ describe('api', () => {
     it('should give each action its own key so a replacement probe cannot stop an in-flight action', () => {
       const probe = createEntryProbe()
       addProbe(probe)
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, thisArg)!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, undefined, thisArg)!
 
       removeProbe(probe.id)
       addProbe(createEntryProbe({ id: probe.id, version: 1 }))
       callProbedFunction()
-      onReturn(invocation, null)
+      invocation(null)
 
       const startKeys = startActionSpy.mock.calls.map(([, options]) => options.actionKey as string)
       const stopKeys = stopActionSpy.mock.calls.map(([, options]) => options.actionKey as string)
@@ -2048,22 +2119,22 @@ describe('api', () => {
       addProbe(createEntryProbe())
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
-      const invocationA = onEntry(probes, thisArg)!
-      const invocationB = onEntry(probes, thisArg)!
+      const invocationA = onEntry(probes, undefined, thisArg)!
+      const invocationB = onEntry(probes, undefined, thisArg)!
 
-      onReturn(invocationB, null)
+      invocationB(null)
       expect(stopActionSpy).not.toHaveBeenCalled()
 
-      onReturn(invocationA, null)
+      invocationA(null)
       expect(stopActionSpy).toHaveBeenCalledTimes(1)
     })
 
     it('should stop an in-flight action when all probes are cleared', () => {
       addProbe(createEntryProbe())
 
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, thisArg)!
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, undefined, thisArg)!
       clearProbes()
-      onReturn(invocation, null)
+      invocation(null)
 
       expect(mockBatchAdd).not.toHaveBeenCalled()
       expect(stopActionSpy).toHaveBeenCalledTimes(1)
@@ -2072,9 +2143,9 @@ describe('api', () => {
     it('should stop the action only once when the exit hooks run twice', () => {
       addProbe(createEntryProbe())
 
-      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, thisArg)!
-      onReturn(invocation, null)
-      onThrow(invocation, new Error('test'))
+      const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, undefined, thisArg)!
+      invocation(null)
+      invocation.$ddt(new Error('test'))
 
       expect(stopActionSpy).toHaveBeenCalledTimes(1)
     })
@@ -2110,10 +2181,10 @@ describe('api', () => {
       it('should add a point-in-time action on return instead of starting one on entry', () => {
         addProbe(createExitProbe({ id: 'probe-1', version: 2 }))
 
-        const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, thisArg)!
+        const invocation = onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, undefined, thisArg)!
         expect(addActionSpy).not.toHaveBeenCalled()
 
-        onReturn(invocation, null)
+        invocation(null)
 
         expect(addActionSpy).toHaveBeenCalledExactlyOnceWith('probe: testMethod (test.js)', {
           debugger: {
@@ -2139,7 +2210,7 @@ describe('api', () => {
       it('should add the action with the error type when the function throws', () => {
         addProbe(createExitProbe())
 
-        onThrow(onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, thisArg)!, new TypeError('secret message'))
+        onEntry(getProbes(DEFAULT_PROBE_FUNCTION_ID)!, undefined, thisArg)!.$ddt(new TypeError('secret message'))
 
         const context = addActionSpy.mock.calls[0][1]
         expect(context.debugger.outcome).toBe('throw')
@@ -2233,8 +2304,8 @@ describe('api', () => {
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       expect(() => {
-        const invocation = onEntry(probes, thisArg)!
-        onReturn(invocation, null)
+        const invocation = onEntry(probes, undefined, thisArg)!
+        invocation(null)
       }).not.toThrow()
 
       expect(mockBatchAdd).toHaveBeenCalledTimes(1)
@@ -2247,8 +2318,8 @@ describe('api', () => {
 
       const probes = getProbes(DEFAULT_PROBE_FUNCTION_ID)!
       expect(() => {
-        const invocation = onEntry(probes, thisArg)!
-        onReturn(invocation, null)
+        const invocation = onEntry(probes, undefined, thisArg)!
+        invocation(null)
       }).not.toThrow()
       expect(warnSpy).toHaveBeenCalledWith(
         'Transport is not initialized. Make sure DD_DEBUGGER.init() has been called.'
