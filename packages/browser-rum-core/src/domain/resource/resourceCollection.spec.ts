@@ -48,7 +48,7 @@ describe('resourceCollection', () => {
     const taskQueue = createTaskQueue()
     replaceMockable(createTaskQueue, () => taskQueue)
     taskQueuePushSpy = vi.spyOn(taskQueue, 'push').mockReturnValue(undefined)
-    const startResult = startResourceCollection(lifeCycle, { ...baseConfiguration, ...partialConfig })
+    const startResult = startResourceCollection(lifeCycle, { ...baseConfiguration, ...partialConfig }, vi.fn())
 
     rawRumEvents = collectAndValidateRawRumEvents(lifeCycle)
 
@@ -1238,8 +1238,9 @@ describe('resourceCollection', () => {
       runTasks()
 
       const navigationEntry = getNavigationEntry()
+      const start = Math.min(navigationEntry.startTime, navigationEntry.fetchStart) as RelativeTime
       expect((rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.duration).toBe(
-        toServerDuration(elapsed(navigationEntry.startTime, navigationEntry.responseEnd))
+        toServerDuration(elapsed(start, navigationEntry.responseEnd))
       )
     })
   })

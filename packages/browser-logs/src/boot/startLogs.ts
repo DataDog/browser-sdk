@@ -22,7 +22,7 @@ import { startInternalContext } from '../domain/contexts/internalContext'
 import { startReportError } from '../domain/reportError'
 import type { CommonContext } from '../rawLogsEvent.types'
 import type { Hooks } from '../domain/hooks'
-import { startRUMInternalContext } from '../domain/contexts/rumInternalContext'
+import { getRUMInternalContextFromGlobal, startRUMInternalContext } from '../domain/contexts/rumInternalContext'
 import { startSessionContext } from '../domain/contexts/sessionContext'
 import { startSourceCodeMfeContext } from '../domain/contexts/sourceCodeMfeContext'
 
@@ -51,18 +51,16 @@ export function startLogs(
   const accountContext = startAccountContext(assembleHook, configuration, LOGS_STORAGE_KEY)
   const userContext = startUserContext(assembleHook, configuration, sessionManager, LOGS_STORAGE_KEY)
   const globalContext = startGlobalContext(assembleHook, configuration, LOGS_STORAGE_KEY, false)
-  startRUMInternalContext(hooks)
-  startTabContext(assembleHook)
-  startSourceCodeMfeContext(assembleHook)
+  startRUMInternalContext(hooks, getRUMInternalContextFromGlobal)
 
-  startNetworkErrorCollection(configuration, lifeCycle, bufferedDataObservable)
-  startRuntimeErrorCollection(configuration, lifeCycle, bufferedDataObservable)
-  startConsoleCollection(configuration, lifeCycle, bufferedDataObservable)
-  bufferedDataObservable.unbuffer()
-  startReportCollection(configuration, lifeCycle)
-  const { handleLog } = startLoggerCollection(lifeCycle)
-
-  startLogsAssembly(configuration, lifeCycle, hooks, getCommonContext, reportError)
+  const { handleLog } = startLogsEventCollection(
+    lifeCycle,
+    hooks,
+    configuration,
+    getCommonContext,
+    bufferedDataObservable,
+    reportError
+  )
 
   if (!canUseEventBridge()) {
     const { stop: stopLogsBatch } = startLogsBatch(configuration, lifeCycle, reportError, sessionManager)
@@ -83,4 +81,28 @@ export function startLogs(
       cleanupTasks.forEach((task) => task())
     },
   }
+}
+
+export function startLogsEventCollection(
+  lifeCycle: LifeCycle,
+  hooks: Hooks,
+  configuration: LogsConfiguration,
+  getCommonContext: () => CommonContext,
+  bufferedDataObservable: BufferedObservable<BufferedData>,
+  reportError: (message: string) => void
+) {
+  // Later hooks win, so callers must register their own contexts before calling this for tab and MFE to override them
+  startTabContext(hooks.assembleEventDefaults)
+  startSourceCodeMfeContext(hooks.assembleEventDefaults)
+
+  startNetworkErrorCollection(configuration, lifeCycle, bufferedDataObservable)
+  startRuntimeErrorCollection(configuration, lifeCycle, bufferedDataObservable)
+  startConsoleCollection(configuration, lifeCycle, bufferedDataObservable)
+  bufferedDataObservable.unbuffer()
+  startReportCollection(configuration, lifeCycle)
+  const { handleLog } = startLoggerCollection(lifeCycle)
+
+  startLogsAssembly(configuration, lifeCycle, hooks, getCommonContext, reportError)
+
+  return { handleLog }
 }

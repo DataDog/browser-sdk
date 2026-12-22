@@ -1,29 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { version as vueVersion } from 'vue'
 import { display, toMajorVersionIntegration } from '@datadog/browser-core'
-import type {
-  OnRumStartOptions,
-  RumInitConfiguration,
-  RumPluginOnInitOptions,
-  RumPublicApi,
-} from '@datadog/browser-rum-core'
+import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
 import { registerCleanupTask, waitNextMicrotask } from '../../../browser-core/test'
 import type { VuePluginConfiguration, VueErrorPayload } from './vuePlugin'
 import { vuePlugin, resetVuePlugin, startVueViewWhenReady, addVueErrorWhenReady } from './vuePlugin'
 
 const PUBLIC_API = {} as RumPublicApi
 
-function initPlugin(configuration: VuePluginConfiguration, startView = vi.fn()) {
+function initPlugin(configuration: VuePluginConfiguration, startView = vi.fn(), addError = vi.fn()) {
   // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
   vuePlugin(configuration).onInit({
-    publicApi: { startView } as unknown as RumPublicApi,
+    publicApi: { startView, addError } as unknown as RumPublicApi,
     initConfiguration: {} as RumInitConfiguration,
   } as RumPluginOnInitOptions)
   return startView
 }
 
 function error(message: string) {
-  return { error: new Error(message) } as VueErrorPayload
+  return [new Error(message)] as VueErrorPayload
 }
 const INIT_CONFIGURATION = {} as RumInitConfiguration
 
@@ -81,23 +76,23 @@ describe('vuePlugin', () => {
     expect(startView.mock.calls[0][0]).toBe('/1')
   })
 
-  it('replays errors notified before onRumStart, then reports new ones', async () => {
+  it('replays errors notified before onInit, then reports new ones', async () => {
     const addError = vi.fn()
     const first = error('first')
     addVueErrorWhenReady(first)
-    vuePlugin().onRumStart({ addError } as unknown as OnRumStartOptions)
+    initPlugin({}, undefined, addError)
     await waitNextMicrotask()
     const second = error('second')
     addVueErrorWhenReady(second)
-    expect(addError.mock.calls).toEqual([[first], [second]])
+    expect(addError.mock.calls).toEqual([first, second])
   })
 
-  it('keeps only the 500 most recent errors before onRumStart', async () => {
+  it('keeps only the 500 most recent errors before onInit', async () => {
     for (let i = 0; i < 501; i++) {
       addVueErrorWhenReady(error(String(i)))
     }
     const addError = vi.fn()
-    vuePlugin().onRumStart({ addError } as unknown as OnRumStartOptions)
+    initPlugin({}, undefined, addError)
     await waitNextMicrotask()
     expect(addError).toHaveBeenCalledTimes(500)
   })

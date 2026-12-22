@@ -1,5 +1,5 @@
 import { formatPercentage, formatSize } from '../../lib/executionUtils.ts'
-import { calculateBundleSizes } from '../../lib/computeBundleSize.ts'
+import { calculateBundleSizes, getDisplayedChunkCopyNames, isReportedBundleName } from '../../lib/computeBundleSize.ts'
 import { reportToDatadog } from '../../lib/reportToDatadog.ts'
 import type { PerformanceMetric } from './fetchPerformanceMetrics.ts'
 import { fetchBundleSizes, fetchPerformanceMetrics } from './fetchPerformanceMetrics.ts'
@@ -10,7 +10,8 @@ const SIZE_INCREASE_THRESHOLD = 0.05
 
 export async function computeAndReportBundleSizes(pr?: Pr) {
   const localBundleSizes = extractUncompressedBundleSizes(calculateBundleSizes())
-  // One log per bundle, so a single log-based metric grouped by `bundle_name` covers every bundle
+  // One log per bundle, so a single log-based metric grouped by `bundle_name` covers every bundle.
+  // Report the chunk copies too, so that a PR can compare them with their size on its base commit.
   await reportToDatadog(
     localBundleSizes.map(({ name, value }) => ({
       message: 'Browser SDK bundle size',
@@ -34,10 +35,17 @@ export async function computeAndReportBundleSizes(pr?: Pr) {
     throw e
   }
 
+  // Show a chunk copy only when it differs from its RUM chunk, in the local or the base build.
+  // Commits reported before the chunk copies were reported again have no base size for them: the
+  // table shows N/A.
+  const displayedChunkCopyNames = getDisplayedChunkCopyNames(localBundleSizes, baseBundleSizes)
+  const isDisplayed = ({ name }: PerformanceMetric) =>
+    isReportedBundleName(name) || displayedChunkCopyNames.includes(name)
+
   await pr.setBundleSizes(
     formatBundleSizes({
-      baseBundleSizes,
-      localBundleSizes,
+      baseBundleSizes: baseBundleSizes.filter(isDisplayed),
+      localBundleSizes: localBundleSizes.filter(isDisplayed),
     })
   )
 }

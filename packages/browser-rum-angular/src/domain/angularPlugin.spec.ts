@@ -1,13 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { VERSION } from '@angular/core'
 import { display, toMajorVersionIntegration } from '@datadog/browser-core'
-import type {
-  RumInitConfiguration,
-  RumPluginOnInitOptions,
-  OnRumStartOptions,
-  RumPublicApi,
-  StartRumResult,
-} from '@datadog/browser-rum-core'
+import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
 import { registerCleanupTask, waitNextMicrotask } from '../../../browser-core/test'
 import { addAngularErrorWhenReady, angularPlugin, resetAngularPlugin, startAngularViewWhenReady } from './angularPlugin'
 
@@ -27,22 +21,21 @@ describe('angularPlugin', () => {
       expect.objectContaining({
         name: 'angular',
         onInit: expect.any(Function),
-        onRumStart: expect.any(Function),
       })
     )
   })
 
-  function callOnInit(configuration = { router: true }, startViewSpy = vi.fn()) {
+  function callOnInit(configuration = { router: true }, startViewSpy = vi.fn(), addError = vi.fn()) {
     // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
     angularPlugin(configuration).onInit!({
-      publicApi: { startView: startViewSpy } as unknown as RumPublicApi,
+      publicApi: { startView: startViewSpy, addError } as unknown as RumPublicApi,
       initConfiguration: { ...INIT_CONFIGURATION },
     } as RumPluginOnInitOptions)
     return startViewSpy
   }
 
   function fakeError(id: number) {
-    return { error: id } as unknown as Parameters<NonNullable<StartRumResult['addError']>>[0]
+    return [id] as Parameters<RumPublicApi['addError']>
   }
 
   it('starts views queued before onInit, in order', async () => {
@@ -99,28 +92,28 @@ describe('angularPlugin', () => {
     expect(startViewSpy.mock.calls[0][0]).toEqual({ name: '/1' })
   })
 
-  it('adds errors queued before onRumStart, then adds new errors immediately', async () => {
+  it('adds errors queued before onInit, then adds new errors immediately', async () => {
     addAngularErrorWhenReady(fakeError(1))
     const addErrorSpy = vi.fn()
 
-    angularPlugin().onRumStart!({ addError: addErrorSpy } as unknown as OnRumStartOptions)
+    callOnInit(undefined, undefined, addErrorSpy)
     await waitNextMicrotask()
     addAngularErrorWhenReady(fakeError(2))
 
-    expect(addErrorSpy.mock.calls).toEqual([[fakeError(1)], [fakeError(2)]])
+    expect(addErrorSpy.mock.calls).toEqual([fakeError(1), fakeError(2)])
   })
 
-  it('keeps only the 500 most recent errors before onRumStart', async () => {
+  it('keeps only the 500 most recent errors before onInit', async () => {
     for (let i = 0; i < 501; i++) {
       addAngularErrorWhenReady(fakeError(i))
     }
     const addErrorSpy = vi.fn()
 
-    angularPlugin().onRumStart!({ addError: addErrorSpy } as unknown as OnRumStartOptions)
+    callOnInit(undefined, undefined, addErrorSpy)
     await waitNextMicrotask()
 
     expect(addErrorSpy).toHaveBeenCalledTimes(500)
-    expect(addErrorSpy.mock.calls[0][0]).toEqual(fakeError(1))
+    expect(addErrorSpy.mock.calls[0]).toEqual(fakeError(1))
   })
 
   it('enforce manual view tracking when router is enabled', () => {

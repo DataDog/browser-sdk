@@ -2,7 +2,7 @@ import { describe, it, before, mock, type Mock } from 'node:test'
 import assert from 'node:assert'
 import path from 'node:path'
 import { mockModule, mockFetchHandlingError, FAKE_RUNTIME_METADATA_SERVICE_TOKEN } from '../deploy/lib/testHelpers.ts'
-import type { fetchHandlingError } from './executionUtils.ts'
+import type { fetchHandlingError } from './fetchUtils.ts'
 
 describe('datacenter', () => {
   const fetchHandlingErrorMock: Mock<typeof fetchHandlingError> = mock.fn()
@@ -11,7 +11,7 @@ describe('datacenter', () => {
     // Setup mock before importing the module
     mockFetchHandlingError(fetchHandlingErrorMock)
 
-    await mockModule(path.resolve(import.meta.dirname, './executionUtils.ts'), {
+    await mockModule(path.resolve(import.meta.dirname, './fetchUtils.ts'), {
       fetchHandlingError: fetchHandlingErrorMock,
     })
   })

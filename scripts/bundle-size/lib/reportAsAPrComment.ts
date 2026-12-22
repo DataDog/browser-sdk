@@ -1,5 +1,5 @@
 import { command } from '../../lib/command.ts'
-import { fetchHandlingError } from '../../lib/executionUtils.ts'
+import { fetchHandlingError } from '../../lib/fetchUtils.ts'
 
 const PR_COMMENT_HEADER = 'Bundles Sizes Evolution'
 const PR_COMMENTER_AUTH_TOKEN = command`authanywhere --raw`.run()

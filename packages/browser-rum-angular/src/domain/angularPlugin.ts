@@ -3,9 +3,9 @@ import { callMonitored } from '@datadog/js-core/monitor'
 import { BufferedObservable } from '@datadog/js-core/util'
 import type { Subscription } from '@datadog/js-core/util'
 import { display, toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, StartRumResult, ViewOptions } from '@datadog/browser-rum-core'
+import type { RumPlugin, RumPublicApi, ViewOptions } from '@datadog/browser-rum-core'
 
-type ErrorPayload = Parameters<NonNullable<StartRumResult['addError']>>[0]
+type ErrorPayload = Parameters<RumPublicApi['addError']>
 
 // RUM may start late, or never (e.g. during server-side rendering). Until then, buffer plain data
 // rather than callbacks, which would retain the scope they were created in (router, app...), and
@@ -16,6 +16,7 @@ let views: BufferedObservable<ViewOptions> | undefined
 let errors: BufferedObservable<ErrorPayload> | undefined
 // onInit may run several times (e.g. init retried after an invalid configuration): keep a single view subscriber
 let viewSubscription: Subscription | undefined
+let errorSubscription: Subscription | undefined
 
 function getViews() {
   return (views ??= new BufferedObservable(BUFFER_LIMIT))
@@ -69,14 +70,11 @@ export function angularPlugin(configuration: AngularPluginConfiguration = {}): R
         publicApi.startView(view)
       })
       getViews().unbuffer()
+      errorSubscription?.unsubscribe()
+      errorSubscription = getErrors().subscribe((error) => callMonitored(() => publicApi.addError(...error)))
+      getErrors().unbuffer()
       if (configuration.router) {
         initConfiguration.trackViewsManually = true
-      }
-    },
-    onRumStart({ addError }) {
-      if (addError) {
-        getErrors().subscribe((error) => callMonitored(() => addError(error)))
-        getErrors().unbuffer()
       }
     },
     getConfigurationTelemetry() {
@@ -100,6 +98,8 @@ export function addAngularErrorWhenReady(error: ErrorPayload) {
 export function resetAngularPlugin() {
   viewSubscription?.unsubscribe()
   viewSubscription = undefined
+  errorSubscription?.unsubscribe()
+  errorSubscription = undefined
   views = undefined
   errors = undefined
 }

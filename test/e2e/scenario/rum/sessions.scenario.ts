@@ -83,13 +83,21 @@ test.describe('rum sessions', () => {
 
         await flushEvents()
 
-        // No requests were sent after the 24-hour freeze.
-        for (const request of intakeRegistry.rumRequests) {
-          expect(request.batchTime).toBeLessThan(initialDate + ONE_HOUR)
-        }
+        expect(intakeRegistry.rumViewEvents).not.toHaveLength(0)
+        const staleSessionId = intakeRegistry.rumViewEvents[0].session.id
+
+        // No RUM events and no events with the stale session were sent after the 24-hour freeze.
+        // Telemetry is not tied to the session and can still be sent: for example, when telemetry
+        // metrics are sampled in (1% of page loads), their periodic timer fires during the freeze and
+        // the metric is sent on page exit, without the stale session.
+        const eventsSentAfterFreeze = intakeRegistry.rumRequests
+          .filter((request) => request.batchTime === null || request.batchTime >= initialDate + ONE_HOUR)
+          .flatMap((request) => request.events)
+        expect(
+          eventsSentAfterFreeze.filter((event) => event.type !== 'telemetry' || event.session?.id === staleSessionId)
+        ).toEqual([])
 
         // View events should only contain data from before the freeze (< 11 minutes of time_spent)
-        expect(intakeRegistry.rumViewEvents).not.toHaveLength(0)
         for (const view of intakeRegistry.rumViewEvents) {
           expect(view.view.time_spent / 1e6 / ONE_MINUTE).toBeLessThan(11)
         }

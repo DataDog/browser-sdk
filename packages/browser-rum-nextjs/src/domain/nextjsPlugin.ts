@@ -1,25 +1,51 @@
 import { buildUrl, globalObject, mockable } from '@datadog/js-core/util'
 import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
+import type { RumPlugin, RumPublicApi } from '@datadog/browser-rum-core'
 
-export type NextjsPlugin = Pick<Required<RumPlugin>, 'name' | 'onInit' | 'onRumStart' | 'getConfigurationTelemetry'>
+/**
+ * Next.js plugin type.
+ *
+ * The plugins API is unstable and experimental, and may change without notice. Please don't use this type directly.
+ *
+ * @internal
+ */
+export type NextjsPlugin = Pick<Required<RumPlugin>, 'name' | 'onInit' | 'getConfigurationTelemetry'>
 
 type NextjsRouterType = 'app-router' | 'pages-router'
 interface NextjsGlobalObject {
   next?: { version?: string }
 }
 type InitSubscriber = (rumPublicApi: RumPublicApi) => void
-type StartSubscriber = (addError: StartRumResult['addError']) => void
 
 let globalPublicApi: RumPublicApi | undefined
-let globalAddError: StartRumResult['addError'] | undefined
 let lastNavigationUrl: string | undefined
 let lastStartedAppRouterPathname: string | undefined
 let routerType: NextjsRouterType | undefined
 
 const onRumInitSubscribers: InitSubscriber[] = []
-const onRumStartSubscribers: StartSubscriber[] = []
 
+/**
+ * Next.js plugin constructor.
+ *
+ * @category Main
+ * @example
+ * ```ts
+ * // instrumentation-client.js
+ * import { datadogRum } from '@datadog/browser-rum'
+ * import { nextjsPlugin, onRouterTransitionStart } from '@datadog/browser-rum-nextjs'
+ *
+ * // Only needed for the App Router, so Next.js can call it on client-side navigations
+ * export { onRouterTransitionStart }
+ *
+ * datadogRum.init({
+ *   applicationId: '<DATADOG_APPLICATION_ID>',
+ *   clientToken: '<DATADOG_CLIENT_TOKEN>',
+ *   site: '<DATADOG_SITE>',
+ *   plugins: [nextjsPlugin()],
+ *   // ...
+ * })
+ * ```
+ */
 export function nextjsPlugin(): NextjsPlugin {
   return {
     name: 'nextjs',
@@ -30,14 +56,6 @@ export function nextjsPlugin(): NextjsPlugin {
 
       for (const subscriber of onRumInitSubscribers) {
         subscriber(publicApi)
-      }
-    },
-    onRumStart({ addError }) {
-      globalAddError = addError
-      if (addError) {
-        for (const subscriber of onRumStartSubscribers) {
-          subscriber(addError)
-        }
       }
     },
     getConfigurationTelemetry() {
@@ -75,7 +93,22 @@ export function startNextjsView(viewName: string) {
   }
 }
 
-// Must be re-exported from the user's instrumentation-client.ts so we can capture the URL before React renders
+/**
+ * Notifies the plugin that an App Router navigation has started, so the target URL can be
+ * captured before React renders and `window.location` updates.
+ *
+ * Must be re-exported from the user's `instrumentation-client.js` so Next.js can call it on
+ * client-side navigations. Only needed for the App Router; the Pages Router doesn't use it.
+ *
+ * @category Main
+ * @example
+ * ```ts
+ * // instrumentation-client.js
+ * import { onRouterTransitionStart } from '@datadog/browser-rum-nextjs'
+ *
+ * export { onRouterTransitionStart }
+ * ```
+ */
 export function onRouterTransitionStart(url: string) {
   lastNavigationUrl = url
 }
@@ -88,19 +121,9 @@ export function onRumInit(callback: InitSubscriber) {
   }
 }
 
-export function onRumStart(callback: StartSubscriber) {
-  if (globalAddError) {
-    callback(globalAddError)
-  } else {
-    onRumStartSubscribers.push(callback)
-  }
-}
-
 export function resetNextjsPlugin() {
   globalPublicApi = undefined
-  globalAddError = undefined
   onRumInitSubscribers.length = 0
-  onRumStartSubscribers.length = 0
   lastNavigationUrl = undefined
   lastStartedAppRouterPathname = undefined
   routerType = undefined

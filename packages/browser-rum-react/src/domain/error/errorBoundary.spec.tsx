@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import React, { act } from 'react'
 
-import { disableJasmineUncaughtExceptionTracking, ignoreConsoleLogs } from '../../../../browser-core/test'
+import { disableUncaughtExceptionTracking, ignoreConsoleLogs } from '../../../../browser-core/test'
 import { appendComponent } from '../../../test/appendComponent'
 import { initializeReactPlugin } from '../../../test/initializeReactPlugin'
 import { initReactOldBrowsersSupport } from '../../../test/reactOldBrowsersSupport'
@@ -15,7 +15,7 @@ describe('ErrorBoundary', () => {
     // Prevent React from displaying the error in the console
     ignoreConsoleLogs('error', 'Error: error')
 
-    disableJasmineUncaughtExceptionTracking()
+    disableUncaughtExceptionTracking()
     initReactOldBrowsersSupport()
   })
 
@@ -93,7 +93,7 @@ describe('ErrorBoundary', () => {
   it('reports the error through addReactError', () => {
     const addErrorSpy = vi.fn()
     initializeReactPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error')
     const ComponentSpy = vi.fn().mockImplementation(() => {
@@ -108,13 +108,11 @@ describe('ErrorBoundary', () => {
     )
 
     expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      originalError,
+      expect.objectContaining({ framework: 'react' }),
       expect.objectContaining({
-        error: originalError,
         handlingStack: expect.any(String),
-        startClocks: expect.any(Object),
-        context: {
-          framework: 'react',
-        },
+        startTime: expect.any(Number),
         componentStack: expect.stringContaining('ComponentSpy'),
       })
     )

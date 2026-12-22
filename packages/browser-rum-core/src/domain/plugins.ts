@@ -1,8 +1,9 @@
-import type { SessionManager } from '@datadog/browser-core'
+import type { SessionManager, addTelemetryDebug } from '@datadog/browser-core'
 import { isThenable } from '@datadog/browser-core'
-import type { BufferedObservable } from '@datadog/js-core/util'
+import type { BufferedObservable, Context } from '@datadog/js-core/util'
 import type { RumPublicApi } from '../boot/rumPublicApi'
 import type { StartRumResult } from '../boot/startRum'
+import type { PluginBatch, PluginTrackType } from '../transport/startPluginBatches'
 import type { RumInitConfiguration } from './configuration'
 import type { AssembleHook, EventCollectedHook } from './hooks'
 
@@ -43,6 +44,20 @@ export interface RumPluginOnInitOptions {
    * @internal
    */
   registerCallQueue: (queue: BufferedObservable<() => void>) => void
+  /**
+   * Send a debug telemetry event. Calls are buffered until telemetry starts.
+   *
+   * @internal
+   */
+  addTelemetryDebug: typeof addTelemetryDebug
+  /**
+   * Send an error telemetry event. Accepts an Error instance or an error-like
+   * object with a string message and optional string name and stack.
+   * Stack frames are preserved without scrubbing. Calls are buffered until telemetry starts.
+   *
+   * @internal
+   */
+  addTelemetryError: (error: unknown, context?: Context) => void
 }
 
 /**
@@ -59,6 +74,13 @@ export interface OnRumStartOptions {
    * Add a custom error to the RUM browser SDK.
    */
   addError?: StartRumResult['addError']
+  /**
+   * Get a batch to send events of the given track to its intake, with RUM's endpoints, compression and
+   * session-expiry flush, or through the event bridge in a webview.
+   *
+   * @internal
+   */
+  startBatch: (trackType: PluginTrackType) => PluginBatch
   /**
    * The read-only methods of RUM's own session manager, so plugins can look up sessions with their own sample rate.
    *
@@ -115,12 +137,18 @@ export function callPluginsOnInit(
  */
 export function callPluginsOnRumStart(
   plugins: RumPlugin[] | undefined,
-  { addEvent, addError, sessionManager }: Pick<StartRumResult, 'addEvent' | 'addError' | 'sessionManager'>
+  {
+    addEvent,
+    addError,
+    startBatch,
+    sessionManager,
+  }: Pick<StartRumResult, 'addEvent' | 'addError' | 'startBatch' | 'sessionManager'>
 ): void {
   for (const plugin of plugins ?? []) {
     plugin.onRumStart?.({
       addEvent,
       addError,
+      startBatch,
       sessionManager: {
         findSession: sessionManager.findSession,
         findTrackedSession: sessionManager.findTrackedSession,

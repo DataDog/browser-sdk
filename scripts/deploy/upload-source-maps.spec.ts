@@ -38,7 +38,7 @@ describe('upload-source-maps', () => {
   before(async () => {
     mockFetchHandlingError(fetchHandlingErrorMock)
     await mockModule(path.resolve(import.meta.dirname, '../lib/command.ts'), { command: commandMock })
-    await mockModule(path.resolve(import.meta.dirname, '../lib/executionUtils.ts'), {
+    await mockModule(path.resolve(import.meta.dirname, '../lib/fetchUtils.ts'), {
       fetchHandlingError: fetchHandlingErrorMock,
     })
     await mockModule(path.resolve(import.meta.dirname, '../lib/secrets.ts'), {

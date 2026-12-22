@@ -1,9 +1,9 @@
 import type { ErrorInfo } from 'react'
 import type { Context } from '@datadog/js-core/util'
-import { clocksNow } from '@datadog/js-core/time'
+import { timeStampNow } from '@datadog/js-core/time'
 import { callMonitored } from '@datadog/js-core/monitor'
 import { createHandlingStack } from '@datadog/browser-core'
-import { onRumStart } from '../reactPlugin'
+import { onRumInit } from '../reactPlugin'
 
 /**
  * Add a React error to the RUM session.
@@ -27,19 +27,17 @@ import { onRumStart } from '../reactPlugin'
  */
 export function addReactError(error: unknown, info: ErrorInfo) {
   const handlingStack = createHandlingStack('react error')
-  const startClocks = clocksNow()
-  onRumStart((addError) => {
+  const startTime = timeStampNow()
+  onRumInit((_, publicApi) => {
     callMonitored(() => {
-      addError({
+      publicApi.addError(
         error,
-        handlingStack,
-        componentStack: info.componentStack ?? undefined,
-        startClocks,
-        context: {
+        {
           ...(typeof error === 'object' && error !== null ? (error as { dd_context?: Context }).dd_context : undefined),
           framework: 'react',
         },
-      })
+        { handlingStack, componentStack: info.componentStack ?? undefined, startTime }
+      )
     })
   })
 }

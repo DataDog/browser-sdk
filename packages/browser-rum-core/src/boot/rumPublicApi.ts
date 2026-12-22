@@ -55,6 +55,7 @@ import type { Hooks } from '../domain/hooks'
 import type { SdkName } from '../domain/contexts/defaultContext'
 import type { ActionOptions } from '../domain/action/trackManualActions'
 import type { ResourceOptions, ResourceStopOptions } from '../domain/resource/trackManualResources'
+import type { ErrorOptions } from '../domain/error/errorCollection'
 import { createPreStartStrategy } from './preStartRum'
 import type { StartRumResult } from './startRum'
 import { startRum } from './startRum'
@@ -279,7 +280,7 @@ export interface RumPublicApi extends PublicApi {
    * Stop tracking a resource started with {@link startResource}.
    *
    * Sends a RUM resource event with the elapsed duration since the matching start call. Context from
-   * start and stop calls is merged into the event.
+   * start and stop calls is merged into the event. Pass error to also report an error with the stop context.
    *
    * @category Data Collection
    * @param url - URL of the resource
@@ -295,8 +296,15 @@ export interface RumPublicApi extends PublicApi {
    * @category Data Collection
    * @param error - Error. Favor sending a [Javascript Error](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error) to have a stack trace attached to the error event.
    * @param context - Context of the error
+   * @param options - Error details supplied by SDK integrations
+   * @example
+   * ```ts
+   * datadogRum.addError(error, { screen: 'checkout' }, {
+   *   componentStack: 'at Checkout',
+   * })
+   * ```
    */
-  addError: (error: unknown, context?: object) => void
+  addError: (error: unknown, context?: object, options?: ErrorOptions) => void
 
   /**
    * Add a custom timing relative to the start of the current view,
@@ -782,6 +790,7 @@ export function makeRumPublicApi(
       callPluginsOnRumStart(configuration.plugins, {
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        startBatch: startRumResult.startBatch,
         sessionManager,
       })
 
@@ -918,29 +927,38 @@ export function makeRumPublicApi(
         context: sanitize(options?.context) as Context,
         resourceKey: options?.resourceKey,
         tracing: options?.tracing,
+        includeInActivity: options?.includeInActivity,
       })
     }),
 
-    stopResource: monitor((url, options) => {
-      addTelemetryUsage({ feature: 'stop-resource' })
-      strategy.stopResource(sanitize(url)!, {
-        type: sanitize(options?.type) as ResourceType | undefined,
-        statusCode: options?.statusCode,
-        size: options?.size,
-        context: sanitize(options?.context) as Context,
-        resourceKey: options?.resourceKey,
-        tracing: options?.tracing,
+    stopResource: (url, options) => {
+      const handlingStack = options?.error ? createHandlingStack('error') : undefined
+      callMonitored(() => {
+        addTelemetryUsage({ feature: 'stop-resource' })
+        strategy.stopResource(sanitize(url)!, {
+          type: sanitize(options?.type) as ResourceType | undefined,
+          statusCode: options?.statusCode,
+          size: options?.size,
+          context: sanitize(options?.context) as Context,
+          resourceKey: options?.resourceKey,
+          tracing: options?.tracing,
+          error: options?.error,
+          stopClocks: clocksNow(),
+          handlingStack,
+        })
       })
-    }),
+    },
 
-    addError: (error, context) => {
+    addError: (error, context, options) => {
       const handlingStack = createHandlingStack('error')
       callMonitored(() => {
         strategy.addError({
           error, // Do not sanitize error here, it is needed unserialized by computeRawError()
-          handlingStack,
+          handlingStack: options?.handlingStack ?? handlingStack,
+          componentStack: options?.componentStack,
           context: sanitize(context) as Context,
-          startClocks: clocksNow(),
+          startClocks:
+            options?.startTime !== undefined ? timeStampToClocks(options.startTime as TimeStamp) : clocksNow(),
         })
         addTelemetryUsage({ feature: 'add-error' })
       })

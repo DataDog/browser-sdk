@@ -1,6 +1,6 @@
 {
   "name": "@datadog/browser-rum-shopify",
-  "version": "7.21.0",
+  "version": "7.22.0",
   "license": "Apache-2.0",
   "main": "cjs/entries/main.js",
   "module": "esm/entries/main.mjs",
@@ -26,7 +26,7 @@
     "@shopify/web-pixels-extension": "2.18.0"
   },
   "devDependencies": {
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   },
   "repository": {
     "type": "git",

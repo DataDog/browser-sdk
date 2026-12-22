@@ -56,4 +56,41 @@ test.describe('vital collection', () => {
       expect(intakeRegistry.rumVitalEvents[0].vital.name).toEqual('foo')
       expect(intakeRegistry.rumVitalEvents[0].vital.step_type).toEqual('start')
     })
+
+  createTest('should keep the call time of operation steps called before init')
+    .withRum()
+    .withRumInit((configuration) => {
+      const callTimes: Record<string, [number, number]> = {}
+      ;(window as any).callTimes = callTimes
+      const recordCallTime = (name: string, call: () => void) => {
+        const before = Date.now()
+        call()
+        callTimes[name] = [before, Date.now()]
+      }
+      recordCallTime('start', () => window.DD_RUM!.startOperation('foo'))
+      setTimeout(() => recordCallTime('end', () => window.DD_RUM!.succeedOperation('foo')), 100)
+      setTimeout(() => window.DD_RUM!.init(configuration), 400)
+    })
+    .run(async ({ flushEvents, intakeRegistry, page }) => {
+      await page.waitForFunction(() => (window as any).callTimes.end !== undefined)
+      const callTimes = await page.evaluate(() => (window as any).callTimes as Record<string, [number, number]>)
+      await flushEvents()
+
+      const initialView = intakeRegistry.rumViewEvents[0]
+      expect(intakeRegistry.rumVitalEvents).toHaveLength(2)
+      const [start, end] = intakeRegistry.rumVitalEvents
+
+      expect(start.vital.step_type).toBe('start')
+      expect(end.vital.step_type).toBe('end')
+      for (const [operationStep, [before, after]] of [
+        [start, callTimes.start],
+        [end, callTimes.end],
+      ] as const) {
+        expect(operationStep.date).toBeGreaterThanOrEqual(before)
+        expect(operationStep.date).toBeLessThanOrEqual(after)
+        expect(operationStep.session.id).toBe(initialView.session.id)
+        expect(operationStep.view.id).toBe(initialView.view.id)
+        expect(operationStep.view.url).toBe(initialView.view.url)
+      }
+    })
 })

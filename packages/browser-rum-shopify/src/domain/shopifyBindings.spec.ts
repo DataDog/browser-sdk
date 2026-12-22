@@ -65,12 +65,13 @@ describe('initShopifyBindings', () => {
       }
     })
 
-    it('does not start a view on storefront, /orders/*, Customer Account pages, or an undefined url', () => {
+    it('does not start a view on storefront, /orders/*, Customer Account pages, an unparsable or an undefined url', () => {
       const urls = [
         'https://shop.example/products/foo',
         'https://shop.example/orders/abc123',
         'https://shop.example/account/orders',
         'https://shop.example/customer_authentication/login?return_to=/checkout',
+        '/checkout',
         undefined,
       ]
 

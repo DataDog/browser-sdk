@@ -41,6 +41,11 @@ export interface RawError {
   csp?: Csp
   context?: Context
   debugIds?: DebugIdEntry[]
+  resource?: {
+    method?: string
+    url: string
+    statusCode: number
+  }
 }
 
 export const ErrorSource = {

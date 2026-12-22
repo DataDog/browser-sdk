@@ -8,21 +8,23 @@ import { mockModule } from './lib/testHelpers.ts'
 
 const PACKAGES = ['@datadog/browser-core', '@datadog/browser-rum']
 
-interface SpawnResult {
-  status: number | null
-  stdout: string
-  stderr: string
-  error?: Error
+interface CommandChain {
+  run: () => string
 }
 
 describe('publish-npm', () => {
-  const spawnSyncMock = mock.fn<(file: string, args: string[], options?: unknown) => SpawnResult>()
+  const commandMock = mock.fn<(template: TemplateStringsArray, ...values: any[]) => CommandChain>()
+  let runMock: (args: string[]) => string
 
   let main: (args?: string[]) => void
   let dir: string
 
   before(async () => {
-    await mockModule('node:child_process', { spawnSync: spawnSyncMock })
+    await mockModule(path.resolve(import.meta.dirname, '../lib/command.ts'), { command: commandMock })
+    await mockModule(path.resolve(import.meta.dirname, '../lib/executionUtils.ts'), {
+      printLog: () => undefined,
+      runMain: () => undefined,
+    })
     ;({ main } = await import('./publish-npm.ts'))
   })
 
@@ -32,15 +34,15 @@ describe('publish-npm', () => {
     for (const name of PACKAGES) {
       fs.writeFileSync(path.join(dir, `${name.replace('/', '-')}.tgz`), '')
     }
-    spawnSyncMock.mock.resetCalls()
-    spawnSyncMock.mock.mockImplementation(() => ({ status: 0, stdout: '', stderr: '' }))
-    mock.method(process.stdout, 'write', () => true)
-    mock.method(process.stderr, 'write', () => true)
-    mock.method(console, 'log', () => undefined)
+    runMock = () => ''
+    commandMock.mock.resetCalls()
+    commandMock.mock.mockImplementation((template, ...values) => {
+      const args = getArgs(template, values)
+      return { run: () => runMock(args) }
+    })
   })
 
   afterEach(() => {
-    mock.restoreAll()
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
@@ -48,55 +50,53 @@ describe('publish-npm', () => {
     fs.writeFileSync(path.join(dir, MANIFEST_FILE), JSON.stringify(manifest))
   }
 
-  function getPublishedFiles() {
-    return spawnSyncMock.mock.calls.map((call) => call.arguments[1][1])
+  function getPublishCalls() {
+    return commandMock.mock.calls.map((call) => getArgs(call.arguments[0], call.arguments.slice(1)))
   }
 
   it('should publish each tarball in the manifest order, with absolute paths, provenance and no scripts', () => {
     main(['--dir', path.relative(process.cwd(), dir)])
 
-    assert.deepEqual(
-      spawnSyncMock.mock.calls.map((call) => call.arguments[1]),
+    assert.deepEqual(getPublishCalls(), [
       [
-        [
-          'publish',
-          path.join(dir, '@datadog-browser-core.tgz'),
-          '--access',
-          'public',
-          '--provenance',
-          '--ignore-scripts',
-        ],
-        [
-          'publish',
-          path.join(dir, '@datadog-browser-rum.tgz'),
-          '--access',
-          'public',
-          '--provenance',
-          '--ignore-scripts',
-        ],
-      ]
-    )
-    for (const call of spawnSyncMock.mock.calls) {
-      assert.equal((call.arguments[2] as { env?: unknown }).env, undefined)
-    }
+        'npm',
+        'publish',
+        path.join(dir, '@datadog-browser-core.tgz'),
+        '--access',
+        'public',
+        '--provenance',
+        '--ignore-scripts',
+      ],
+      [
+        'npm',
+        'publish',
+        path.join(dir, '@datadog-browser-rum.tgz'),
+        '--access',
+        'public',
+        '--provenance',
+        '--ignore-scripts',
+      ],
+    ])
   })
 
   it('should skip versions already on npm', () => {
-    spawnSyncMock.mock.mockImplementationOnce(() => ({
-      status: 1,
-      stdout: '',
-      stderr: 'npm error You cannot publish over the previously published versions: 1.2.3.',
-    }))
+    let callCount = 0
+    runMock = () => {
+      if (callCount++ === 0) {
+        throw new Error('Command failed\nnpm error You cannot publish over the previously published versions: 1.2.3.')
+      }
+      return ''
+    }
 
     main(['--dir', dir])
 
-    assert.equal(getPublishedFiles().length, 2)
+    assert.equal(getPublishCalls().length, 2)
   })
 
   it('should pass --dry-run to npm publish', () => {
     main(['--dir', dir, '--dry-run'])
 
-    assert.ok(spawnSyncMock.mock.calls.every((call) => call.arguments[1].includes('--dry-run')))
+    assert.ok(getPublishCalls().every((args) => args.includes('--dry-run')))
   })
 
   it('should fail when a tarball is not a regular file', () => {
@@ -107,16 +107,54 @@ describe('publish-npm', () => {
   })
 
   it('should point to the trusted publisher settings when npm publish fails', () => {
-    spawnSyncMock.mock.mockImplementation(() => ({ status: 1, stdout: '', stderr: 'npm error code E404' }))
+    const npmError = new Error('Command failed\nnpm error code E404')
+    runMock = () => {
+      throw npmError
+    }
 
     assert.throws(
       () => main(['--dir', dir]),
       (error: Error) => {
         assert.match(error.message, /Failed to publish @datadog\/browser-core/)
         assert.match(error.message, /trusted publisher/)
+        assert.equal(error.cause, npmError)
         return true
       }
     )
-    assert.equal(spawnSyncMock.mock.callCount(), 1)
+    assert.equal(commandMock.mock.callCount(), 1)
   })
 })
+
+describe('publish-npm imports', () => {
+  // The publish job does not install the dependencies: see the comment at the top of publish-npm.ts
+  it('should only import Node.js built-in modules, directly or through other files', () => {
+    const visited = new Set<string>()
+    const externalImports: string[] = []
+
+    function visit(file: string) {
+      if (visited.has(file)) {
+        return
+      }
+      visited.add(file)
+      const source = fs.readFileSync(file, 'utf-8')
+      for (const [, specifier] of source.matchAll(/^import\s(?:[^'"]*\sfrom\s)?['"]([^'"]+)['"]/gm)) {
+        if (specifier.startsWith('.')) {
+          visit(path.resolve(path.dirname(file), specifier))
+        } else if (!specifier.startsWith('node:')) {
+          externalImports.push(`${path.relative(import.meta.dirname, file)}: ${specifier}`)
+        }
+      }
+    }
+
+    visit(path.resolve(import.meta.dirname, 'publish-npm.ts'))
+
+    assert.deepEqual(externalImports, [])
+  })
+})
+
+function getArgs(template: TemplateStringsArray, values: unknown[]): string[] {
+  return template.flatMap((part, index): string[] => [
+    ...part.split(/\s+/).filter(Boolean),
+    ...(index < values.length ? ([values[index]].flat() as string[]) : []),
+  ])
+}
