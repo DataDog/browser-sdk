@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { noop } from '@datadog/js-core/util'
-import { type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
+import {
+  addDuration,
+  clocksNow,
+  type Duration,
+  relativeNow,
+  relativeToClocks,
+  type RelativeTime,
+} from '@datadog/js-core/time'
+import { mockClock } from '@datadog/browser-core/test'
 import { LifeCycle, LifeCycleEventType, RumEventType } from '@datadog/browser-rum-core'
 import { createRawRumEvent } from '@datadog/browser-rum-core/test'
 import { createActionHistory } from './actionHistory'
@@ -284,6 +292,72 @@ describe('actionHistory', () => {
       expect(matchingActions.map((action) => action.id)).toEqual(['action-2', 'action-1'])
 
       expect(matchingActions.map((action) => action.duration)).toEqual([20 as Duration, 20 as Duration])
+    })
+
+    it('should remove an open action from history when ACTION_DISCARDED is triggered', () => {
+      const history = createActionHistory(lifeCycle)
+
+      lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, {
+        key: 'action-1',
+        id: 'action-1',
+        data: { name: 'action-1' },
+        startClocks: relativeToClocks(10 as RelativeTime),
+        historyEntry: {
+          startTime: 10 as RelativeTime,
+          endTime: 10 as RelativeTime,
+          value: 'action-1',
+          remove: noop,
+          close: noop,
+        },
+      })
+
+      lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, {
+        key: 'action-2',
+        id: 'action-2',
+        data: { name: 'action-2' },
+        startClocks: relativeToClocks(10 as RelativeTime),
+        historyEntry: {
+          startTime: 10 as RelativeTime,
+          endTime: 10 as RelativeTime,
+          value: 'action-2',
+          remove: noop,
+          close: noop,
+        },
+      })
+
+      lifeCycle.notify(LifeCycleEventType.ACTION_DISCARDED, { id: 'action-1' })
+      lifeCycle.notify(LifeCycleEventType.ACTION_DISCARDED, { id: 'unknown-action' })
+
+      expect(history.findAll(100 as RelativeTime, 60 as Duration).map((action) => action.id)).toEqual(['action-2'])
+    })
+
+    it('should close open actions on SESSION_RENEWED so they stay in earlier windows but do not leak into later ones', () => {
+      const clock = mockClock()
+      const history = createActionHistory(lifeCycle)
+      const startClocks = clocksNow()
+
+      lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, {
+        key: 'action-1',
+        id: 'action-1',
+        data: { name: 'action-1' },
+        startClocks,
+        historyEntry: {
+          startTime: startClocks.relative,
+          endTime: startClocks.relative,
+          value: 'action-1',
+          remove: noop,
+          close: noop,
+        },
+      })
+
+      clock.tick(40)
+      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+
+      const previousWindowActions = history.findAll(startClocks.relative, 60 as Duration)
+      expect(previousWindowActions.map((action) => action.id)).toEqual(['action-1'])
+      expect(previousWindowActions[0].duration).toEqual(40 as Duration)
+
+      expect(history.findAll(addDuration(relativeNow(), 10 as Duration), 60 as Duration)).toEqual([])
     })
   })
 })
