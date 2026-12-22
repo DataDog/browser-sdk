@@ -308,8 +308,9 @@ check-npm-packages:
     - .base-configuration
     - .test-allowed-branches
   interruptible: true
+  # No `yarn` install: the script only uses Node.js built-in modules, so skip the yarn cache
+  cache: []
   script:
-    # No `yarn` install: the script only uses Node.js built-in modules
     - node scripts/release/check-npm-packages.ts
 
 check-release:
