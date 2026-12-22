@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createTrackingConsentState,
   SESSION_STORE_KEY,
@@ -12,10 +12,12 @@ import {
   mockClock,
   mockCookies,
   registerCleanupTask,
+  waitNextMicrotask,
 } from '@datadog/browser-core/test'
 import { createFakeShopifyCookie } from '../../../test/mockShopifyCookie'
+import { createFakeAnalytics, pageViewedEvent } from '../../../test/mockShopifyAnalytics'
 import { mockShopifyGlobal } from '../../../test/mockShopifyGlobal'
-import { createShopifyAppPixelSessionStore } from './shopifySessionStore'
+import { createShopifyAppPixelSessionStore, trackShopifySessionActivity } from './shopifySessionStore'
 
 describe('Shopify session store', () => {
   beforeEach(() => {
@@ -66,5 +68,23 @@ describe('Shopify session store', () => {
 
     expect(manager!.findTrackedSession()!.id).toBeDefined()
     expect(cookies.has(SESSION_STORE_KEY)).toBe(false)
+  })
+
+  function clickedEvent(url: string) {
+    return { ...pageViewedEvent(url), name: 'clicked' }
+  }
+
+  it('expands the session on checkout clicks only', async () => {
+    const { analytics, emit } = createFakeAnalytics()
+    mockShopifyGlobal({ analytics })
+    const expandOrRenewSession = vi.fn()
+    trackShopifySessionActivity(expandOrRenewSession)
+    await waitNextMicrotask()
+
+    emit('clicked', clickedEvent('https://shop.example/products/shirt'))
+    expect(expandOrRenewSession).not.toHaveBeenCalled()
+
+    emit('clicked', clickedEvent('https://shop.example/checkouts/cn/abc'))
+    expect(expandOrRenewSession).toHaveBeenCalledTimes(1)
   })
 })
