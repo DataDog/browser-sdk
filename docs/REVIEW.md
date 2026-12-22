@@ -49,10 +49,15 @@ A package that has its own version (like `@datadog/js-core`) must have its own c
 `release-please-config.json` and an entry in `.release-please-manifest.json`.
 
 A new public package must exist on npm with a trusted publisher before its first release.
-Otherwise the `publish-npm.yml` workflow cannot publish it. Before the release, someone logged in
-as the `datadog` npm account runs `node scripts/release/setup-npm-packages.ts`. Run it at most two
-days before the release: a new trusted publisher expires if it has no successful publish within
-two days. If it expires, delete it in the npm package settings and run the script again.
+Otherwise the `publish-npm.yml` workflow cannot publish it. The `check-npm-packages` CI job fails
+while a public package is not on npm. Thus, keep a new package private until its first release:
+set `"private": true`, and remove its `version` and its `extra-files` entry in
+`release-please-config.json` (like `@datadog/browser-debugger`). Just before a planned release, a
+PR makes the package public. In that PR, someone logged in as the `datadog` npm account runs
+`node scripts/release/setup-npm-packages.ts`, then the PR is merged and the release follows.
+Release within two days after the script: a new trusted publisher expires if it has no successful
+publish within two days. If it expires, delete it in the npm package settings and run the script
+again.
 
 ### Backward compatibility
 
