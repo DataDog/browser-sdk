@@ -44,24 +44,41 @@ type ValueHistoryArgs =
   | {
       expireDelay?: number
       maxEntries: number
+      maxOpenDuration?: number
     }
   | {
       expireDelay: number
       maxEntries?: number
+      maxOpenDuration?: number
     }
 
-export function createValueHistory<Value>({ expireDelay, maxEntries }: ValueHistoryArgs): ValueHistory<Value> {
+export function createValueHistory<Value>({
+  expireDelay,
+  maxEntries,
+  maxOpenDuration,
+}: ValueHistoryArgs): ValueHistory<Value> {
   let entries: Array<ValueHistoryEntry<Value>> = []
 
   const clearExpiredValues = () => {
-    if (!expireDelay) {
-      return
-    }
-    const oldTimeThreshold = relativeNow() - expireDelay
-    entries = entries.filter((entry) => entry.endTime >= oldTimeThreshold)
+    const now = relativeNow()
+    const oldTimeThreshold = expireDelay ? now - expireDelay : undefined
+    const maxOpenStartThreshold = maxOpenDuration ? now - maxOpenDuration : undefined
+    entries = entries.filter((entry) => {
+      if (oldTimeThreshold !== undefined && entry.endTime < oldTimeThreshold) {
+        return false
+      }
+      if (
+        maxOpenStartThreshold !== undefined &&
+        entry.endTime === END_OF_TIMES &&
+        entry.startTime < maxOpenStartThreshold
+      ) {
+        return false
+      }
+      return true
+    })
   }
 
-  if (expireDelay) {
+  if (expireDelay || maxOpenDuration) {
     if (!cleanupHistoriesInterval) {
       cleanupHistoriesInterval = setInterval(() => cleanupHistories(), CLEAR_OLD_VALUES_INTERVAL)
     }
