@@ -44,6 +44,7 @@ export const enum LifeCycleEventType {
   ACTION_STARTED,
   ACTION_DISCARDED,
   DURATION_VITAL_STARTED,
+  DURATION_VITAL_DISCARDED,
   MANUAL_RESOURCE_STARTED,
   MANUAL_RESOURCE_ENDED,
 }
@@ -80,6 +81,7 @@ declare const LifeCycleEventTypeAsConst: {
   RUM_EVENT_COLLECTED: LifeCycleEventType.RUM_EVENT_COLLECTED
   RAW_ERROR_COLLECTED: LifeCycleEventType.RAW_ERROR_COLLECTED
   DURATION_VITAL_STARTED: LifeCycleEventType.DURATION_VITAL_STARTED
+  DURATION_VITAL_DISCARDED: LifeCycleEventType.DURATION_VITAL_DISCARDED
   MANUAL_RESOURCE_STARTED: LifeCycleEventType.MANUAL_RESOURCE_STARTED
   MANUAL_RESOURCE_ENDED: LifeCycleEventType.MANUAL_RESOURCE_ENDED
 }
@@ -108,6 +110,7 @@ export interface LifeCycleEventMap {
     customerContext?: Context
   }
   [LifeCycleEventTypeAsConst.DURATION_VITAL_STARTED]: DurationVitalStart
+  [LifeCycleEventTypeAsConst.DURATION_VITAL_DISCARDED]: { id: string }
   [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_STARTED]: { id: string; includeInActivity: boolean }
   [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_ENDED]: { id: string }
 }
