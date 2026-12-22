@@ -17,7 +17,7 @@ describe('NextjsErrorBoundary', () => {
     initReactOldBrowsersSupport()
 
     const addErrorSpy = vi.fn()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    initializeNextjsPlugin({ publicApi: { addError: addErrorSpy } })
     const originalError = new Error('error')
     const ComponentSpy = vi.fn().mockImplementation(() => {
       throw originalError
@@ -31,13 +31,11 @@ describe('NextjsErrorBoundary', () => {
     )
 
     expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      originalError,
+      expect.objectContaining({ framework: 'nextjs' }),
       expect.objectContaining({
-        error: originalError,
         handlingStack: expect.any(String),
-        startClocks: expect.any(Object),
-        context: expect.objectContaining({
-          framework: 'nextjs',
-        }),
+        startTime: expect.any(Number),
         componentStack: expect.stringContaining('ComponentSpy'),
       })
     )

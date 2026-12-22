@@ -524,21 +524,37 @@ describe('rum public api', () => {
     })
 
     it('allows capturing an error before init', async () => {
-      rumPublicApi.addError(new Error('foo'))
+      const startClocks = timeStampToClocks(clock.timeStamp(0))
+      clock.tick(ONE_SECOND)
+      const error = new Error('foo')
+      const options = {
+        startTime: startClocks.timeStamp,
+        handlingStack: 'HandlingStack: error handler',
+        componentStack: 'at Checkout',
+      }
+      rumPublicApi.addError(error, { bar: 'baz' }, options)
+      options.componentStack = 'at Cart'
 
       expect(addErrorSpy).not.toHaveBeenCalled()
+      clock.tick(ONE_SECOND)
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       await collectAsyncCalls(addErrorSpy, 1)
 
-      expect(addErrorSpy).toHaveBeenCalledTimes(1)
-      expect(addErrorSpy.mock.calls[0]).toEqual([
-        {
-          context: undefined,
-          error: new Error('foo'),
-          handlingStack: expect.any(String),
-          startClocks: expect.any(Object),
-        },
-      ])
+      expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith({
+        error,
+        context: { bar: 'baz' },
+        handlingStack: 'HandlingStack: error handler',
+        componentStack: 'at Checkout',
+        startClocks,
+      })
+    })
+
+    it('should accept an epoch start time of zero', async () => {
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      rumPublicApi.addError(new Error('Framework error'), undefined, { startTime: 0 })
+      await collectAsyncCalls(addErrorSpy, 1)
+
+      expect(addErrorSpy.mock.calls[0][0].startClocks.timeStamp).toBe(0)
     })
 
     it('should generate a handling stack', async () => {

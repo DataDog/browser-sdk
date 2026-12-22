@@ -5,7 +5,7 @@ import { makeRumPublicApi } from '@datadog/browser-rum-core'
 import { makeRecorderApi, makeProfilerApi } from '@datadog/browser-rum/internal'
 import { shopifyPlugin } from '../domain/shopifyPlugin'
 import { shopifyAppPixelPlugin } from '../domain/shopifyAppPixelPlugin'
-import { createShopifyAppPixelSessionStore } from '../domain/session/shopifySessionStore'
+import { createShopifyAppPixelSessionStore, trackShopifySessionActivity } from '../domain/session/shopifySessionStore'
 
 type ShopifyRumPublicApi = RumPublicApi & {
   shopifyPlugin: typeof shopifyPlugin
@@ -20,8 +20,10 @@ const global = globalObject as BrowserWindow
 
 const datadogRum = makeRumPublicApi(makeRecorderApi(), makeProfilerApi(), {
   sdkName: 'rum-shopify',
-  // Shares the storefront session through the Web Pixel `browser.cookie` API (app pixel worker)
+  // Only the app Web Pixel runs in a worker. The theme.liquid script (page) and the Custom Pixel
+  // (sandboxed iframe) aren't workers, so they keep the default cookie store and DOM activity tracking.
   createSessionStore: isWorkerEnvironment ? createShopifyAppPixelSessionStore : undefined,
+  trackSessionActivity: isWorkerEnvironment ? trackShopifySessionActivity : undefined,
 }) as ShopifyRumPublicApi
 
 datadogRum.shopifyPlugin = shopifyPlugin
