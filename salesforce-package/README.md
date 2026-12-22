@@ -1,0 +1,27 @@
+# Salesforce package
+
+Salesforce DX project for the Datadog RUM managed package (namespace `datadog`), to be listed on AgentExchange.
+
+It contains:
+
+- `datadogRum`: a Lightning Web Component that loads the SDK and starts RUM. Admins add it to a Lightning app's utility bar (App Manager) or to an Experience Cloud site (Experience Builder), and set the Datadog configuration through its properties.
+- `datadogRumApi`: a JavaScript module that gives customer code access to the SDK (`whenDatadogRumReady`, `setBeforeSend`), because Lightning Web Security isolates `window.DD_RUM` in the package namespace.
+- `datadog_rum_sdk`: the static resource with the `datadog-rum-salesforce.js` bundle. It is not committed: copy it from the build.
+
+The intake CSP Trusted Site is not part of the package: admins add it after installing, for their Datadog site.
+
+## Build
+
+```sh
+BUILD_MODE=release yarn workspace @datadog/browser-rum build:bundle
+cp packages/browser-rum/bundle/datadog-rum-salesforce.js salesforce-package/force-app/main/default/staticresources/datadog_rum_sdk.js
+```
+
+## Deploy the source to a sandbox
+
+Deploying the source (without packaging) is enough to try the component in an org:
+
+```sh
+cd salesforce-package
+yarn sf project deploy start --target-org <alias> --source-dir force-app
+```

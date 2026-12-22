@@ -70,6 +70,8 @@ developer-extension/  # Chrome DevTools extension
 
 remote-configuration/ # Remote configuration schema (mirrors internal repo)
 
+salesforce-package/   # Salesforce managed package (AgentExchange) with the Datadog RUM LWC
+
 sandbox/              # Local dev sandbox (served by `yarn dev` at localhost:8080)
 
 docs/                 # Repository documentation
