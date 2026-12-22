@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { noop } from '@datadog/js-core/util'
-import { type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
+import { clocksNow, type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
+import { CLEAR_OLD_VALUES_INTERVAL } from '@datadog/browser-core'
+import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import { LifeCycle, LifeCycleEventType, RumEventType } from '@datadog/browser-rum-core'
 import { createRawRumEvent } from '@datadog/browser-rum-core/test'
-import { createActionHistory } from './actionHistory'
+import { ACTION_ID_HISTORY_TIME_OUT_DELAY, createActionHistory } from './actionHistory'
 
 describe('actionHistory', () => {
   let lifeCycle: LifeCycle
@@ -284,6 +286,28 @@ describe('actionHistory', () => {
       expect(matchingActions.map((action) => action.id)).toEqual(['action-2', 'action-1'])
 
       expect(matchingActions.map((action) => action.duration)).toEqual([20 as Duration, 20 as Duration])
+    })
+
+    it('should expire closed actions after ACTION_ID_HISTORY_TIME_OUT_DELAY', () => {
+      const clock = mockClock()
+      const history = createActionHistory(lifeCycle)
+      registerCleanupTask(() => history.stop())
+      const startClocks = clocksNow()
+
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+        rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
+          action: { id: 'action-1' },
+        }),
+        startClocks,
+        duration: 20 as Duration,
+        domainContext: fakeDomainContext,
+      })
+
+      expect(history.findAll(startClocks.relative, 20 as Duration)).toHaveLength(1)
+
+      clock.tick(20 + ACTION_ID_HISTORY_TIME_OUT_DELAY + CLEAR_OLD_VALUES_INTERVAL)
+
+      expect(history.findAll(startClocks.relative, 20 as Duration)).toEqual([])
     })
   })
 })
