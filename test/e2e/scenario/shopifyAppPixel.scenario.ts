@@ -10,10 +10,11 @@ const CHECKOUT_PATH = /\/checkouts?\//
 
 test.skip(() => test.info().project.name !== 'chromium', 'Shopify dev store is tested on chromium only')
 
-// Runs on the same schedule as the other Shopify test (`e2e-shopify-scheduled`). Once a week.
+// The `@shopify-live` tag selects this test for the scheduled job (see .gitlab-ci.yml): it runs
+// on the same schedule as the other Shopify live test (`e2e-shopify-scheduled`). Once a week.
 // Store → password → product → add to cart → checkout → click → back to the storefront:
 // one session, no duplicate SDK warning.
-createTest('shopify app tracks the storefront and the checkout in one session')
+createTest('shopify app tracks the storefront and the checkout in one session @shopify-live')
   .withShopifyApp({ storeUrl: STORE_URL, password: STORE_PASSWORD })
   .run(async ({ page, intakeRegistry, flushEvents, withBrowserLogs, flushBrowserLogs }) => {
     // The live-store checkout flow runs close to the default 30s test timeout.
