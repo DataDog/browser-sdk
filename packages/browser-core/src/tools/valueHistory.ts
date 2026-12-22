@@ -58,9 +58,7 @@ export function createValueHistory<Value>({ expireDelay, maxEntries }: ValueHist
       return
     }
     const oldTimeThreshold = relativeNow() - expireDelay
-    while (entries.length > 0 && entries[entries.length - 1].endTime < oldTimeThreshold) {
-      entries.pop()
-    }
+    entries = entries.filter((entry) => entry.endTime >= oldTimeThreshold)
   }
 
   if (expireDelay) {
