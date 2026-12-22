@@ -1,6 +1,6 @@
 import { buildUrl, globalObject, mockable } from '@datadog/js-core/util'
 import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
+import type { RumPlugin, RumPublicApi } from '@datadog/browser-rum-core'
 
 /**
  * Next.js plugin type.
@@ -9,23 +9,20 @@ import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-r
  *
  * @internal
  */
-export type NextjsPlugin = Pick<Required<RumPlugin>, 'name' | 'onInit' | 'onRumStart' | 'getConfigurationTelemetry'>
+export type NextjsPlugin = Pick<Required<RumPlugin>, 'name' | 'onInit' | 'getConfigurationTelemetry'>
 
 type NextjsRouterType = 'app-router' | 'pages-router'
 interface NextjsGlobalObject {
   next?: { version?: string }
 }
 type InitSubscriber = (rumPublicApi: RumPublicApi) => void
-type StartSubscriber = (addError: StartRumResult['addError']) => void
 
 let globalPublicApi: RumPublicApi | undefined
-let globalAddError: StartRumResult['addError'] | undefined
 let lastNavigationUrl: string | undefined
 let lastStartedAppRouterPathname: string | undefined
 let routerType: NextjsRouterType | undefined
 
 const onRumInitSubscribers: InitSubscriber[] = []
-const onRumStartSubscribers: StartSubscriber[] = []
 
 /**
  * Next.js plugin constructor.
@@ -59,14 +56,6 @@ export function nextjsPlugin(): NextjsPlugin {
 
       for (const subscriber of onRumInitSubscribers) {
         subscriber(publicApi)
-      }
-    },
-    onRumStart({ addError }) {
-      globalAddError = addError
-      if (addError) {
-        for (const subscriber of onRumStartSubscribers) {
-          subscriber(addError)
-        }
       }
     },
     getConfigurationTelemetry() {
@@ -132,19 +121,9 @@ export function onRumInit(callback: InitSubscriber) {
   }
 }
 
-export function onRumStart(callback: StartSubscriber) {
-  if (globalAddError) {
-    callback(globalAddError)
-  } else {
-    onRumStartSubscribers.push(callback)
-  }
-}
-
 export function resetNextjsPlugin() {
   globalPublicApi = undefined
-  globalAddError = undefined
   onRumInitSubscribers.length = 0
-  onRumStartSubscribers.length = 0
   lastNavigationUrl = undefined
   lastStartedAppRouterPathname = undefined
   routerType = undefined

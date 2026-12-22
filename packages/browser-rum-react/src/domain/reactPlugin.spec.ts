@@ -1,13 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { version as reactVersion } from 'react'
 import { toMajorVersionIntegration } from '@datadog/browser-core'
-import type {
-  OnRumStartOptions,
-  RumInitConfiguration,
-  RumPluginOnInitOptions,
-  RumPublicApi,
-} from '@datadog/browser-rum-core'
-import { onRumInit, onRumStart, reactPlugin, resetReactPlugin, setReactRouterType } from './reactPlugin'
+import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
+import { onRumInit, reactPlugin, resetReactPlugin, setReactRouterType } from './reactPlugin'
 
 const PUBLIC_API = {} as RumPublicApi
 const INIT_CONFIGURATION = {} as RumInitConfiguration
@@ -23,7 +18,6 @@ describe('reactPlugin', () => {
       expect.objectContaining({
         name: 'react',
         onInit: expect.any(Function),
-        onRumStart: expect.any(Function),
       })
     )
   })
@@ -97,25 +91,5 @@ describe('reactPlugin', () => {
       router: false,
       integrations: [toMajorVersionIntegration('react', reactVersion)],
     })
-  })
-
-  it('calls onRumStart subscribers during onRumStart', () => {
-    const callbackSpy = vi.fn()
-    const addErrorSpy = vi.fn()
-    onRumStart(callbackSpy)
-
-    reactPlugin().onRumStart({ addError: addErrorSpy } as unknown as OnRumStartOptions)
-
-    expect(callbackSpy).toHaveBeenCalledWith(addErrorSpy)
-  })
-
-  it('calls onRumStart subscribers immediately if already started', () => {
-    const addErrorSpy = vi.fn()
-    reactPlugin().onRumStart({ addError: addErrorSpy } as unknown as OnRumStartOptions)
-
-    const callbackSpy = vi.fn()
-    onRumStart(callbackSpy)
-
-    expect(callbackSpy).toHaveBeenCalledWith(addErrorSpy)
   })
 })

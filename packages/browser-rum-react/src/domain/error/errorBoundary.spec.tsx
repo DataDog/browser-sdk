@@ -93,7 +93,7 @@ describe('ErrorBoundary', () => {
   it('reports the error through addReactError', () => {
     const addErrorSpy = vi.fn()
     initializeReactPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error')
     const ComponentSpy = vi.fn().mockImplementation(() => {
@@ -108,13 +108,11 @@ describe('ErrorBoundary', () => {
     )
 
     expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      originalError,
+      expect.objectContaining({ framework: 'react' }),
       expect.objectContaining({
-        error: originalError,
         handlingStack: expect.any(String),
-        startClocks: expect.any(Object),
-        context: {
-          framework: 'react',
-        },
+        startTime: expect.any(Number),
         componentStack: expect.stringContaining('ComponentSpy'),
       })
     )
