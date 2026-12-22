@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RelativeTime, Duration, ServerDuration, TimeStamp } from '@datadog/js-core/time'
-import { addDuration, ONE_SECOND } from '@datadog/js-core/time'
+import { ONE_SECOND } from '@datadog/js-core/time'
 import { Observable } from '@datadog/js-core/util'
 import { createNewEvent, registerCleanupTask, mockClock } from '@datadog/browser-core/test'
 import type { MutationRecord } from '@datadog/js-core/dom'
@@ -11,7 +11,7 @@ import type { RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycle, LifeCycleEventType } from '../lifeCycle'
 import type { AssembleHookParams, DefaultTelemetryEventAttributes, Hooks } from '../hooks'
 import { createHooks } from '../hooks'
-import { LONG_TASK_START_TIME_CORRECTION, startActionCollection } from './actionCollection'
+import { startActionCollection } from './actionCollection'
 import { ActionNameSource } from './actionNameConstants'
 import type { ActionContexts } from './actionCollection'
 
@@ -241,18 +241,49 @@ describe('actionCollection', () => {
       })
     })
 
-    it('should add action properties on long task from the context when the start time is slightly before the action start time', () => {
-      const longTaskStartTime = 100 as RelativeTime
-      const findActionIdSpy = vi.spyOn(actionContexts, 'findActionId').mockReturnValue([])
+    describe('long task association', () => {
+      const ACTION_START = 100
+      const ACTION_END = 200
 
-      hooks.assembleEventDefaults.trigger({
-        eventType: RumEventType.LONG_TASK,
-        startTime: longTaskStartTime,
-        duration: 50 as Duration,
-      } as AssembleHookParams)
+      beforeEach(() => {
+        vi.spyOn(actionContexts, 'findActionId').mockImplementation((startTime) =>
+          startTime !== undefined && startTime >= ACTION_START && startTime <= ACTION_END ? ['action-id'] : []
+        )
+      })
 
-      const [correctedStartTime] = findActionIdSpy.mock.lastCall!
-      expect(correctedStartTime).toEqual(addDuration(longTaskStartTime, LONG_TASK_START_TIME_CORRECTION))
+      function triggerLongTask(startTime: number, duration: number) {
+        return hooks.assembleEventDefaults.trigger({
+          eventType: RumEventType.LONG_TASK,
+          startTime: startTime as RelativeTime,
+          duration: duration as Duration,
+        } as AssembleHookParams)
+      }
+
+      it('should link a long task starting during the action', () => {
+        expect(triggerLongTask(150, 100)).toEqual({ type: RumEventType.LONG_TASK, action: { id: ['action-id'] } })
+      })
+
+      it('should link a long task starting before the action and ending during it', () => {
+        expect(triggerLongTask(96, 67)).toEqual({ type: RumEventType.LONG_TASK, action: { id: ['action-id'] } })
+      })
+
+      it('should not duplicate the action id when the long task starts and ends during the action', () => {
+        expect(triggerLongTask(120, 50)).toEqual({ type: RumEventType.LONG_TASK, action: { id: ['action-id'] } })
+      })
+
+      it('should not link a long task ending before the action', () => {
+        expect(triggerLongTask(20, 60)).toBeUndefined()
+      })
+
+      it('should not use the end time for other event types', () => {
+        expect(
+          hooks.assembleEventDefaults.trigger({
+            eventType: RumEventType.RESOURCE,
+            startTime: 96 as RelativeTime,
+            duration: 67 as Duration,
+          } as AssembleHookParams)
+        ).toBeUndefined()
+      })
     })
   })
 
