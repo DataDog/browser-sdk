@@ -4,10 +4,8 @@ import path from 'node:path'
 import os from 'node:os'
 import { printError, printLog, runMain } from '../lib/executionUtils.ts'
 import { fetchHandlingError } from '../lib/fetchUtils.ts'
-import { findPackageJsonFiles } from '../lib/filesUtils.ts'
 import { command } from '../lib/command.ts'
-
-const REGISTRY_URL = 'https://registry.npmjs.org'
+import { findMissingPackages, findPublicPackageNames, REGISTRY_URL } from './lib/npmRegistry.ts'
 
 // Must match `.github/workflows/publish-npm.yml`
 export const TRUSTED_PUBLISHER = {
@@ -135,22 +133,6 @@ function findAccessTokenFromNpmrc() {
     }
     throw error
   }
-}
-
-function findPublicPackageNames() {
-  return findPackageJsonFiles()
-    .filter(({ content }) => content.version && content.name && !content.private)
-    .map(({ content }) => content.name as string)
-}
-
-async function findMissingPackages(packageNames: string[]): Promise<string[]> {
-  const results = await Promise.all(
-    packageNames.map(async (packageName) => {
-      const response = await fetch(`${REGISTRY_URL}/${encodeURIComponent(packageName)}`)
-      return response.status === 404 ? [packageName] : []
-    })
-  )
-  return results.flat()
 }
 
 function publishPlaceholderPackage(packageName: string) {
