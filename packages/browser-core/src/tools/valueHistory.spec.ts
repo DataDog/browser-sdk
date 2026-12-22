@@ -259,6 +259,38 @@ describe('valueHistory', () => {
       expect(valueHistory.getEntries(shortStart)).toEqual([])
       expect(valueHistory.getEntries(longStart)).toHaveLength(1)
     })
+
+    it('should clear open entries that exceed maxOpenDuration without removing closed entries within expireDelay', () => {
+      const boundedHistory = createValueHistory<string>({
+        expireDelay: EXPIRE_DELAY,
+        maxOpenDuration: 2 * ONE_MINUTE,
+      })
+      const originalTime = performance.now() as RelativeTime
+      boundedHistory.add('stale-open', originalTime)
+      boundedHistory.add('recent-closed', originalTime).close(addDuration(originalTime, 10 as Duration))
+
+      clock.tick(2 * ONE_MINUTE + CLEAR_OLD_VALUES_INTERVAL)
+
+      expect(boundedHistory.findAll()).toEqual([])
+      expect(boundedHistory.findAll(originalTime, 10 as Duration)).toEqual(['recent-closed'])
+
+      boundedHistory.stop()
+    })
+
+    it('should keep open entries younger than maxOpenDuration', () => {
+      const boundedHistory = createValueHistory<string>({
+        expireDelay: EXPIRE_DELAY,
+        maxOpenDuration: 5 * ONE_MINUTE,
+      })
+      const originalTime = performance.now() as RelativeTime
+      boundedHistory.add('active-open', originalTime)
+
+      clock.tick(2 * ONE_MINUTE + CLEAR_OLD_VALUES_INTERVAL)
+
+      expect(boundedHistory.findAll()).toEqual(['active-open'])
+
+      boundedHistory.stop()
+    })
   })
 
   it('should limit the number of entries', () => {

@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { noop } from '@datadog/js-core/util'
-import { type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
+import { clocksNow, type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
+import { CLEAR_OLD_VALUES_INTERVAL } from '@datadog/browser-core'
+import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import { LifeCycle, LifeCycleEventType, RumEventType } from '@datadog/browser-rum-core'
 import { createRawRumEvent } from '@datadog/browser-rum-core/test'
-import { createActionHistory } from './actionHistory'
+import { ACTION_MAX_OPEN_DURATION, createActionHistory } from './actionHistory'
 
 describe('actionHistory', () => {
   let lifeCycle: LifeCycle
@@ -284,6 +286,33 @@ describe('actionHistory', () => {
       expect(matchingActions.map((action) => action.id)).toEqual(['action-2', 'action-1'])
 
       expect(matchingActions.map((action) => action.duration)).toEqual([20 as Duration, 20 as Duration])
+    })
+
+    it('should evict open actions that stay unclosed past ACTION_MAX_OPEN_DURATION', () => {
+      const clock = mockClock()
+      const history = createActionHistory(lifeCycle)
+      registerCleanupTask(() => history.stop())
+      const startClocks = clocksNow()
+
+      lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, {
+        key: 'unstopped-action',
+        id: 'unstopped-action',
+        data: { name: 'unstopped-action' },
+        startClocks,
+        historyEntry: {
+          startTime: startClocks.relative,
+          endTime: startClocks.relative,
+          value: 'unstopped-action',
+          remove: noop,
+          close: noop,
+        },
+      })
+
+      expect(history.findAll()).toHaveLength(1)
+
+      clock.tick(ACTION_MAX_OPEN_DURATION + CLEAR_OLD_VALUES_INTERVAL)
+
+      expect(history.findAll()).toEqual([])
     })
   })
 })

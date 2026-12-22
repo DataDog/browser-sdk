@@ -1,10 +1,11 @@
 import type { ClocksState, Duration } from '@datadog/js-core/time'
-import { addDuration } from '@datadog/js-core/time'
+import { ONE_MINUTE, addDuration } from '@datadog/js-core/time'
 import { createValueHistory, SESSION_TIME_OUT_DELAY } from '@datadog/browser-core'
 import type { LifeCycle } from '@datadog/browser-rum-core'
 import { LifeCycleEventType } from '@datadog/browser-rum-core'
 
 export const ACTION_ID_HISTORY_TIME_OUT_DELAY = SESSION_TIME_OUT_DELAY
+export const ACTION_MAX_OPEN_DURATION = 15 * ONE_MINUTE
 
 export interface ActionContext {
   id: string
@@ -16,6 +17,7 @@ export interface ActionContext {
 export function createActionHistory(lifeCycle: LifeCycle) {
   const history = createValueHistory<ActionContext>({
     expireDelay: ACTION_ID_HISTORY_TIME_OUT_DELAY,
+    maxOpenDuration: ACTION_MAX_OPEN_DURATION,
   })
 
   lifeCycle.subscribe(LifeCycleEventType.ACTION_STARTED, (actionStart) => {
