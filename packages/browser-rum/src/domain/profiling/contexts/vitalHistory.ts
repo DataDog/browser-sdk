@@ -1,5 +1,5 @@
 import type { ClocksState, Duration } from '@datadog/js-core/time'
-import { elapsed, addDuration } from '@datadog/js-core/time'
+import { elapsed, addDuration, relativeNow } from '@datadog/js-core/time'
 import { createValueHistory, SESSION_TIME_OUT_DELAY } from '@datadog/browser-core'
 import type { LifeCycle } from '@datadog/browser-rum-core'
 import { LifeCycleEventType, VitalType } from '@datadog/browser-rum-core'
@@ -33,6 +33,23 @@ export function createVitalHistory(lifeCycle: LifeCycle) {
     )
   })
 
+  lifeCycle.subscribe(LifeCycleEventType.DURATION_VITAL_DISCARDED, ({ id }) => {
+    history
+      .findAllEntries()
+      .find((entry) => entry.value.id === id)
+      ?.remove()
+  })
+
+  // Trackers discard in-flight vitals on session renewal, so close open entries rather than
+  // removing them so a profile still being assembled for the previous session keeps them.
+  lifeCycle.subscribe(LifeCycleEventType.SESSION_RENEWED, () => {
+    const now = relativeNow()
+    history.findAllEntries().forEach((entry) => {
+      entry.value.duration = elapsed(entry.startTime, now)
+      entry.close(now)
+    })
+  })
+
   lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, ({ rawRumEvent, startClocks, duration }) => {
     if (rawRumEvent.type !== 'vital') {
       return
@@ -50,6 +67,16 @@ export function createVitalHistory(lifeCycle: LifeCycle) {
     // however, we just store it and wait for the end step.
     if (vital.type === VitalType.OPERATION_STEP) {
       if (vital.step_type === 'start') {
+        history
+          .findAllEntries()
+          .find(
+            (entry) =>
+              entry.value.type === VitalType.OPERATION_STEP &&
+              entry.value.label === vital.name &&
+              entry.value.operationKey === vital.operation_key
+          )
+          ?.remove()
+
         history.add(
           {
             id: vital.id,
