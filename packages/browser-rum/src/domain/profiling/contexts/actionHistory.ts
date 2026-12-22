@@ -1,5 +1,5 @@
 import type { ClocksState, Duration } from '@datadog/js-core/time'
-import { addDuration } from '@datadog/js-core/time'
+import { addDuration, elapsed, relativeNow } from '@datadog/js-core/time'
 import { createValueHistory, SESSION_TIME_OUT_DELAY } from '@datadog/browser-core'
 import type { LifeCycle } from '@datadog/browser-rum-core'
 import { LifeCycleEventType } from '@datadog/browser-rum-core'
@@ -33,7 +33,24 @@ export function createActionHistory(lifeCycle: LifeCycle) {
     )
   })
 
-  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, ({ rawRumEvent, startClocks, duration }) => {
+  lifeCycle.subscribe(LifeCycleEventType.ACTION_DISCARDED, ({ id }) => {
+    history
+      .findAllEntries()
+      .find((entry) => entry.value.id === id)
+      ?.remove()
+  })
+
+  // Trackers discard in-flight actions on session renewal, so close open entries rather than
+  // removing them so a profile still being assembled for the previous session keeps them.
+  lifeCycle.subscribe(LifeCycleEventType.SESSION_RENEWED, () => {
+    const now = relativeNow()
+    history.findAllEntries().forEach((entry) => {
+      entry.value.duration = elapsed(entry.startTime, now)
+      entry.close(now)
+    })
+  })
+
+  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, ({ rawRumEvent, startClocks, duration }) => {
     if (rawRumEvent.type === 'action') {
       const historyEntry = history
         .getEntries(startClocks.relative)
@@ -61,6 +78,15 @@ export function createActionHistory(lifeCycle: LifeCycle) {
           )
           .close(addDuration(startClocks.relative, durationForEntry))
       }
+    }
+  })
+
+  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, ({ rawRumEvent, startClocks }) => {
+    if (rawRumEvent.type === 'action') {
+      history
+        .getEntries(startClocks.relative)
+        .find((entry) => entry.value.id === rawRumEvent.action.id)
+        ?.remove()
     }
   })
 

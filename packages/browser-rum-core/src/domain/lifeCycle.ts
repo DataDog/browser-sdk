@@ -39,10 +39,14 @@ export const enum LifeCycleEventType {
   SESSION_RENEWED,
   PREPARE_URGENT_FLUSH,
   RAW_RUM_EVENT_COLLECTED,
+  RAW_RUM_EVENT_ASSEMBLED,
+  RAW_RUM_EVENT_DISCARDED,
   RUM_EVENT_COLLECTED,
   RAW_ERROR_COLLECTED,
   ACTION_STARTED,
+  ACTION_DISCARDED,
   DURATION_VITAL_STARTED,
+  DURATION_VITAL_DISCARDED,
   MANUAL_RESOURCE_STARTED,
   MANUAL_RESOURCE_ENDED,
 }
@@ -62,6 +66,7 @@ export const enum LifeCycleEventType {
 // * https://github.com/microsoft/TypeScript/issues/54152
 declare const LifeCycleEventTypeAsConst: {
   ACTION_STARTED: LifeCycleEventType.ACTION_STARTED
+  ACTION_DISCARDED: LifeCycleEventType.ACTION_DISCARDED
   AUTO_ACTION_COMPLETED: LifeCycleEventType.AUTO_ACTION_COMPLETED
   BEFORE_VIEW_CREATED: LifeCycleEventType.BEFORE_VIEW_CREATED
   VIEW_CREATED: LifeCycleEventType.VIEW_CREATED
@@ -75,9 +80,12 @@ declare const LifeCycleEventTypeAsConst: {
   SESSION_RENEWED: LifeCycleEventType.SESSION_RENEWED
   PREPARE_URGENT_FLUSH: LifeCycleEventType.PREPARE_URGENT_FLUSH
   RAW_RUM_EVENT_COLLECTED: LifeCycleEventType.RAW_RUM_EVENT_COLLECTED
+  RAW_RUM_EVENT_ASSEMBLED: LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED
+  RAW_RUM_EVENT_DISCARDED: LifeCycleEventType.RAW_RUM_EVENT_DISCARDED
   RUM_EVENT_COLLECTED: LifeCycleEventType.RUM_EVENT_COLLECTED
   RAW_ERROR_COLLECTED: LifeCycleEventType.RAW_ERROR_COLLECTED
   DURATION_VITAL_STARTED: LifeCycleEventType.DURATION_VITAL_STARTED
+  DURATION_VITAL_DISCARDED: LifeCycleEventType.DURATION_VITAL_DISCARDED
   MANUAL_RESOURCE_STARTED: LifeCycleEventType.MANUAL_RESOURCE_STARTED
   MANUAL_RESOURCE_ENDED: LifeCycleEventType.MANUAL_RESOURCE_ENDED
 }
@@ -86,6 +94,7 @@ declare const LifeCycleEventTypeAsConst: {
 // fails to build the rum-core package with error TS4058
 export interface LifeCycleEventMap {
   [LifeCycleEventTypeAsConst.ACTION_STARTED]: TrackedEventData<ActionEventData>
+  [LifeCycleEventTypeAsConst.ACTION_DISCARDED]: { id: string }
   [LifeCycleEventTypeAsConst.AUTO_ACTION_COMPLETED]: AutoAction
   [LifeCycleEventTypeAsConst.BEFORE_VIEW_CREATED]: ViewCreatedEvent
   [LifeCycleEventTypeAsConst.VIEW_CREATED]: ViewCreatedEvent
@@ -99,12 +108,15 @@ export interface LifeCycleEventMap {
   [LifeCycleEventTypeAsConst.SESSION_RENEWED]: void
   [LifeCycleEventTypeAsConst.PREPARE_URGENT_FLUSH]: UrgentFlushReason
   [LifeCycleEventTypeAsConst.RAW_RUM_EVENT_COLLECTED]: RawRumEventCollectedData
+  [LifeCycleEventTypeAsConst.RAW_RUM_EVENT_ASSEMBLED]: RawRumEventCollectedData
+  [LifeCycleEventTypeAsConst.RAW_RUM_EVENT_DISCARDED]: RawRumEventCollectedData
   [LifeCycleEventTypeAsConst.RUM_EVENT_COLLECTED]: AssembledRumEvent
   [LifeCycleEventTypeAsConst.RAW_ERROR_COLLECTED]: {
     error: RawError
     customerContext?: Context
   }
   [LifeCycleEventTypeAsConst.DURATION_VITAL_STARTED]: DurationVitalStart
+  [LifeCycleEventTypeAsConst.DURATION_VITAL_DISCARDED]: { id: string }
   [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_STARTED]: { id: string; includeInActivity: boolean }
   [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_ENDED]: { id: string }
 }

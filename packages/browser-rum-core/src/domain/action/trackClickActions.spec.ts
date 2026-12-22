@@ -867,6 +867,60 @@ describe('trackClickActions', () => {
       expect(events[0].target?.composedPathSelector).toBeDefined()
     })
   })
+
+  describe('ACTION_STARTED and ACTION_DISCARDED notifications', () => {
+    it('should not notify ACTION_STARTED for the rage click clone on a normal click', () => {
+      startClickActionsTracking()
+      const startedIds: string[] = []
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_STARTED, ({ id }) => startedIds.push(id))
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_DISCARDED, ({ id }) => discardedIds.push(id))
+
+      emulateClick({ target: button, activity: {} })
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events).toHaveLength(1)
+      expect(startedIds).toEqual([events[0].id])
+      expect(discardedIds).toEqual([])
+    })
+
+    it('should notify ACTION_DISCARDED for each individual click aggregated into a rage click', () => {
+      startClickActionsTracking()
+      const startedIds: string[] = []
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_STARTED, ({ id }) => startedIds.push(id))
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_DISCARDED, ({ id }) => discardedIds.push(id))
+
+      emulateClick({ target: button, activity: {} })
+      clock.tick(10)
+      emulateClick({ target: button, activity: {} })
+      clock.tick(10)
+      emulateClick({ target: button, activity: {} })
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events).toHaveLength(1)
+      expect(events[0].frustrationTypes).toContain(FrustrationType.RAGE_CLICK)
+      expect(startedIds).toHaveLength(3)
+      expect(discardedIds).toEqual(startedIds)
+      expect(startedIds).not.toContain(events[0].id)
+    })
+
+    it('should notify ACTION_DISCARDED when session renewal drops an in-flight click', () => {
+      startClickActionsTracking()
+      const startedIds: string[] = []
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_STARTED, ({ id }) => startedIds.push(id))
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_DISCARDED, ({ id }) => discardedIds.push(id))
+
+      emulateClick({ target: button, activity: { delay: 50 } })
+      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events).toHaveLength(0)
+      expect(startedIds).toHaveLength(1)
+      expect(discardedIds).toEqual(startedIds)
+    })
+  })
 })
 
 describe('finalizeClicks', () => {

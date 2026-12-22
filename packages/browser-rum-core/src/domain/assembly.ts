@@ -74,39 +74,42 @@ export function startRumAssembly(
     [RumEventType.VITAL]: createEventRateLimiter(RumEventType.VITAL, reportError, eventRateLimit),
   }
 
-  lifeCycle.subscribe(
-    LifeCycleEventType.RAW_RUM_EVENT_COLLECTED,
-    ({ startClocks, duration, rawRumEvent, domainContext }) => {
-      const assemblyParams = {
-        eventType: rawRumEvent.type,
-        rawRumEvent,
-        domainContext,
-        startTime: startClocks.relative,
-        duration,
-      } as AssembleHookParams
-      const defaultRumEventAttributes = hooks.assembleEventDefaults.trigger(assemblyParams)!
-      if (defaultRumEventAttributes === DISCARDED) {
-        return
-      }
-
-      const rumEventAttributes = hooks.assembleEvent.trigger(assemblyParams)!
-      if (rumEventAttributes === DISCARDED) {
-        return
-      }
-
-      const serverRumEvent = combine(defaultRumEventAttributes, rawRumEvent, rumEventAttributes, {
-        ddtags: buildTags(configuration).join(','),
-      }) as AssembledRumEvent
-
-      if (shouldSend(serverRumEvent, configuration.beforeSend, domainContext, eventRateLimiters)) {
-        if (isEmptyObject(serverRumEvent.context!)) {
-          delete serverRumEvent.context
-        }
-        hooks.eventCollected.trigger({ eventType: serverRumEvent.type, domainContext })
-        lifeCycle.notify(LifeCycleEventType.RUM_EVENT_COLLECTED, serverRumEvent)
-      }
+  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, (data) => {
+    const { startClocks, duration, rawRumEvent, domainContext } = data
+    const assemblyParams = {
+      eventType: rawRumEvent.type,
+      rawRumEvent,
+      domainContext,
+      startTime: startClocks.relative,
+      duration,
+    } as AssembleHookParams
+    const defaultRumEventAttributes = hooks.assembleEventDefaults.trigger(assemblyParams)!
+    if (defaultRumEventAttributes === DISCARDED) {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, data)
+      return
     }
-  )
+
+    const rumEventAttributes = hooks.assembleEvent.trigger(assemblyParams)!
+    if (rumEventAttributes === DISCARDED) {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, data)
+      return
+    }
+
+    const serverRumEvent = combine(defaultRumEventAttributes, rawRumEvent, rumEventAttributes, {
+      ddtags: buildTags(configuration).join(','),
+    }) as AssembledRumEvent
+
+    if (shouldSend(serverRumEvent, configuration.beforeSend, domainContext, eventRateLimiters)) {
+      if (isEmptyObject(serverRumEvent.context!)) {
+        delete serverRumEvent.context
+      }
+      hooks.eventCollected.trigger({ eventType: serverRumEvent.type, domainContext })
+      lifeCycle.notify(LifeCycleEventType.RUM_EVENT_COLLECTED, serverRumEvent)
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, data)
+    } else {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, data)
+    }
+  })
 }
 
 function shouldSend(
