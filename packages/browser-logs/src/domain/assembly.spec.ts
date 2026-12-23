@@ -121,7 +121,7 @@ describe('startLogsAssembly', () => {
     })
 
     it('should not include main logger context', () => {
-      mainLogger.setContext({ foo: 'from-main-logger' })
+      mainLogger.setAttributes({ foo: 'from-main-logger' })
       lifeCycle.notify(LifeCycleEventType.RAW_LOG_COLLECTED, { rawLogsEvent: DEFAULT_MESSAGE })
 
       expect(serverLogs[0].foo).toBeUndefined()

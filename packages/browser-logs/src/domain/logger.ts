@@ -113,24 +113,72 @@ export class Logger {
     this.logImplementation(message, messageContext, status, error, handlingStack)
   }
 
-  setContext(context: object) {
-    this.contextManager.setContext(context)
+  setAttributes(attributes: object) {
+    this.contextManager.setContext(attributes)
   }
 
-  getContext() {
+  getAttributes() {
     return this.contextManager.getContext()
   }
 
-  setContextProperty(key: string, value: any) {
+  addAttribute(key: string, value: any) {
     this.contextManager.setContextProperty(key, value)
   }
 
-  removeContextProperty(key: string) {
+  removeAttribute(key: string) {
     this.contextManager.removeContextProperty(key)
   }
 
-  clearContext() {
+  clearAttributes() {
     this.contextManager.clearContext()
+  }
+
+  // Deprecated aliases — kept for backwards compatibility, forward to the renamed APIs above.
+  // TODO: remove in the next major version (RUM-16921).
+
+  /**
+   * Set the logger context.
+   *
+   * @deprecated Use {@link setAttributes} instead.
+   */
+  setContext(context: object) {
+    this.setAttributes(context)
+  }
+
+  /**
+   * Get the logger context.
+   *
+   * @deprecated Use {@link getAttributes} instead.
+   */
+  getContext() {
+    return this.getAttributes()
+  }
+
+  /**
+   * Set a logger context property.
+   *
+   * @deprecated Use {@link addAttribute} instead.
+   */
+  setContextProperty(key: string, value: any) {
+    this.addAttribute(key, value)
+  }
+
+  /**
+   * Remove a logger context property.
+   *
+   * @deprecated Use {@link removeAttribute} instead.
+   */
+  removeContextProperty(key: string) {
+    this.removeAttribute(key)
+  }
+
+  /**
+   * Clear the logger context.
+   *
+   * @deprecated Use {@link clearAttributes} instead.
+   */
+  clearContext() {
+    this.clearAttributes()
   }
 
   addTag(key: string, value?: string) {
