@@ -4,6 +4,10 @@
     <isExposed>true</isExposed>
     <masterLabel>Datadog RUM</masterLabel>
     <description>Collects Datadog Real User Monitoring data from Lightning apps and Experience Cloud sites.</description>
+    <!-- Without it, Experience Builder disables the component on sites with Lightning Locker turned off -->
+    <capabilities>
+        <capability>lightningCommunity__RelaxedCSP</capability>
+    </capabilities>
     <targets>
         <target>lightning__UtilityBar</target>
         <target>lightningCommunity__Page</target>
@@ -49,7 +53,7 @@
                 type="String"
                 label="Datadog Site"
                 description="App Attributes. Datadog site of your organization."
-                datasource="datadoghq.com,us3.datadoghq.com,us5.datadoghq.com,datadoghq.eu,ap1.datadoghq.com,ap2.datadoghq.com,ddog-gov.com,us2.ddog-gov.com"
+                datasource="datadoghq.com,us3.datadoghq.com,us5.datadoghq.com,datadoghq.eu,ap1.datadoghq.com,ap2.datadoghq.com,uk1.datadoghq.com,ddog-gov.com,us2.ddog-gov.com"
                 default="datadoghq.com"
                 required="true"
             />
@@ -164,7 +168,7 @@
                 type="String"
                 label="Datadog Site"
                 description="App Attributes. Datadog site of your organization."
-                datasource="datadoghq.com,us3.datadoghq.com,us5.datadoghq.com,datadoghq.eu,ap1.datadoghq.com,ap2.datadoghq.com,ddog-gov.com,us2.ddog-gov.com"
+                datasource="datadoghq.com,us3.datadoghq.com,us5.datadoghq.com,datadoghq.eu,ap1.datadoghq.com,ap2.datadoghq.com,uk1.datadoghq.com,ddog-gov.com,us2.ddog-gov.com"
                 default="datadoghq.com"
                 required="true"
             />

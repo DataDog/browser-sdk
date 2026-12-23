@@ -6,6 +6,7 @@ import { setDatadogRum, runCustomerBeforeSend } from 'c/datadogRumState'
 
 // Shared by every instance of the component, so the SDK is loaded and initialized once per page
 let datadogInitialization
+let failedLoadCount = 0
 let lastStartedUrl
 
 export default class DatadogRum extends NavigationMixin(LightningElement) {
@@ -60,12 +61,23 @@ export default class DatadogRum extends NavigationMixin(LightningElement) {
       return
     }
 
-    datadogInitialization = loadScript(this, datadogRumSdk).then(() => {
-      window.DD_RUM.init(this.buildInitConfiguration())
-      lastStartedUrl = window.location.pathname + window.location.search + window.location.hash
-      window.DD_RUM.startView({ name: lastStartedUrl, url: window.location.href })
-      setDatadogRum(window.DD_RUM)
-    })
+    // `loadScript` caches failures by URL, so a retry needs a different URL
+    const sdkUrl = failedLoadCount === 0 ? datadogRumSdk : `${datadogRumSdk}?retry=${failedLoadCount}`
+
+    datadogInitialization = loadScript(this, sdkUrl).then(
+      () => {
+        window.DD_RUM.init(this.buildInitConfiguration())
+        lastStartedUrl = window.location.pathname + window.location.search + window.location.hash
+        window.DD_RUM.startView({ name: lastStartedUrl, url: window.location.href })
+        setDatadogRum(window.DD_RUM)
+      },
+      (error) => {
+        // Retried on the next navigation
+        failedLoadCount += 1
+        datadogInitialization = undefined
+        console.error('Datadog RUM: failed to load the SDK.', error)
+      }
+    )
   }
 
   buildInitConfiguration() {

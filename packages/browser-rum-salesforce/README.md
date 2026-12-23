@@ -10,6 +10,10 @@ It contains:
 
 The intake CSP Trusted Site is not part of the package: admins add it after installing, for their Datadog site.
 
+## Limitations
+
+The SDK can only be initialized once per page load. If the org enables "Seamless App Switching" (User Interface settings), users switch between Lightning apps without a page load, so RUM keeps the configuration of the first app. In that case, use the same Application ID in all the apps.
+
 ## Build
 
 ```sh
