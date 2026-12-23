@@ -158,7 +158,7 @@ test.describe('telemetry', () => {
         window.DD_RUM!.addAction('initial-action')
         window.DD_RUM!.setTrackingConsent('not-granted')
         window.DD_RUM!.addAction('post-revocation-action')
-        window.DD_RUM!.getAccount()
+        window.DD_RUM!.getAccountInfo()
       })
 
       await flushEvents()
