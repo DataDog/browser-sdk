@@ -21,12 +21,12 @@ describe('longTaskHistory', () => {
       expect(history).toBeDefined()
     })
 
-    it('should add long task IDs to history when RAW_RUM_EVENT_COLLECTED is triggered with long_task event', () => {
+    it('should add long task IDs to history when RAW_RUM_EVENT_ASSEMBLED is triggered with long_task event', () => {
       const history = createLongTaskHistory(lifeCycle)
 
       const startClocks = relativeToClocks(10 as RelativeTime)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.LONG_TASK, {
           long_task: {
             id: 'long-task-123',
@@ -50,7 +50,7 @@ describe('longTaskHistory', () => {
     it('should not add events to history for non-long_task events', () => {
       const history = createLongTaskHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VIEW, {
           view: {
             id: 'view-123',
@@ -67,7 +67,7 @@ describe('longTaskHistory', () => {
     it('should store multiple long task IDs with their time ranges', () => {
       const history = createLongTaskHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.LONG_TASK, {
           long_task: {
             id: 'long-task-1',
@@ -78,7 +78,7 @@ describe('longTaskHistory', () => {
         domainContext: fakeDomainContext,
       })
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.LONG_TASK, {
           long_task: {
             id: 'long-task-2',
@@ -104,7 +104,7 @@ describe('longTaskHistory', () => {
     it('should handle overlapping long task time ranges', () => {
       const history = createLongTaskHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.LONG_TASK, {
           long_task: {
             id: 'long-task-1',
@@ -115,7 +115,7 @@ describe('longTaskHistory', () => {
         domainContext: fakeDomainContext,
       })
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.LONG_TASK, {
           long_task: {
             id: 'long-task-2',

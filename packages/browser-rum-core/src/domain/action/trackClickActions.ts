@@ -322,7 +322,8 @@ function newClick(
   getUserActivity: () => UserActivity,
   clickActionBase: ClickActionBase,
   ignore: FrustrationIgnore,
-  startEvent: MouseEventOnElement
+  startEvent: MouseEventOnElement,
+  notifyStart = true
 ) {
   const clickKey = generateUUID()
   const startClocks = relativeToClocks(startEvent.timeStamp)
@@ -331,7 +332,9 @@ function newClick(
     isChildEvent: isActionChildEvent,
   })
 
-  lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, startedClickAction)
+  if (notifyStart) {
+    lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, startedClickAction)
+  }
 
   let status = ClickStatus.ONGOING
   let actionTrackerFinishedEvent: StoppedEvent<ClickActionBase> | DiscardedEvent<ClickActionBase> | undefined
@@ -375,7 +378,7 @@ function newClick(
 
     isStopped: () => status === ClickStatus.STOPPED || status === ClickStatus.FINALIZED,
 
-    clone: () => newClick(lifeCycle, actionTracker, getUserActivity, clickActionBase, ignore, startEvent),
+    clone: () => newClick(lifeCycle, actionTracker, getUserActivity, clickActionBase, ignore, startEvent, false),
 
     validate: (domEvents?: Event[]) => {
       stop()
@@ -384,6 +387,10 @@ function newClick(
       }
 
       if (!actionTrackerFinishedEvent) {
+        if (notifyStart) {
+          lifeCycle.notify(LifeCycleEventType.ACTION_DISCARDED, { id: startedClickAction.id })
+        }
+        status = ClickStatus.FINALIZED
         return
       }
 
@@ -400,8 +407,12 @@ function newClick(
     },
 
     discard: () => {
+      const wasFinalized = status === ClickStatus.FINALIZED
       stop()
       status = ClickStatus.FINALIZED
+      if (notifyStart && !wasFinalized) {
+        lifeCycle.notify(LifeCycleEventType.ACTION_DISCARDED, { id: startedClickAction.id })
+      }
     },
   }
 }
