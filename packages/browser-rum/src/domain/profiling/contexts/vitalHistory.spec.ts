@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
+import { clocksNow, type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
+import { CLEAR_OLD_VALUES_INTERVAL } from '@datadog/browser-core'
+import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import { LifeCycle, LifeCycleEventType, RumEventType, VitalType } from '@datadog/browser-rum-core'
 import { createRawRumEvent } from '@datadog/browser-rum-core/test'
-import { createVitalHistory } from './vitalHistory'
+import { VITAL_ID_HISTORY_TIME_OUT_DELAY, createVitalHistory } from './vitalHistory'
 
 describe('vitalHistory', () => {
   let lifeCycle: LifeCycle
@@ -336,6 +338,28 @@ describe('vitalHistory', () => {
 
       expect(key1?.duration).toBe(40 as Duration)
       expect(key2?.duration).toBe(60 as Duration)
+    })
+
+    it('should expire closed vitals after VITAL_ID_HISTORY_TIME_OUT_DELAY', () => {
+      const clock = mockClock()
+      const history = createVitalHistory(lifeCycle)
+      registerCleanupTask(() => history.stop())
+      const startClocks = clocksNow()
+
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+        rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
+          vital: { id: 'vital-1', name: 'vital-name' },
+        }),
+        startClocks,
+        duration: 20 as Duration,
+        domainContext: fakeDomainContext,
+      })
+
+      expect(history.findAll(startClocks.relative, 20 as Duration)).toHaveLength(1)
+
+      clock.tick(20 + VITAL_ID_HISTORY_TIME_OUT_DELAY + CLEAR_OLD_VALUES_INTERVAL)
+
+      expect(history.findAll(startClocks.relative, 20 as Duration)).toEqual([])
     })
   })
 })
