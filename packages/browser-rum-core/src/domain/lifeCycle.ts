@@ -7,9 +7,6 @@ import type { RawRumEvent, AssembledRumEvent } from '../rawRumEvent.types'
 import type { RequestCompleteEvent, RequestStartEvent } from './requestCollection'
 import type { AutoAction } from './action/actionCollection'
 import type { ViewEvent, ViewCreatedEvent, ViewEndedEvent, BeforeViewUpdateEvent } from './view/trackViews'
-import type { DurationVitalStart } from './vital/vitalCollection'
-import type { TrackedEventData } from './eventTracker'
-import type { ActionEventData } from './action/trackManualActions'
 import type { SessionExpiredEvent } from './session/session.types'
 
 export const enum LifeCycleEventType {
@@ -39,10 +36,11 @@ export const enum LifeCycleEventType {
   SESSION_RENEWED,
   PREPARE_URGENT_FLUSH,
   RAW_RUM_EVENT_COLLECTED,
+  // Notified with the raw event data once the event passed the assemble hooks, beforeSend and the
+  // rate limiter, i.e. when it is actually sent
+  RAW_RUM_EVENT_ASSEMBLED,
   RUM_EVENT_COLLECTED,
   RAW_ERROR_COLLECTED,
-  ACTION_STARTED,
-  DURATION_VITAL_STARTED,
   MANUAL_RESOURCE_STARTED,
   MANUAL_RESOURCE_ENDED,
 }
@@ -61,7 +59,6 @@ export const enum LifeCycleEventType {
 // * https://github.com/DataDog/browser-sdk/issues/2208
 // * https://github.com/microsoft/TypeScript/issues/54152
 declare const LifeCycleEventTypeAsConst: {
-  ACTION_STARTED: LifeCycleEventType.ACTION_STARTED
   AUTO_ACTION_COMPLETED: LifeCycleEventType.AUTO_ACTION_COMPLETED
   BEFORE_VIEW_CREATED: LifeCycleEventType.BEFORE_VIEW_CREATED
   VIEW_CREATED: LifeCycleEventType.VIEW_CREATED
@@ -75,9 +72,9 @@ declare const LifeCycleEventTypeAsConst: {
   SESSION_RENEWED: LifeCycleEventType.SESSION_RENEWED
   PREPARE_URGENT_FLUSH: LifeCycleEventType.PREPARE_URGENT_FLUSH
   RAW_RUM_EVENT_COLLECTED: LifeCycleEventType.RAW_RUM_EVENT_COLLECTED
+  RAW_RUM_EVENT_ASSEMBLED: LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED
   RUM_EVENT_COLLECTED: LifeCycleEventType.RUM_EVENT_COLLECTED
   RAW_ERROR_COLLECTED: LifeCycleEventType.RAW_ERROR_COLLECTED
-  DURATION_VITAL_STARTED: LifeCycleEventType.DURATION_VITAL_STARTED
   MANUAL_RESOURCE_STARTED: LifeCycleEventType.MANUAL_RESOURCE_STARTED
   MANUAL_RESOURCE_ENDED: LifeCycleEventType.MANUAL_RESOURCE_ENDED
 }
@@ -85,7 +82,6 @@ declare const LifeCycleEventTypeAsConst: {
 // Note: this interface needs to be exported even if it is not used outside of this module, else TS
 // fails to build the rum-core package with error TS4058
 export interface LifeCycleEventMap {
-  [LifeCycleEventTypeAsConst.ACTION_STARTED]: TrackedEventData<ActionEventData>
   [LifeCycleEventTypeAsConst.AUTO_ACTION_COMPLETED]: AutoAction
   [LifeCycleEventTypeAsConst.BEFORE_VIEW_CREATED]: ViewCreatedEvent
   [LifeCycleEventTypeAsConst.VIEW_CREATED]: ViewCreatedEvent
@@ -99,12 +95,12 @@ export interface LifeCycleEventMap {
   [LifeCycleEventTypeAsConst.SESSION_RENEWED]: void
   [LifeCycleEventTypeAsConst.PREPARE_URGENT_FLUSH]: UrgentFlushReason
   [LifeCycleEventTypeAsConst.RAW_RUM_EVENT_COLLECTED]: RawRumEventCollectedData
+  [LifeCycleEventTypeAsConst.RAW_RUM_EVENT_ASSEMBLED]: RawRumEventCollectedData
   [LifeCycleEventTypeAsConst.RUM_EVENT_COLLECTED]: AssembledRumEvent
   [LifeCycleEventTypeAsConst.RAW_ERROR_COLLECTED]: {
     error: RawError
     customerContext?: Context
   }
-  [LifeCycleEventTypeAsConst.DURATION_VITAL_STARTED]: DurationVitalStart
   [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_STARTED]: { id: string; includeInActivity: boolean }
   [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_ENDED]: { id: string }
 }

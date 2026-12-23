@@ -8,7 +8,7 @@ import { collectAndValidateRawRumEvents, mockPageStateHistory } from '../../../t
 import type { RawRumEvent, RawRumVitalEvent } from '../../rawRumEvent.types'
 import { VitalType, RumEventType } from '../../rawRumEvent.types'
 import type { RawRumEventCollectedData } from '../lifeCycle'
-import { LifeCycle, LifeCycleEventType } from '../lifeCycle'
+import { LifeCycle } from '../lifeCycle'
 import { startVitalCollection } from './vitalCollection'
 
 const pageStateHistory = mockPageStateHistory()
@@ -238,13 +238,14 @@ describe('vitalCollection', () => {
       )
     })
 
-    it('should notify lifecycle with vital started event when starting a duration vital', () => {
-      const subscriberSpy = vi.fn()
-      lifeCycle.subscribe(LifeCycleEventType.DURATION_VITAL_STARTED, subscriberSpy)
-
+    it('should expose the duration vitals started but not stopped yet', () => {
       vitalCollection.startDurationVital('foo')
+      vitalCollection.startDurationVital('bar')
+      vitalCollection.stopDurationVital('bar')
 
-      expect(subscriberSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'foo' }))
+      expect(vitalCollection.getActiveVitals()).toEqual([
+        expect.objectContaining({ id: expect.any(String), data: expect.objectContaining({ name: 'foo' }) }),
+      ])
     })
   })
 

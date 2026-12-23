@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { noop } from '@datadog/js-core/util'
 import { type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
 import { LifeCycle, LifeCycleEventType, RumEventType } from '@datadog/browser-rum-core'
 import { createRawRumEvent } from '@datadog/browser-rum-core/test'
@@ -22,11 +21,11 @@ describe('actionHistory', () => {
       expect(history).toBeDefined()
     })
 
-    it('should add action information to history when RAW_RUM_EVENT_COLLECTED is triggered with action event', () => {
+    it('should add action information to history when RAW_RUM_EVENT_ASSEMBLED is triggered with action event', () => {
       const history = createActionHistory(lifeCycle)
       const startClocks = relativeToClocks(10 as RelativeTime)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
           action: {
             id: 'action-123',
@@ -52,7 +51,7 @@ describe('actionHistory', () => {
       const history = createActionHistory(lifeCycle)
       const startClocks = relativeToClocks(10 as RelativeTime)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
           action: {
             id: 'instant-action',
@@ -76,7 +75,7 @@ describe('actionHistory', () => {
     it('should not add events to history for non-action events', () => {
       const history = createActionHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VIEW, {
           view: {
             id: 'view-123',
@@ -93,7 +92,7 @@ describe('actionHistory', () => {
     it('should store multiple action IDs with their time ranges', () => {
       const history = createActionHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
           action: {
             id: 'action-1',
@@ -105,7 +104,7 @@ describe('actionHistory', () => {
         domainContext: fakeDomainContext,
       })
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
           action: {
             id: 'action-2',
@@ -128,7 +127,7 @@ describe('actionHistory', () => {
     it('should handle overlapping action time ranges', () => {
       const history = createActionHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
           action: {
             id: 'action-1',
@@ -140,7 +139,7 @@ describe('actionHistory', () => {
         domainContext: fakeDomainContext,
       })
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
           action: {
             id: 'action-2',
@@ -158,132 +157,36 @@ describe('actionHistory', () => {
       ])
     })
 
-    it('should add a action to the history with duration 0 when ACTION_STARTED is triggered', () => {
+    it('should not keep any action open, so it does not match the following profiles', () => {
       const history = createActionHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, {
-        key: 'action-1',
-        id: 'action-1',
-        data: { name: 'action-1' },
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
+        rawRumEvent: createRawRumEvent(RumEventType.ACTION, { action: { id: 'action-1' } }),
         startClocks: relativeToClocks(10 as RelativeTime),
-        historyEntry: {
-          startTime: 10 as RelativeTime,
-          endTime: 10 as RelativeTime,
-          value: 'action-1',
-          remove: noop,
-          close: noop,
-        },
+        duration: 20 as Duration,
+        domainContext: fakeDomainContext,
+      })
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
+        rawRumEvent: createRawRumEvent(RumEventType.ACTION, { action: { id: 'instant-action' } }),
+        startClocks: relativeToClocks(40 as RelativeTime),
+        duration: undefined,
+        domainContext: fakeDomainContext,
       })
 
-      const matchingActions = history.findAll(10 as RelativeTime, 10 as RelativeTime)
-
-      expect(matchingActions[0].id).toEqual('action-1')
-      expect(matchingActions[0].duration).toBeUndefined()
+      expect(history.findAll(100 as RelativeTime, 60 as Duration)).toEqual([])
     })
 
-    it('should add a action to the history when ACTION_STARTED is triggered, and close it when RAW_RUM_EVENT_COLLECTED is triggered', () => {
+    it('should not store actions that were not sent', () => {
       const history = createActionHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, {
-        key: 'action-1',
-        id: 'action-1',
-        data: { name: 'action-1' },
-        startClocks: relativeToClocks(10 as RelativeTime),
-        historyEntry: {
-          startTime: 10 as RelativeTime,
-          endTime: 10 as RelativeTime,
-          value: 'action-1',
-          remove: noop,
-          close: noop,
-        },
-      })
-
-      expect(history.findAll(10 as RelativeTime, 10 as RelativeTime).map((action) => action.id)).toEqual(['action-1'])
-
       lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
-        rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
-          action: {
-            id: 'action-1',
-            duration: 20 as Duration,
-          },
-        }),
+        rawRumEvent: createRawRumEvent(RumEventType.ACTION, { action: { id: 'dropped-action' } }),
         startClocks: relativeToClocks(10 as RelativeTime),
         duration: 20 as Duration,
         domainContext: fakeDomainContext,
       })
 
-      const matchingActions = history.findAll(10 as RelativeTime, 30 as RelativeTime)
-
-      expect(matchingActions[0].id).toEqual('action-1')
-      expect(matchingActions[0].duration).toEqual(20 as Duration)
-    })
-
-    it('should be able to handle multiple actions being started and stopped', () => {
-      const history = createActionHistory(lifeCycle)
-
-      lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, {
-        key: 'action-1',
-        id: 'action-1',
-        data: { name: 'action-1' },
-        startClocks: relativeToClocks(10 as RelativeTime),
-        historyEntry: {
-          startTime: 10 as RelativeTime,
-          endTime: 10 as RelativeTime,
-          value: 'action-1',
-          remove: noop,
-          close: noop,
-        },
-      })
-
-      lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, {
-        key: 'action-2',
-        id: 'action-2',
-        data: { name: 'action-2' },
-        startClocks: relativeToClocks(10 as RelativeTime),
-        historyEntry: {
-          startTime: 10 as RelativeTime,
-          endTime: 10 as RelativeTime,
-          value: 'action-2',
-          remove: noop,
-          close: noop,
-        },
-      })
-
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
-        rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
-          action: {
-            id: 'action-2',
-            duration: 20 as Duration,
-          },
-        }),
-        startClocks: relativeToClocks(10 as RelativeTime),
-        duration: 20 as Duration,
-        domainContext: fakeDomainContext,
-      })
-
-      let matchingActions = history.findAll(10 as RelativeTime, 30 as RelativeTime)
-
-      expect(matchingActions.map((action) => action.id)).toEqual(['action-2', 'action-1'])
-
-      expect(matchingActions.map((action) => action.duration)).toEqual([20 as Duration, undefined])
-
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
-        rawRumEvent: createRawRumEvent(RumEventType.ACTION, {
-          action: {
-            id: 'action-1',
-            duration: 20 as Duration,
-          },
-        }),
-        startClocks: relativeToClocks(10 as RelativeTime),
-        duration: 20 as Duration,
-        domainContext: fakeDomainContext,
-      })
-
-      matchingActions = history.findAll(10 as RelativeTime, 30 as RelativeTime)
-
-      expect(matchingActions.map((action) => action.id)).toEqual(['action-2', 'action-1'])
-
-      expect(matchingActions.map((action) => action.duration)).toEqual([20 as Duration, 20 as Duration])
+      expect(history.findAll(0 as RelativeTime, 60 as Duration)).toEqual([])
     })
   })
 })

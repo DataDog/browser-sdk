@@ -1,4 +1,11 @@
-import type { Hooks, LifeCycle, ProfilerApi, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
+import type {
+  ActiveEvents,
+  Hooks,
+  LifeCycle,
+  ProfilerApi,
+  RumConfiguration,
+  ViewHistory,
+} from '@datadog/browser-rum-core'
 import type { DeflateEncoderStreamId, Encoder, SessionContext, SessionManager } from '@datadog/browser-core'
 import {
   BridgeCapability,
@@ -24,7 +31,8 @@ export function makeProfilerApi(): ProfilerApi {
     configuration: RumConfiguration,
     sessionManager: SessionManager,
     viewHistory: ViewHistory,
-    createEncoder: (streamId: DeflateEncoderStreamId) => Encoder
+    createEncoder: (streamId: DeflateEncoderStreamId) => Encoder,
+    activeEvents: ActiveEvents
   ) {
     const session = sessionManager.findTrackedSession() // Check if the session is tracked.
 
@@ -70,7 +78,8 @@ export function makeProfilerApi(): ProfilerApi {
           sessionManager,
           profilingContextManager,
           createEncoder,
-          viewHistory
+          viewHistory,
+          activeEvents
         )
         profiler.start()
       })

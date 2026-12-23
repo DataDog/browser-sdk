@@ -1,10 +1,12 @@
-import type { ClocksState, Duration } from '@datadog/js-core/time'
-import { elapsed, addDuration } from '@datadog/js-core/time'
+import type { ClocksState, Duration, RelativeTime } from '@datadog/js-core/time'
+import { elapsed, addDuration, relativeNow } from '@datadog/js-core/time'
 import { createValueHistory, SESSION_TIME_OUT_DELAY } from '@datadog/browser-core'
 import type { LifeCycle } from '@datadog/browser-rum-core'
 import { LifeCycleEventType, VitalType } from '@datadog/browser-rum-core'
 
 export const VITAL_ID_HISTORY_TIME_OUT_DELAY = SESSION_TIME_OUT_DELAY
+// Bound the operations started but never ended (e.g. the customer never calls succeedOperation)
+export const MAX_OPEN_OPERATIONS = 100
 
 export interface VitalContext {
   id: string
@@ -15,96 +17,80 @@ export interface VitalContext {
   startClocks: ClocksState
 }
 
+/**
+ * History of the completed vitals that were sent, plus the operations whose start step was sent
+ * but not their end step yet. Duration vitals still running when a profile ends are read from
+ * their tracker (see profileAssembly).
+ */
 export function createVitalHistory(lifeCycle: LifeCycle) {
   const history = createValueHistory<VitalContext>({
     expireDelay: VITAL_ID_HISTORY_TIME_OUT_DELAY,
   })
+  // For operation step vitals, we only tag profiles with the start step's id: keep the start step
+  // until its end step arrives, keyed by name and operation key.
+  const openOperations = new Map<string, VitalContext>()
 
-  lifeCycle.subscribe(LifeCycleEventType.DURATION_VITAL_STARTED, (vitalStart) => {
-    history.add(
-      {
-        id: vitalStart.id,
-        type: VitalType.DURATION,
-        startClocks: vitalStart.startClocks,
-        duration: undefined,
-        label: vitalStart.name,
-      },
-      vitalStart.startClocks.relative
-    )
-  })
-
-  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, ({ rawRumEvent, startClocks, duration }) => {
-    if (rawRumEvent.type !== 'vital') {
-      return
-    }
-
-    if (rawRumEvent.vital.type === VitalType.WEBSOCKET) {
+  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, ({ rawRumEvent, startClocks, duration }) => {
+    if (rawRumEvent.type !== 'vital' || rawRumEvent.vital.type === VitalType.WEBSOCKET) {
       return
     }
 
     const vital = rawRumEvent.vital
 
-    // For operation step vitals, we only tag profiles with the start step's id.
-    // This means that if we receive an end step vital, we need to look for the
-    // corresponding start one and update its duration. If we receive a start step vital
-    // however, we just store it and wait for the end step.
     if (vital.type === VitalType.OPERATION_STEP) {
+      // An undefined operation key and an empty one are different keys
+      const key = JSON.stringify([vital.name, vital.operation_key])
       if (vital.step_type === 'start') {
-        history.add(
-          {
-            id: vital.id,
-            type: vital.type,
-            operationKey: vital.operation_key,
-            startClocks,
-            label: vital.name,
-          },
-          startClocks.relative
-        )
-      } else if (vital.step_type === 'end') {
-        const historyEntry = history
-          .findAllEntries()
-          .find(
-            (entry) =>
-              entry.value.type === VitalType.OPERATION_STEP &&
-              entry.value.label === vital.name &&
-              entry.value.operationKey === vital.operation_key
-          )
-
-        if (!historyEntry) {
-          return
+        // A new start step with the same name and key replaces the previous one, which can't be
+        // ended anymore
+        openOperations.delete(key)
+        if (openOperations.size >= MAX_OPEN_OPERATIONS) {
+          openOperations.delete(openOperations.keys().next().value!)
         }
-
-        historyEntry.value.duration = elapsed(historyEntry.value.startClocks.relative, startClocks.relative)
-        historyEntry.close(startClocks.relative)
-      }
-
-      return
-    }
-
-    // All the other vital types are handled normally (i.e. stored in the
-    // history and tagged on the profiles)
-    const historyEntry = history.getEntries(startClocks.relative).find((entry) => entry.value.id === vital.id)
-
-    if (historyEntry) {
-      historyEntry.value.duration = duration!
-      historyEntry.close(addDuration(startClocks.relative, duration!))
-      return
-    }
-
-    history
-      .add(
-        {
+        openOperations.set(key, {
           id: vital.id,
           type: vital.type,
           operationKey: vital.operation_key,
           startClocks,
-          duration,
           label: vital.name,
-        },
-        startClocks.relative
-      )
-      .close(addDuration(startClocks.relative, duration!))
+        })
+      } else if (vital.step_type === 'end') {
+        const start = openOperations.get(key)
+        if (start) {
+          openOperations.delete(key)
+          addCompletedVital(start, elapsed(start.startClocks.relative, startClocks.relative))
+        }
+      }
+      return
+    }
+
+    addCompletedVital(
+      { id: vital.id, type: vital.type, operationKey: vital.operation_key, startClocks, label: vital.name },
+      duration!
+    )
   })
 
-  return history
+  function addCompletedVital(vital: VitalContext, duration: Duration) {
+    const endTime = addDuration(vital.startClocks.relative, duration)
+    // addDurationVital accepts any duration from the customer: never store an entry that can't expire
+    if (isFinite(endTime)) {
+      history.add({ ...vital, duration }, vital.startClocks.relative).close(endTime)
+    }
+  }
+
+  return {
+    findAll(startTime: RelativeTime, duration: Duration): VitalContext[] {
+      const endTime = addDuration(startTime, duration)
+      const runningOperations: VitalContext[] = []
+      openOperations.forEach((operation, key) => {
+        // A session can't last longer than SESSION_TIME_OUT_DELAY: such an operation was abandoned
+        if (elapsed(operation.startClocks.relative, relativeNow()) > SESSION_TIME_OUT_DELAY) {
+          openOperations.delete(key)
+        } else if (operation.startClocks.relative <= endTime) {
+          runningOperations.push(operation)
+        }
+      })
+      return history.findAll(startTime, duration).concat(runningOperations)
+    },
+  }
 }

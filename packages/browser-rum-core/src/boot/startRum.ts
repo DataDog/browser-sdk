@@ -258,6 +258,10 @@ export function startRumEventCollection(
     stopDurationVital: vitalCollection.stopDurationVital,
     addDurationVital: vitalCollection.addDurationVital,
     addOperationStepVital: vitalCollection.addOperationStepVital,
+    activeEvents: {
+      actions: actionCollection.getActiveActions,
+      vitals: vitalCollection.getActiveVitals,
+    },
     globalContext,
     userContext,
     accountContext,

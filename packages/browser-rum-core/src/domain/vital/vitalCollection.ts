@@ -136,11 +136,10 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
     options: DurationVitalOptions & { handlingStack?: string } = {},
     startClocks = clocksNow()
   ) {
-    const { id } = vitalTracker.start(options.vitalKey ?? name, startClocks, {
+    vitalTracker.start(options.vitalKey ?? name, startClocks, {
       name,
       ...options,
     })
-    lifeCycle.notify(LifeCycleEventType.DURATION_VITAL_STARTED, { id, name, startClocks, ...options })
   }
 
   function stopDurationVital(name: string, options: DurationVitalOptions = {}, stopClocks = clocksNow()) {
@@ -158,6 +157,7 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
     addDurationVital,
     startDurationVital,
     stopDurationVital,
+    getActiveVitals: vitalTracker.getActive,
   }
 }
 

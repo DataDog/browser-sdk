@@ -859,6 +859,56 @@ describe('rum assembly', () => {
     })
   })
 
+  describe('RAW_RUM_EVENT_ASSEMBLED', () => {
+    function subscribeToAssembledEvents(lifeCycle: LifeCycle) {
+      const assembledSpy = vi.fn()
+      const subscription = lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, assembledSpy)
+      registerCleanupTask(() => subscription.unsubscribe())
+      return assembledSpy
+    }
+
+    it('is notified with the raw event data of sent events', () => {
+      const { lifeCycle } = setupAssemblyTestWithDefaults()
+      const assembledSpy = subscribeToAssembledEvents(lifeCycle)
+      const rawRumEvent = createRawRumEvent(RumEventType.ACTION)
+
+      notifyRawRumEvent(lifeCycle, { rawRumEvent })
+
+      expect(assembledSpy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ rawRumEvent }))
+    })
+
+    it('is not notified for events dismissed by beforeSend', () => {
+      const { lifeCycle } = setupAssemblyTestWithDefaults({
+        partialConfiguration: { beforeSend: () => false },
+      })
+      const assembledSpy = subscribeToAssembledEvents(lifeCycle)
+
+      notifyRawRumEvent(lifeCycle, { rawRumEvent: createRawRumEvent(RumEventType.ACTION) })
+
+      expect(assembledSpy).not.toHaveBeenCalled()
+    })
+
+    it('is not notified for events over the rate limit', () => {
+      const { lifeCycle } = setupAssemblyTestWithDefaults({ eventRateLimit: 1 })
+      const assembledSpy = subscribeToAssembledEvents(lifeCycle)
+
+      notifyRawRumEvent(lifeCycle, { rawRumEvent: createRawRumEvent(RumEventType.ACTION) })
+      notifyRawRumEvent(lifeCycle, { rawRumEvent: createRawRumEvent(RumEventType.ACTION) })
+
+      expect(assembledSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('is not notified for events discarded by an assemble hook', () => {
+      const { lifeCycle, hooks } = setupAssemblyTestWithDefaults()
+      hooks.assembleEvent.register(() => DISCARDED)
+      const assembledSpy = subscribeToAssembledEvents(lifeCycle)
+
+      notifyRawRumEvent(lifeCycle, { rawRumEvent: createRawRumEvent(RumEventType.ACTION) })
+
+      expect(assembledSpy).not.toHaveBeenCalled()
+    })
+  })
+
   describe('event generation condition', () => {
     it('when tracked, it should generate event', () => {
       const { lifeCycle, serverRumEvents } = setupAssemblyTestWithDefaults()
