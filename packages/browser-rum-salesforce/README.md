@@ -12,7 +12,7 @@ The intake CSP Trusted Site is not part of the package: admins add it after inst
 
 ## Limitations
 
-The SDK can only be initialized once per page load. If the org enables "Seamless App Switching" (User Interface settings), users switch between Lightning apps without a page load, so RUM keeps the configuration of the first app. In that case, use the same Application ID in all the apps.
+The SDK can only be initialized once per page load. If the org enables "Seamless App Switching" (User Interface settings), users can switch between Lightning apps without a page load, and RUM keeps the configuration of the app that initialized it. Use the same RUM configuration across apps that switch seamlessly, including the Application ID and action-name privacy settings. If apps need different RUM configurations, require a full page load when switching between them.
 
 ## Build
 
