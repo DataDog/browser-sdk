@@ -400,19 +400,36 @@ deploy-staging:
     - node ./scripts/deploy/deploy.ts staging staging root
     - node ./scripts/deploy/upload-source-maps.ts staging root
 
+# The job sends its own Slack message through CINDY: ⏳ in before_script, then the result in
+# after_script (deployed, failed, or skipped by a cordon). RUNNER_SCRIPT_TIMEOUT ends a slow script
+# before the job timeout, so that after_script still runs and reports it.
+# During a freeze, check-cordons.ts exits with code 75: the job shows orange and its message says
+# which cordon blocks the deploy.
 .deploy-prod-canary:
   stage: deploy:canary
   extends:
     - .base-configuration
+  timeout: 1h
+  variables:
+    # notify-canary.ts lists the commits since the live canary commit
+    GIT_DEPTH: 0
+    RUNNER_SCRIPT_TIMEOUT: 50m
+    RUNNER_AFTER_SCRIPT_TIMEOUT: 5m
+  allow_failure:
+    exit_codes: 75
+  before_script:
+    - yarn
+    - node ./scripts/deploy/notify-canary.ts start || true
   script:
     - export BUILD_MODE=canary
-    - yarn
     # Set OVERRIDE_CORDON=<incident or exception link> to deploy during an approved freeze exception
-    - node ./scripts/deploy/check-cordons.ts --datacenter us1.prod.dog
+    - node ./scripts/deploy/check-cordons.ts --datacenter us1.prod.dog --skip
     - yarn build:bundle
     - node ./scripts/deploy/mark-deployment.ts --env canary --datacenter root
     - node ./scripts/deploy/deploy.ts prod canary root
     - node ./scripts/deploy/upload-source-maps.ts canary root
+  after_script:
+    - node ./scripts/deploy/notify-canary.ts end || true
 
 deploy-prod-canary:
   extends:
@@ -488,16 +505,9 @@ notify-staging-failure:
     - 'MESSAGE_TEXT=":host-red: $CI_PROJECT_NAME main pipeline for <$BUILD_URL|$COMMIT_MESSAGE> failed."'
     - postmessage "#browser-sdk-deploy" "$MESSAGE_TEXT"
 
-notify-prod-canary-success:
-  stage: notify:canary
-  extends:
-    - .prepare_notification
-    - .main
-  script:
-    - 'MESSAGE_TEXT=":rocket: $CI_PROJECT_NAME <$COMMIT_URL|$COMMIT_MESSAGE> deployed to :datadog:."'
-    - postmessage "#browser-sdk-deploy" "$MESSAGE_TEXT"
-    - postmessage "#rum-browser-sdk-ops" "$MESSAGE_TEXT"
-
+# deploy-prod-canary sends the canary deploy messages itself (scripts/deploy/notify-canary.ts).
+# This job also reports the failures of the earlier jobs on main (tests, build): keep it until a
+# catch-all job replaces it.
 notify-prod-canary-failure:
   stage: notify:canary
   extends:
