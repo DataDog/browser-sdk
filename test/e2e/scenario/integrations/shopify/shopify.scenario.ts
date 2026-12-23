@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createTest, createWorker } from '../lib/framework'
+import { createTest, createWorker } from '../../../lib/framework'
 
 // The app pixel runs RUM in a dedicated Web Worker, like Shopify's Web Pixel sandbox. These tests
 // use a local fake sandbox.

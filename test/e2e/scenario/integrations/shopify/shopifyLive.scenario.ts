@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createTest } from '../lib/framework'
+import { createTest } from '../../../lib/framework'
 
 // Skip non chromium browsers because --disable-web-security is chromium-only.
 test.skip(() => test.info().project.name !== 'chromium', 'Shopify dev store is tested on chromium only')

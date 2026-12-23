@@ -37,6 +37,11 @@ async function buildSalesforceLwcUrl(): Promise<string> {
 }
 
 async function buildSalesforceLwcJwtSession(): Promise<SalesforceLwcSession> {
+  // Set for the scratch orgs created by scripts/test-salesforce-package.ts
+  if (process.env.SF_LWC_ACCESS_TOKEN) {
+    return { instanceUrl: getSfLwcInstanceUrl(), accessToken: process.env.SF_LWC_ACCESS_TOKEN }
+  }
+
   const clientId = getSfLwcClientId()
   const instanceUrl = getSfLwcInstanceUrl()
   const jwtPrivateKey = getSfLwcJwtPrivateKey()
