@@ -27,5 +27,5 @@ Deploying the source (without packaging) is enough to try the component in an or
 
 ```sh
 cd packages/browser-rum-salesforce
-yarn sf project deploy start --target-org <alias> --source-dir force-app
+yarn run -T sf project deploy start --target-org <alias> --source-dir force-app
 ```
