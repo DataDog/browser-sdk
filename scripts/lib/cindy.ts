@@ -44,6 +44,9 @@ interface UpdateNotificationResponse {
 
 interface GetNotificationResponse {
   notifications?: Array<{
+    id?: string
+    title?: string
+    descriptions?: Array<{ content?: string }>
     destinationAnnotations?: {
       slack?: {
         /** `externalId` is the timestamp of the Slack message, set once CINDY delivered it. */
@@ -123,6 +126,43 @@ async function waitForDelivery(uuid: string, channelCount: number): Promise<void
     await timeout(DELIVERY_POLL_INTERVAL)
   }
   printWarning(`CINDY notification ${uuid} not delivered to Slack after ${DELIVERY_TIMEOUT / 1000}s`)
+}
+
+export interface FoundNotification {
+  uuid: string
+  title: string
+  descriptions: string[]
+}
+
+/**
+ * Find the notifications of a type sent to a Slack channel, newest first.
+ */
+export async function findNotifications({
+  channel,
+  type,
+}: {
+  channel: string
+  type: string
+}): Promise<FoundNotification[]> {
+  const query = new URLSearchParams({
+    destination: 'slack',
+    annotations: JSON.stringify({ channel_names: [channel] }),
+    'where.clientNotificationType.included': type,
+    'order.field': 'ORDER_BY_FIELD_CREATED_AT',
+    'order.direction': 'ORDER_BY_DIRECTION_DESC',
+  })
+  const { notifications } = await callCindy<GetNotificationResponse>('GET', `/notifications?${query.toString()}`)
+  return (notifications ?? []).flatMap(({ id, title, descriptions }) =>
+    id
+      ? [
+          {
+            uuid: id,
+            title: title ?? '',
+            descriptions: (descriptions ?? []).map((description) => description.content ?? ''),
+          },
+        ]
+      : []
+  )
 }
 
 /**

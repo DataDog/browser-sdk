@@ -90,8 +90,11 @@ function formatCommit({ sha, subject }: CanaryCommit): string {
   return `${escapeSlackText(subject)} ${slackLink(`${REPOSITORY_URL}/commit/${sha}`, sha.slice(0, 7))}`
 }
 
-function formatSkip(cordons: Cordon[], commitCount: number): string {
-  const cordonLines = cordons.map((cordon) => {
+/**
+ * One Slack bullet per cordon: its description, name, author and incident.
+ */
+export function formatCordonLines(cordons: Cordon[]): string[] {
+  return cordons.map((cordon) => {
     const details = [
       `cordon \`${cordon.name}\``,
       cordon.createdBy && `created by ${cordon.createdBy}`,
@@ -101,10 +104,12 @@ function formatSkip(cordons: Cordon[], commitCount: number): string {
       .join(', ')
     return `• *${escapeSlackText(cordon.description || cordon.name)}* (${escapeSlackText(details)})`
   })
+}
 
+function formatSkip(cordons: Cordon[], commitCount: number): string {
   return [
     'An active cordon blocks canary deploys:',
-    ...cordonLines,
+    ...formatCordonLines(cordons),
     `${pluralize(commitCount, 'This PR is', 'These PRs are')} merged but not on canary. The first canary deploy after the freeze includes ${pluralize(commitCount, 'it', 'them')}.`,
   ].join('\n')
 }
