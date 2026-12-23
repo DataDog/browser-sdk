@@ -585,7 +585,7 @@ export interface RumPublicApi extends PublicApi {
    *
    * @category Vital - Operation
    * @param name - Name of the operation
-   * @param options - Options for the operation (operationKey, context, description)
+   * @param options - Options for the operation (operationKey, context, description, stepTime)
    * @example
    * ```ts
    * datadogRum.startOperation('checkout')
@@ -602,7 +602,7 @@ export interface RumPublicApi extends PublicApi {
    *
    * @category Vital - Operation
    * @param name - Name of the operation
-   * @param options - Options for the operation (operationKey, context, description)
+   * @param options - Options for the operation (operationKey, context, description, stepTime)
    */
   succeedOperation: (name: string, options?: OperationOptions) => void
 
@@ -614,7 +614,7 @@ export interface RumPublicApi extends PublicApi {
    * @category Vital - Operation
    * @param name - Name of the operation
    * @param failureReason - Reason for the failure
-   * @param options - Options for the operation (operationKey, context, description)
+   * @param options - Options for the operation (operationKey, context, description, stepTime)
    */
   failOperation: (name: string, failureReason: FailureReason, options?: OperationOptions) => void
 
@@ -624,7 +624,7 @@ export interface RumPublicApi extends PublicApi {
    * @category Vital - Feature Operation
    * @deprecated Use {@link startOperation} instead.
    * @param name - Name of the operation
-   * @param options - Options for the operation (operationKey, context, description)
+   * @param options - Options for the operation (operationKey, context, description, stepTime)
    */
   startFeatureOperation: (name: string, options?: FeatureOperationOptions) => void
 
@@ -634,7 +634,7 @@ export interface RumPublicApi extends PublicApi {
    * @category Vital - Feature Operation
    * @deprecated Use {@link succeedOperation} instead.
    * @param name - Name of the operation
-   * @param options - Options for the operation (operationKey, context, description)
+   * @param options - Options for the operation (operationKey, context, description, stepTime)
    */
   succeedFeatureOperation: (name: string, options?: FeatureOperationOptions) => void
 
@@ -645,7 +645,7 @@ export interface RumPublicApi extends PublicApi {
    * @deprecated Use {@link failOperation} instead.
    * @param name - Name of the operation
    * @param failureReason - Reason for the failure
-   * @param options - Options for the operation (operationKey, context, description)
+   * @param options - Options for the operation (operationKey, context, description, stepTime)
    */
   failFeatureOperation: (name: string, failureReason: FailureReason, options?: FeatureOperationOptions) => void
 
@@ -821,18 +821,27 @@ export function makeRumPublicApi(
     const handlingStack = createHandlingStack('vital')
     callMonitored(() => {
       addTelemetryUsage({ feature: 'add-operation-step-vital', action_type: 'start' })
-      strategy.addOperationStepVital(name, 'start', { ...options, handlingStack })
+      const { stepTime, ...operationOptions } = options || {}
+      strategy.addOperationStepVital(
+        name,
+        'start',
+        { ...operationOptions, handlingStack },
+        undefined,
+        toOperationStepClocks(stepTime)
+      )
     })
   }
 
   const succeedOperation: RumPublicApi['succeedOperation'] = monitor((name, options) => {
     addTelemetryUsage({ feature: 'add-operation-step-vital', action_type: 'succeed' })
-    strategy.addOperationStepVital(name, 'end', options)
+    const { stepTime, ...operationOptions } = options || {}
+    strategy.addOperationStepVital(name, 'end', operationOptions, undefined, toOperationStepClocks(stepTime))
   })
 
   const failOperation: RumPublicApi['failOperation'] = monitor((name, failureReason, options) => {
     addTelemetryUsage({ feature: 'add-operation-step-vital', action_type: 'fail' })
-    strategy.addOperationStepVital(name, 'end', options, failureReason)
+    const { stepTime, ...operationOptions } = options || {}
+    strategy.addOperationStepVital(name, 'end', operationOptions, failureReason, toOperationStepClocks(stepTime))
   })
 
   const rumPublicApi: RumPublicApi = makePublicApi<RumPublicApi>({
@@ -1171,4 +1180,8 @@ function createPostStartStrategy(preStartStrategy: Strategy, startRumResult: Sta
     userContext: startRumResult.userContext,
     accountContext: startRumResult.accountContext,
   }
+}
+
+function toOperationStepClocks(stepTime: number | undefined) {
+  return stepTime === undefined ? clocksNow() : timeStampToClocks(stepTime as TimeStamp)
 }
