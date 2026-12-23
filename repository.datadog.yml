@@ -31,7 +31,7 @@ schema-version: v1
 kind: buildimpactanalysis
 team: ci-platforms
 enabled_strategies:
-  - yarn_berry_strategy
+  - js_workspaces_strategy
 preprocess: true
 ---
 schema-version: v2
