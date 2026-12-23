@@ -14,7 +14,7 @@ The intake CSP Trusted Site is not part of the package: admins add it after inst
 
 ```sh
 BUILD_MODE=release yarn workspace @datadog/browser-rum build:bundle
-cp packages/browser-rum/bundle/datadog-rum-salesforce.js salesforce-package/force-app/main/default/staticresources/datadog_rum_sdk.js
+cp packages/browser-rum/bundle/datadog-rum-salesforce.js packages/browser-rum-salesforce/force-app/main/default/staticresources/datadog_rum_sdk.js
 ```
 
 ## Deploy the source to a sandbox
@@ -22,6 +22,6 @@ cp packages/browser-rum/bundle/datadog-rum-salesforce.js salesforce-package/forc
 Deploying the source (without packaging) is enough to try the component in an org:
 
 ```sh
-cd salesforce-package
+cd packages/browser-rum-salesforce
 yarn sf project deploy start --target-org <alias> --source-dir force-app
 ```

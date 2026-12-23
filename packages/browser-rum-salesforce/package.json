@@ -1,0 +1,12 @@
+{
+  "name": "@datadog/browser-rum-salesforce",
+  "private": true,
+  "license": "Apache-2.0",
+  "files": [
+    "force-app",
+    "sfdx-project.json*"
+  ],
+  "volta": {
+    "extends": "../../package.json"
+  }
+}
