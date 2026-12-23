@@ -153,6 +153,28 @@ describe('eventTracker', () => {
     })
   })
 
+  describe('getActive', () => {
+    it('should return the events started but not stopped, discarded or replaced', () => {
+      tracker.start('stopped', clocksNow(), { value: 'stopped' })
+      tracker.stop('stopped', clocksNow())
+      tracker.start('discarded', clocksNow(), { value: 'discarded' })
+      tracker.discard('discarded')
+      tracker.start('replaced', clocksNow(), { value: 'replaced-1' })
+      const replacing = tracker.start('replaced', clocksNow(), { value: 'replaced-2' })
+      const active = tracker.start('active', clocksNow(), { value: 'active' })
+
+      expect(tracker.getActive().map(({ id }) => id)).toEqual([replacing.id, active.id])
+    })
+
+    it('should return no event after a session renewal', () => {
+      tracker.start('key1', clocksNow(), { value: 'data' })
+
+      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+
+      expect(tracker.getActive()).toEqual([])
+    })
+  })
+
   describe('stopAll', () => {
     it('should clear all events', () => {
       const startClocks = clocksNow()

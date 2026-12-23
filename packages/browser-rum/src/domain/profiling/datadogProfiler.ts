@@ -7,7 +7,7 @@ import type { SessionManager, DeflateEncoderStreamId, Encoder } from '@datadog/b
 import { canUseEventBridge, display, isSampled, correctedChildSampleRate } from '@datadog/browser-core'
 import { monitorError } from '@datadog/js-core/monitor'
 
-import type { LifeCycle, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
+import type { ActiveEvents, LifeCycle, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
 import { LifeCycleEventType } from '@datadog/browser-rum-core'
 import type { RumProfilerInstance, RumProfilerRunningInstance, RUMProfiler, RUMProfilerConfiguration } from './types'
 import type { ProfilingContextManager } from './profilingContext'
@@ -32,6 +32,7 @@ export function createRumProfiler(
   profilingContextManager: ProfilingContextManager,
   createEncoder: (streamId: DeflateEncoderStreamId) => Encoder,
   viewHistory: ViewHistory,
+  activeEvents: ActiveEvents,
   profilerConfiguration: RUMProfilerConfiguration = DEFAULT_RUM_PROFILER_CONFIGURATION
 ): RUMProfiler {
   const emitPayload = canUseEventBridge()
@@ -41,6 +42,7 @@ export function createRumProfiler(
     configuration,
     lifeCycle,
     viewHistory,
+    activeEvents,
     profilerConfiguration,
     emitPayload
   )
@@ -240,11 +242,14 @@ export function createRumProfiler(
 
     const { startClocks, sessionId } = runningInstance
     const endClocks = clocksNow()
+    // Capture the running actions and vitals now: their trackers drop them on session renewal, which
+    // can happen before the trace is available
+    const activeContext = assemble ? profileAssembly.captureActiveContext(endClocks) : undefined
     runningInstance.profiler
       .stop()
       .then((trace) => {
-        if (assemble) {
-          profileAssembly.assemble(trace, startClocks, endClocks, sessionId)
+        if (activeContext) {
+          profileAssembly.assemble(trace, startClocks, endClocks, sessionId, activeContext)
         }
       })
       .catch(monitorError)

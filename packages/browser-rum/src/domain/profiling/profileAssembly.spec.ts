@@ -4,19 +4,26 @@ import { clocksNow, clocksOrigin } from '@datadog/js-core/time'
 import type { Duration } from '@datadog/js-core/time'
 import { LifeCycle, LifeCycleEventType, RumEventType, RumPerformanceEntryType } from '@datadog/browser-rum-core'
 import { mockClock } from '@datadog/browser-core/test'
-import { createRawRumEvent, mockRumConfiguration, mockViewHistory } from '../../../../browser-rum-core/test'
+import type { ActiveEvent } from '@datadog/browser-rum-core'
+import {
+  createRawRumEvent,
+  mockActiveEvents,
+  mockRumConfiguration,
+  mockViewHistory,
+} from '../../../../browser-rum-core/test'
 import { mockedTrace } from './test-utils/mockedTrace'
 import { createProfileAssembly } from './profileAssembly'
 import type { ProfilingPayload } from './types'
 
 describe('createProfileAssembly', () => {
-  function setupAssembly() {
+  function setupAssembly(activeEvents: { actions?: ActiveEvent[]; vitals?: ActiveEvent[] } = {}) {
     const emitPayload = vi.fn<(payload: ProfilingPayload) => void>()
     const lifeCycle = new LifeCycle()
     const assembly = createProfileAssembly(
       mockRumConfiguration({ applicationId: 'application-id' }),
       lifeCycle,
       mockViewHistory({ id: 'view-id', name: 'Home', startClocks: clocksNow() }),
+      mockActiveEvents(activeEvents),
       { sampleIntervalMs: 10, collectIntervalMs: 60000, minProfileDurationMs: 100 },
       emitPayload
     )
@@ -34,7 +41,7 @@ describe('createProfileAssembly', () => {
       createRawRumEvent(RumEventType.ACTION, { action: { id: 'action-id' } }),
       createRawRumEvent(RumEventType.VITAL, { vital: { id: 'vital-id', name: 'Checkout' } }),
     ]) {
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent,
         startClocks,
         duration,
@@ -84,5 +91,83 @@ describe('createProfileAssembly', () => {
     assembly.assemble(deepClone(mockedTrace), startClocks, clocksNow(), 'session-id')
 
     expect(emitPayload).not.toHaveBeenCalled()
+  })
+
+  describe('active actions and vitals', () => {
+    it('includes the actions and vitals still running when the profile ends', () => {
+      const clock = mockClock()
+      const startClocks = clocksNow()
+      clock.tick(10)
+      const runningStartClocks = clocksNow()
+      const { assembly, emitPayload } = setupAssembly({
+        actions: [{ id: 'running-action', startClocks: runningStartClocks, data: { name: 'checkout' } }],
+        vitals: [{ id: 'running-vital', startClocks: runningStartClocks, data: { name: 'Checkout' } }],
+      })
+      clock.tick(100)
+
+      assembly.assemble(deepClone(mockedTrace), startClocks, clocksNow(), 'session-id')
+
+      const payload = emitPayload.mock.lastCall![0]
+      expect(payload.trace.actions).toEqual([{ id: 'running-action', label: '', startClocks: runningStartClocks }])
+      expect(payload.trace.vitals).toEqual([
+        { id: 'running-vital', label: 'Checkout', startClocks: runningStartClocks },
+      ])
+      expect(payload.profile.action).toEqual({ id: ['running-action'], label: [] })
+      expect(payload.profile.vital).toEqual({ id: ['running-vital'], label: ['Checkout'] })
+    })
+
+    it('ignores the events started after the profile ended', () => {
+      const clock = mockClock()
+      const startClocks = clocksNow()
+      clock.tick(100)
+      const endClocks = clocksNow()
+      clock.tick(10)
+      const { assembly, emitPayload } = setupAssembly({
+        actions: [{ id: 'later-action', startClocks: clocksNow(), data: { name: 'checkout' } }],
+      })
+
+      assembly.assemble(deepClone(mockedTrace), startClocks, endClocks, 'session-id')
+
+      expect(emitPayload.mock.lastCall![0].trace.actions).toEqual([])
+    })
+
+    it('uses the active context captured when the profile ended', () => {
+      const clock = mockClock()
+      const startClocks = clocksNow()
+      const activeActions: ActiveEvent[] = [{ id: 'running-action', startClocks, data: { name: 'checkout' } }]
+      const { assembly, emitPayload } = setupAssembly({ actions: activeActions })
+      clock.tick(100)
+      const endClocks = clocksNow()
+      const activeContext = assembly.captureActiveContext(endClocks)
+
+      // e.g. the session is renewed while waiting for the trace: the tracker drops its actions
+      activeActions.length = 0
+      assembly.assemble(deepClone(mockedTrace), startClocks, endClocks, 'session-id', activeContext)
+
+      expect(emitPayload.mock.lastCall![0].trace.actions!.map(({ id }) => id)).toEqual(['running-action'])
+    })
+
+    it('keeps the completed entry when an active event completes before the assembly', () => {
+      const clock = mockClock()
+      const startClocks = clocksNow()
+      const { assembly, emitPayload, lifeCycle } = setupAssembly({
+        actions: [{ id: 'action-id', startClocks, data: { name: 'checkout' } }],
+      })
+      clock.tick(100)
+      const endClocks = clocksNow()
+      const activeContext = assembly.captureActiveContext(endClocks)
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
+        rawRumEvent: createRawRumEvent(RumEventType.ACTION, { action: { id: 'action-id' } }),
+        startClocks,
+        duration: 50 as Duration,
+        domainContext: { performanceEntry: {} as PerformanceEntry },
+      })
+
+      assembly.assemble(deepClone(mockedTrace), startClocks, endClocks, 'session-id', activeContext)
+
+      expect(emitPayload.mock.lastCall![0].trace.actions).toEqual([
+        { id: 'action-id', label: '', startClocks, duration: 50 as Duration },
+      ])
+    })
   })
 })
