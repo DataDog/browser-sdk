@@ -34,7 +34,7 @@ describe('createProfileAssembly', () => {
       createRawRumEvent(RumEventType.ACTION, { action: { id: 'action-id' } }),
       createRawRumEvent(RumEventType.VITAL, { vital: { id: 'vital-id', name: 'Checkout' } }),
     ]) {
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent,
         startClocks,
         duration,

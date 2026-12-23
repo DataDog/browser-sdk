@@ -33,7 +33,7 @@ export function createVitalHistory(lifeCycle: LifeCycle) {
     )
   })
 
-  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, ({ rawRumEvent, startClocks, duration }) => {
+  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, ({ rawRumEvent, startClocks, duration }) => {
     if (rawRumEvent.type !== 'vital') {
       return
     }
@@ -104,6 +104,37 @@ export function createVitalHistory(lifeCycle: LifeCycle) {
         startClocks.relative
       )
       .close(addDuration(startClocks.relative, duration!))
+  })
+
+  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, ({ rawRumEvent, startClocks }) => {
+    if (rawRumEvent.type !== 'vital' || rawRumEvent.vital.type === VitalType.WEBSOCKET) {
+      return
+    }
+
+    const vital = rawRumEvent.vital
+
+    if (vital.type === VitalType.OPERATION_STEP) {
+      if (vital.step_type === 'end') {
+        const historyEntry = history
+          .findAllEntries()
+          .find(
+            (entry) =>
+              entry.value.type === VitalType.OPERATION_STEP &&
+              entry.value.label === vital.name &&
+              entry.value.operationKey === vital.operation_key
+          )
+        if (historyEntry) {
+          historyEntry.value.duration = elapsed(historyEntry.value.startClocks.relative, startClocks.relative)
+          historyEntry.close(startClocks.relative)
+        }
+      }
+      return
+    }
+
+    history
+      .getEntries(startClocks.relative)
+      .find((entry) => entry.value.id === vital.id)
+      ?.remove()
   })
 
   return history
