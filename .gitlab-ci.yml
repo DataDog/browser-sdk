@@ -265,7 +265,8 @@ e2e:
     # Browsers are pre-installed in the CI image. If playwright (current or pinned 1.40.1)
     # is upgraded without rebuilding the image, this job will crash — rebuild the image to fix it.
     # Shopify is excluded here: the live-store test only runs on a schedule (see e2e-shopify-scheduled)
-    - FORCE_COLOR=1 PW_BROWSER=$BROWSER node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=$BROWSER --grep-invert "@shopify-live"
+    # The Salesforce package is excluded too: it only runs locally (see packages/browser-rum-salesforce/README.md)
+    - FORCE_COLOR=1 PW_BROWSER=$BROWSER node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=$BROWSER --grep-invert "@shopify-live|@salesforce-package"
 
 rum-fit-tests:
   stage: test
