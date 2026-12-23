@@ -4,7 +4,7 @@ import { RecordType } from '@datadog/browser-rum/src/types'
 import { test, expect } from '@playwright/test'
 import { setCookie } from '../../lib/helpers/browser'
 import { expireSession, findSessionCookie, renewSession } from '../../lib/helpers/session'
-import { createTest, waitForRequests } from '../../lib/framework'
+import { createTest, createWorker, waitForRequests } from '../../lib/framework'
 
 test.describe('rum sessions', () => {
   test.describe('session renewal', () => {
@@ -38,6 +38,33 @@ test.describe('rum sessions', () => {
         expect(segment.records[1].type).toBe(RecordType.Focus)
         expect(segment.records[2].type).toBe(RecordType.FullSnapshot)
         expect(segment.records.slice(3).every((record) => record.type !== RecordType.FullSnapshot)).toBe(true)
+      })
+
+    createTest('should keep the checkout url in the view created by a session renewal in the app pixel')
+      .withWorker(createWorker({ dedicated: true, importScripts: true }).withShopifyAppPixel())
+      .run(async ({ intakeRegistry, flushEvents, evaluateInWorker, page }) => {
+        await evaluateInWorker(() => {
+          // Mock the event Shopify sends when the buyer opens the checkout
+          self.shopifyPixelSandbox!.emit('page_viewed', {
+            context: { document: { location: { href: 'https://shop.example/checkouts/cn/abc' } } },
+          })
+          // SESSION_STORE_KEY, inlined because this function runs in the worker
+          self.shopifyPixelSandbox!.cookies._dd_s_v2 = 'isExpired=1'
+        })
+        // The app pixel polls the session cookie every second
+        await page.waitForTimeout(1100)
+
+        await evaluateInWorker(() => {
+          self.shopifyPixelSandbox!.emit('clicked', {
+            context: { document: { location: { href: 'https://shop.example/checkouts/cn/abc' } } },
+          })
+        })
+        await flushEvents()
+
+        // The renewed view must use the url given to startView(), not the worker location (the
+        // pixel script url), which doesn't tell which checkout page the buyer was on
+        const renewedView = intakeRegistry.rumViewEvents.find((event) => event.view.loading_type === 'session_renewal')
+        expect(renewedView?.view.url).toBe('https://shop.example/checkouts/cn/abc')
       })
   })
 

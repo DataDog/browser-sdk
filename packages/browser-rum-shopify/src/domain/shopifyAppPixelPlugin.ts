@@ -1,6 +1,6 @@
 import { display } from '@datadog/browser-core'
 import type { RumInitConfiguration, RumPlugin } from '@datadog/browser-rum-core'
-import { initShopifyBindings } from './shopifyBindings'
+import { CHECKOUT_PATH_PATTERN, initShopifyBindings } from './shopifyBindings'
 import { getShopifyApi } from './shopifyApi'
 
 export function shopifyAppPixelPlugin(): RumPlugin {
@@ -8,6 +8,12 @@ export function shopifyAppPixelPlugin(): RumPlugin {
     name: 'shopify-app-pixel',
     onInit({ initConfiguration, publicApi }) {
       return getShopifyApi().then((api) => {
+        // The pixel also runs on storefront pages, where the storefront SDK collects the data and
+        // owns the session cookie
+        if (!CHECKOUT_PATH_PATTERN.test(api.init.context.document.location.href)) {
+          return false
+        }
+
         const rumConfig = parseRumConfig(api.settings.rumConfig)
         if (!rumConfig) {
           return false
