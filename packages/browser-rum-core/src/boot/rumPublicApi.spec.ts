@@ -1670,26 +1670,24 @@ describe('rum public api', () => {
       }))
     })
 
-    it('should set view specific context with setViewContext', async () => {
+    it('should set view specific context with setViewAttributes', async () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
-      /* eslint-disable @typescript-eslint/no-unsafe-call */
-      ;(rumPublicApi as any).setViewContext({ foo: 'bar' })
+      rumPublicApi.setViewAttributes({ foo: 'bar' })
       await collectAsyncCalls(setViewContextSpy, 1)
 
       expect(setViewContextSpy).toHaveBeenCalledWith({ foo: 'bar' })
     })
 
-    it('should set view specific context with setViewContextProperty', async () => {
+    it('should set view specific context with addViewAttribute', async () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
-      /* eslint-disable @typescript-eslint/no-unsafe-call */
-      ;(rumPublicApi as any).setViewContextProperty('foo', 'bar')
+      rumPublicApi.addViewAttribute('foo', 'bar')
       await collectAsyncCalls(setViewContextPropertySpy, 1)
 
       expect(setViewContextPropertySpy).toHaveBeenCalledWith('foo', 'bar')
     })
   })
 
-  describe('getViewContext', () => {
+  describe('getViewAttributes', () => {
     let getViewContextSpy: Mock<ReturnType<StartRum>['getViewContext']>
     let rumPublicApi: RumPublicApi
     let startRumSpy: Mock<StartRum>
@@ -1709,13 +1707,27 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       await collectAsyncCalls(startRumSpy, 1)
 
-      expect(rumPublicApi.getViewContext()).toEqual({ foo: 'bar' })
+      expect(rumPublicApi.getViewAttributes()).toEqual({ foo: 'bar' })
       expect(getViewContextSpy).toHaveBeenCalled()
     })
 
     it('should return an empty object before init', () => {
-      expect(rumPublicApi.getViewContext()).toEqual({})
+      expect(rumPublicApi.getViewAttributes()).toEqual({})
       expect(getViewContextSpy).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('deprecated global and view context aliases', () => {
+    it('should forward to the renamed APIs', () => {
+      const { rumPublicApi } = makeRumPublicApiWithDefaults()
+      expect(rumPublicApi.setGlobalContext).toBe(rumPublicApi.setAttributes)
+      expect(rumPublicApi.getGlobalContext).toBe(rumPublicApi.getAttributes)
+      expect(rumPublicApi.setGlobalContextProperty).toBe(rumPublicApi.addAttribute)
+      expect(rumPublicApi.removeGlobalContextProperty).toBe(rumPublicApi.removeAttribute)
+      expect(rumPublicApi.clearGlobalContext).toBe(rumPublicApi.clearAttributes)
+      expect(rumPublicApi.setViewContext).toBe(rumPublicApi.setViewAttributes)
+      expect(rumPublicApi.setViewContextProperty).toBe(rumPublicApi.addViewAttribute)
+      expect(rumPublicApi.getViewContext).toBe(rumPublicApi.getViewAttributes)
     })
   })
 

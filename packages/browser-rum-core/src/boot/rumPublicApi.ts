@@ -126,31 +126,63 @@ export interface RumPublicApi extends PublicApi {
   setViewName: (name: string) => void
 
   /**
+   * Set View Attributes.
+   *
+   * Enable to manually set the attributes of the current view.
+   *
+   * @category Context - View
+   * @param attributes - Attributes of the view
+   */
+  setViewAttributes: (attributes: Context) => void
+
+  /**
    * Set View Context.
    *
    * Enable to manually set the context of the current view.
    *
    * @category Context - View
+   * @deprecated Use {@link setViewAttributes} instead.
    * @param context - Context of the view
    */
   setViewContext: (context: Context) => void
+
+  /**
+   * Add View Attribute.
+   *
+   * Enable to manually set an attribute of the current view.
+   *
+   * @category Context - View
+   * @param key - key of the attribute
+   * @param value - value of the attribute
+   */
+  addViewAttribute: (key: string, value: any) => void
+
   /**
    * Set View Context Property.
    *
    * Enable to manually set a property of the context of the current view.
    *
    * @category Context - View
+   * @deprecated Use {@link addViewAttribute} instead.
    * @param key - key of the property
    * @param value - value of the property
    */
   setViewContextProperty: (key: string, value: any) => void
 
   /**
-   * Get View Context.
+   * Get View Attributes.
    *
    * @category Context - View
    */
-  getViewContext(): Context
+  getViewAttributes: () => Context
+
+  /**
+   * Get View Context.
+   *
+   * @category Context - View
+   * @deprecated Use {@link getViewAttributes} instead.
+   */
+  getViewContext: () => Context
 
   /**
    * [Internal API] Get the internal SDK context
@@ -331,51 +363,94 @@ export interface RumPublicApi extends PublicApi {
   setViewLoadingTime: () => void
 
   /**
-   * Set the global context information to all events, stored in `@context`
+   * Set the global attributes to all events, stored in `@context`
    * See [Global context](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#global-context) for further information.
    *
    * @category Context - Global Context
+   * @param attributes - Global attributes
+   */
+  setAttributes: (attributes: Context) => void
+
+  /**
+   * Set the global context information to all events, stored in `@context`
+   *
+   * @category Context - Global Context
+   * @deprecated Use {@link setAttributes} instead.
    * @param context - Global context
    */
   setGlobalContext: (context: Context) => void
 
   /**
-   * Get the global Context
+   * Get the global attributes
    *
    * See [Global context](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#global-context) for further information.
    *
    * @category Context - Global Context
    */
+  getAttributes: () => Context
+
+  /**
+   * Get the global Context
+   *
+   * @category Context - Global Context
+   * @deprecated Use {@link getAttributes} instead.
+   */
   getGlobalContext: () => Context
 
   /**
-   * Set or update a global context property, stored in `@context.<key>`
+   * Set or update a global attribute, stored in `@context.<key>`
    *
    * See [Global context](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#global-context) for further information.
    *
    * @category Context - Global Context
+   * @param key - Key of the attribute
+   * @param value - Value of the attribute
+   */
+  addAttribute: (key: any, value: any) => void
+
+  /**
+   * Set or update a global context property, stored in `@context.<key>`
+   *
+   * @category Context - Global Context
+   * @deprecated Use {@link addAttribute} instead.
    * @param key - Key of the property
    * @param value - Value of the property
    */
   setGlobalContextProperty: (key: any, value: any) => void
 
   /**
-   * Remove a global context property
+   * Remove a global attribute
    *
    * See [Global context](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#global-context) for further information.
    *
    * @category Context - Global Context
+   */
+  removeAttribute: (key: any) => void
+
+  /**
+   * Remove a global context property
+   *
+   * @category Context - Global Context
+   * @deprecated Use {@link removeAttribute} instead.
    */
   removeGlobalContextProperty: (key: any) => void
 
   /**
-   * Clear the global context
+   * Clear the global attributes
    *
    * See [Global context](https://docs.datadoghq.com/real_user_monitoring/browser/advanced_configuration/#global-context) for further information.
    *
    * @category Context - Global Context
    */
-  clearGlobalContext(): void
+  clearAttributes: () => void
+
+  /**
+   * Clear the global context
+   *
+   * @category Context - Global Context
+   * @deprecated Use {@link clearAttributes} instead.
+   */
+  clearGlobalContext: () => void
 
   /**
    * Set user information to all events, stored in `@usr`
@@ -835,6 +910,52 @@ export function makeRumPublicApi(
     strategy.addOperationStepVital(name, 'end', options, failureReason)
   })
 
+  const setViewAttributes = monitor((attributes: Context) => {
+    strategy.setViewContext(attributes)
+    addTelemetryUsage({ feature: 'set-view-context' })
+  })
+
+  const addViewAttribute = monitor((key: string, value: any) => {
+    strategy.setViewContextProperty(key, value)
+    addTelemetryUsage({ feature: 'set-view-context-property' })
+  })
+
+  const getViewAttributes = monitor(() => {
+    addTelemetryUsage({ feature: 'set-view-context-property' })
+    return strategy.getViewContext()
+  })
+
+  const setAttributes = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.setContext,
+    'set-global-context'
+  )
+  const getAttributes = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.getContext,
+    'get-global-context'
+  )
+  const addAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.setContextProperty,
+    'set-global-context-property'
+  )
+  const removeAttribute = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.removeContextProperty,
+    'remove-global-context-property'
+  )
+  const clearAttributes = defineContextMethod(
+    getStrategy,
+    CustomerContextKey.globalContext,
+    ContextManagerMethod.clearContext,
+    'clear-global-context'
+  )
+
   const rumPublicApi: RumPublicApi = makePublicApi<RumPublicApi>({
     init: (initConfiguration, initContext) => {
       const errorStack = new Error().stack
@@ -851,20 +972,11 @@ export function makeRumPublicApi(
       addTelemetryUsage({ feature: 'set-view-name' })
     }),
 
-    setViewContext: monitor((context: Context) => {
-      strategy.setViewContext(context)
-      addTelemetryUsage({ feature: 'set-view-context' })
-    }),
+    setViewAttributes,
 
-    setViewContextProperty: monitor((key: string, value: any) => {
-      strategy.setViewContextProperty(key, value)
-      addTelemetryUsage({ feature: 'set-view-context-property' })
-    }),
+    addViewAttribute,
 
-    getViewContext: monitor(() => {
-      addTelemetryUsage({ feature: 'set-view-context-property' })
-      return strategy.getViewContext()
-    }),
+    getViewAttributes,
 
     getInternalContext: monitor((startTime) => strategy.getInternalContext(startTime)),
 
@@ -977,36 +1089,11 @@ export function makeRumPublicApi(
       })
     }),
 
-    setGlobalContext: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.setContext,
-      'set-global-context'
-    ),
-    getGlobalContext: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.getContext,
-      'get-global-context'
-    ),
-    setGlobalContextProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.setContextProperty,
-      'set-global-context-property'
-    ),
-    removeGlobalContextProperty: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.removeContextProperty,
-      'remove-global-context-property'
-    ),
-    clearGlobalContext: defineContextMethod(
-      getStrategy,
-      CustomerContextKey.globalContext,
-      ContextManagerMethod.clearContext,
-      'clear-global-context'
-    ),
+    setAttributes,
+    getAttributes,
+    addAttribute,
+    removeAttribute,
+    clearAttributes,
 
     setUser: defineContextMethod(
       getStrategy,
@@ -1139,6 +1226,15 @@ export function makeRumPublicApi(
     startFeatureOperation: startOperation,
     succeedFeatureOperation: succeedOperation,
     failFeatureOperation: failOperation,
+
+    setGlobalContext: setAttributes,
+    getGlobalContext: getAttributes,
+    setGlobalContextProperty: addAttribute,
+    removeGlobalContextProperty: removeAttribute,
+    clearGlobalContext: clearAttributes,
+    setViewContext: setViewAttributes,
+    setViewContextProperty: addViewAttribute,
+    getViewContext: getViewAttributes,
 
     DEFAULT_TRACKED_RESOURCE_HEADERS,
   })

@@ -229,7 +229,7 @@ test.describe('remote configuration', () => {
       `)
       .run(async ({ page }) => {
         await waitForRemoteConfigurationToBeAppliedSync(page)
-        const globalContext = await page.evaluate(() => window.DD_RUM!.getGlobalContext())
+        const globalContext = await page.evaluate(() => window.DD_RUM!.getAttributes())
         expect(globalContext.foo).toEqual('bar')
       })
   })
@@ -483,7 +483,7 @@ test.describe('remote configuration', () => {
         </script>
       `)
       .run(async ({ page }) => {
-        const globalContext = await page.evaluate(() => window.DD_RUM!.getGlobalContext())
+        const globalContext = await page.evaluate(() => window.DD_RUM!.getAttributes())
         expect(globalContext.foo).toEqual('bar')
       })
   })
