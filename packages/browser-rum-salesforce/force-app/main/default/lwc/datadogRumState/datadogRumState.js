@@ -13,6 +13,9 @@ export function setDatadogRum(datadogRum) {
 }
 
 export function setCustomerBeforeSend(callback) {
+  if (customerBeforeSend) {
+    console.warn('Datadog RUM: beforeSend callback replaced.')
+  }
   customerBeforeSend = callback
 }
 

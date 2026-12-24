@@ -95,10 +95,18 @@
 
             <!-- Privacy -->
             <property
+                name="trackingConsent"
+                type="String"
+                label="Tracking Consent"
+                description="Privacy. Initial tracking consent: granted (default) or not-granted. Set to not-granted to hold telemetry and cookies until customer code calls setTrackingConsent('granted') via datadog/datadogRumApi (requires Lightning Web Security), or to register setBeforeSend before collection starts."
+                datasource="granted,not-granted"
+                default="granted"
+            />
+            <property
                 name="defaultPrivacyLevel"
                 type="String"
                 label="Default Privacy Level"
-                description="Privacy. Privacy level used to mask user action names."
+                description="Privacy. Controls how DOM elements and user action names are masked. With mask-user-input (default), only form fields are masked; visible text on links and buttons (such as contact or record names) is collected. Use mask or mask-unless-allowlisted for CRM data."
                 datasource="mask-user-input,mask,allow,mask-unless-allowlisted"
                 default="mask-user-input"
             />
@@ -129,7 +137,7 @@
                 name="enablePrivacyForActionName"
                 type="Boolean"
                 label="Enable Privacy for Action Names"
-                description="Privacy. Masks user action names based on the Default Privacy Level."
+                description="Privacy. Applies the Default Privacy Level to user action names. Note: mask-user-input masks form inputs only, not link or button text."
                 default="true"
             />
             <property
@@ -210,10 +218,18 @@
 
             <!-- Privacy -->
             <property
+                name="trackingConsent"
+                type="String"
+                label="Tracking Consent"
+                description="Privacy. Initial tracking consent: granted (default) or not-granted. Set to not-granted to hold telemetry and cookies until customer code calls setTrackingConsent('granted') via datadog/datadogRumApi (requires Lightning Web Security), or to register setBeforeSend before collection starts."
+                datasource="granted,not-granted"
+                default="granted"
+            />
+            <property
                 name="defaultPrivacyLevel"
                 type="String"
                 label="Default Privacy Level"
-                description="Privacy. Privacy level used to mask user action names."
+                description="Privacy. Controls how DOM elements and user action names are masked. With mask-user-input (default), only form fields are masked; visible text on links and buttons (such as contact or record names) is collected. Use mask or mask-unless-allowlisted for CRM data."
                 datasource="mask-user-input,mask,allow,mask-unless-allowlisted"
                 default="mask-user-input"
             />
@@ -244,7 +260,7 @@
                 name="enablePrivacyForActionName"
                 type="Boolean"
                 label="Enable Privacy for Action Names"
-                description="Privacy. Masks user action names based on the Default Privacy Level."
+                description="Privacy. Applies the Default Privacy Level to user action names. Note: mask-user-input masks form inputs only, not link or button text."
                 default="true"
             />
             <property

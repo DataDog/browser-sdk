@@ -6,7 +6,7 @@ It contains:
 
 - `datadogRum`: a Lightning Web Component that loads the SDK and starts RUM. Admins add it to a Lightning app's utility bar (App Manager) or to an Experience Cloud site (Experience Builder), and set the Datadog configuration through its properties.
 - `datadogRumApi`: a JavaScript module that gives customer code access to the SDK (`whenDatadogRumReady`, `setBeforeSend`), because Lightning Web Security isolates `window.DD_RUM` in the package namespace.
-- `datadog_rum_sdk`: the static resource with the `datadog-rum-salesforce.js` bundle. It is not committed: copy it from the build.
+- `datadog_rum_sdk`: the static resource with the `datadog-rum-salesforce.js` bundle. It is not committed: it is fetched from the published `@datadog/browser-rum` npm package and verified against `sdk-bundle.json`.
 
 The intake CSP Trusted Site is not part of the package: admins add it after installing, for their Datadog site.
 
@@ -14,11 +14,18 @@ The intake CSP Trusted Site is not part of the package: admins add it after inst
 
 The SDK can only be initialized once per page load. If the org enables "Seamless App Switching" (User Interface settings), users can switch between Lightning apps without a page load, and RUM keeps the configuration of the app that initialized it. Use the same RUM configuration across apps that switch seamlessly, including the Application ID and action-name privacy settings. If apps need different RUM configurations, require a full page load when switching between them.
 
-## Build
+## Prepare the SDK bundle
+
+Fetch the published `@datadog/browser-rum` bundle pinned in `sdk-bundle.json` and verify its SHA-256:
 
 ```sh
-BUILD_MODE=release yarn workspace @datadog/browser-rum build:bundle
-cp packages/browser-rum/bundle/datadog-rum-salesforce.js packages/browser-rum-salesforce/force-app/main/default/staticresources/datadog_rum_sdk.js
+yarn salesforce:prepare-package
+```
+
+Before creating a package version (`sf package version create`), verify the bundle hash and that the working tree is clean:
+
+```sh
+yarn salesforce:prepare-package --verify
 ```
 
 ## Deploy the source to a sandbox

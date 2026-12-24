@@ -18,6 +18,7 @@ export default class DatadogRum extends NavigationMixin(LightningElement) {
   @api version
   @api remoteConfigurationId
   @api sessionSampleRate
+  @api trackingConsent
   @api defaultPrivacyLevel
   @api enablePrivacyForActionName
   @api trackUserInteractions
@@ -91,6 +92,7 @@ export default class DatadogRum extends NavigationMixin(LightningElement) {
       version: trim(this.version),
       remoteConfiguration: isEmpty(this.remoteConfigurationId) ? undefined : { id: trim(this.remoteConfigurationId) },
       sessionSampleRate: isEmpty(this.sessionSampleRate) ? undefined : Number(this.sessionSampleRate),
+      trackingConsent: trim(this.trackingConsent),
       defaultPrivacyLevel: trim(this.defaultPrivacyLevel),
       enablePrivacyForActionName: toBoolean(this.enablePrivacyForActionName),
       trackUserInteractions: toBoolean(this.trackUserInteractions),
