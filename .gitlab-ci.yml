@@ -687,6 +687,8 @@ performance-benchmark:
     variables:
       - $TARGET_TASK_NAME == "performance-benchmark-scheduled"
   script:
+    # The profiling quota endpoint resolves to a private IP in CI, which the egress gateway rejects; reach it directly.
+    - 'export NO_PROXY="${NO_PROXY:+$NO_PROXY,}quota.browser-intake-datadoghq.com" no_proxy="${no_proxy:+$no_proxy,}quota.browser-intake-datadoghq.com"'
     - yarn
     - yarn build
     - yarn build:apps
