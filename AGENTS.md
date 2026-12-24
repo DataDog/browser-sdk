@@ -64,6 +64,7 @@ packages/
 ├── browser-logs/           # Browser logging
 ├── browser-worker/         # Web Worker support
 ├── browser-debugger/       # Live Debugger (capture function snapshots without code changes)
+├── browser-rum-salesforce/ # Salesforce managed package (AgentExchange) with the Datadog RUM LWC
 └── js-core/                # Runtime-agnostic core utilities shared across Datadog JS SDKs
 
 developer-extension/  # Chrome DevTools extension

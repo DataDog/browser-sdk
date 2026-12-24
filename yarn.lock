@@ -871,6 +871,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@datadog/browser-rum-salesforce@workspace:packages/browser-rum-salesforce":
+  version: 0.0.0-use.local
+  resolution: "@datadog/browser-rum-salesforce@workspace:packages/browser-rum-salesforce"
+  languageName: unknown
+  linkType: soft
+
 "@datadog/browser-rum-shopify@workspace:packages/browser-rum-shopify":
   version: 0.0.0-use.local
   resolution: "@datadog/browser-rum-shopify@workspace:packages/browser-rum-shopify"

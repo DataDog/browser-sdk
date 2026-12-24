@@ -56,6 +56,7 @@ export default defineConfig(
       'test/apps/sf-lwc-app/force-app/main/default/staticresources/*.js',
       'test/apps/sf-experience-app/force-app/main/default/staticresources/*.js',
       'test/apps/sf-experience-headmarkup-app/force-app/main/default/staticresources/*.js',
+      'packages/browser-rum-salesforce/force-app/main/default/staticresources/*.js',
       'sandbox',
       'coverage',
       '.yarn',
@@ -473,6 +474,7 @@ export default defineConfig(
       'test/apps/sf-lwc-app/force-app/main/default/lwc/**/*.js',
       'test/apps/sf-experience-app/force-app/main/default/lwc/**/*.js',
       'test/apps/sf-experience-headmarkup-app/force-app/main/default/lwc/**/*.js',
+      'packages/browser-rum-salesforce/force-app/main/default/lwc/**/*.js',
     ],
     languageOptions: {
       globals: globals.browser,
@@ -484,7 +486,7 @@ export default defineConfig(
       'import-x/no-unresolved': [
         'error',
         {
-          ignore: ['^lwc$', '^lightning/', '^@salesforce/resourceUrl/'],
+          ignore: ['^lwc$', '^lightning/', '^@salesforce/resourceUrl/', '^c/'],
         },
       ],
     },

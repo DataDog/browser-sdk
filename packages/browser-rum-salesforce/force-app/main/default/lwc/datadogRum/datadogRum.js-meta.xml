@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>65.0</apiVersion>
+    <isExposed>true</isExposed>
+    <masterLabel>Datadog RUM</masterLabel>
+    <description>Collects Datadog Real User Monitoring data from Lightning apps and Experience Cloud sites.</description>
+    <!-- Without it, Experience Builder disables the component on sites with Lightning Locker turned off -->
+    <capabilities>
+        <capability>lightningCommunity__RelaxedCSP</capability>
+    </capabilities>
+    <targets>
+        <target>lightning__UtilityBar</target>
+        <target>lightningCommunity__Page</target>
+        <target>lightningCommunity__Default</target>
+    </targets>
+    <targetConfigs>
+        <!-- App Manager and Experience Builder can't group properties: they are ordered by section, and the
+        section starts the description. Keep both property lists in sync. -->
+        <targetConfig targets="lightning__UtilityBar">
+            <!-- Salesforce blocks requests to Datadog until the Trusted URLs exist (CspTrustedSite is not packaged) -->
+            <property
+                name="trustedUrlsReminder"
+                type="Boolean"
+                label="I added the Datadog Trusted URLs (CSP)"
+                description="In Setup &gt; Trusted URLs, add the browser intake and remote configuration hosts of your Datadog site, with CSP Context All and connect-src selected. Salesforce blocks requests to hosts that are not trusted: without the intake host, no data is sent; without the remote configuration host, the Remote Configuration ID is ignored. This checkbox is only a reminder: it changes nothing. Browser intake host: https://docs.datadoghq.com/integrations/rum-salesforce-lwc/?tab=salesforceui#2-configure-csp Remote configuration host: https://docs.datadoghq.com/real_user_monitoring/setup/#additional-endpoints-for-remote-configuration"
+                default="false"
+            />
+            <!-- Utility bar items only load when the user opens them, unless Start automatically is selected -->
+            <property
+                name="startAutomaticallyReminder"
+                type="Boolean"
+                label="I selected Start automatically (above)"
+                description="Select Start automatically in the utility item settings above. Without it, the component only loads when a user opens the Datadog RUM utility item, so RUM misses the pages viewed before. This checkbox is only a reminder: it changes nothing. Setup guide: https://docs.datadoghq.com/integrations/rum-salesforce-lwc/?tab=rumonly"
+                default="false"
+            />
+            <!-- App Attributes -->
+            <property
+                name="applicationId"
+                type="String"
+                label="Application ID"
+                description="App Attributes. ID of the Datadog RUM application. Setup guide: https://docs.datadoghq.com/integrations/rum-salesforce-lwc/?tab=rumonly"
+                required="true"
+            />
+            <property
+                name="clientToken"
+                type="String"
+                label="Client Token"
+                description="App Attributes. Client token of the Datadog RUM application."
+                required="true"
+            />
+            <property
+                name="site"
+                type="String"
+                label="Datadog Site"
+                description="App Attributes. Datadog site of your organization."
+                datasource="datadoghq.com,us3.datadoghq.com,us5.datadoghq.com,datadoghq.eu,ap1.datadoghq.com,ap2.datadoghq.com,uk1.datadoghq.com,ddog-gov.com,us2.ddog-gov.com"
+                default="datadoghq.com"
+                required="true"
+            />
+            <property
+                name="service"
+                type="String"
+                label="Service"
+                description="App Attributes. Service name of the application."
+            />
+            <property
+                name="env"
+                type="String"
+                label="Environment"
+                description="App Attributes. Environment of the application, for example prod or staging."
+            />
+            <property
+                name="version"
+                type="String"
+                label="Version"
+                description="App Attributes. Version of the application."
+            />
+            <property
+                name="remoteConfigurationId"
+                type="String"
+                label="Remote Configuration ID"
+                description="App Attributes. ID of a Datadog remote configuration. Lets you change the configuration from Datadog without editing this component."
+            />
+
+            <!-- Sampling Rates -->
+            <property
+                name="sessionSampleRate"
+                type="Integer"
+                label="Session Sample Rate"
+                description="Sampling Rates. Percentage of sessions to track, from 0 to 100. Changing it can impact billing."
+                default="100"
+                min="0"
+                max="100"
+            />
+
+            <!-- Privacy -->
+            <property
+                name="trackingConsent"
+                type="String"
+                label="Tracking Consent"
+                description="Privacy. Initial tracking consent: granted (default) or not-granted. Set to not-granted to hold telemetry and cookies until customer code calls setTrackingConsent('granted') via datadog/datadogRumApi (requires Lightning Web Security), or to register setBeforeSend before collection starts."
+                datasource="granted,not-granted"
+                default="granted"
+            />
+            <property
+                name="defaultPrivacyLevel"
+                type="String"
+                label="Default Privacy Level"
+                description="Privacy. Controls how DOM elements and user action names are masked. With mask-user-input (default), only form fields are masked; visible text on links and buttons (such as contact or record names) is collected. Use mask or mask-unless-allowlisted for CRM data."
+                datasource="mask-user-input,mask,allow,mask-unless-allowlisted"
+                default="mask-user-input"
+            />
+
+            <!-- Event Tracking -->
+            <property
+                name="trackUserInteractions"
+                type="Boolean"
+                label="Track User Interactions"
+                description="Event Tracking. Collects user actions, such as clicks."
+                default="true"
+            />
+            <property
+                name="trackResources"
+                type="Boolean"
+                label="Track Resources"
+                description="Event Tracking. Collects resource events, such as network requests."
+                default="true"
+            />
+            <property
+                name="trackLongTasks"
+                type="Boolean"
+                label="Track Long Tasks"
+                description="Event Tracking. Collects long tasks that block the main thread."
+                default="true"
+            />
+            <property
+                name="enablePrivacyForActionName"
+                type="Boolean"
+                label="Enable Privacy for Action Names"
+                description="Privacy. Applies the Default Privacy Level to user action names. Note: mask-user-input masks form inputs only, not link or button text."
+                default="true"
+            />
+            <property
+                name="actionNameAttribute"
+                type="String"
+                label="Action Name Attribute"
+                description="Event Tracking. HTML attribute that names user actions. In Lightning Web Components, automatic action names can be too broad: add this attribute to the elements to name them. See https://docs.datadoghq.com/real_user_monitoring/browser/tracking_user_actions/#declare-a-name-for-click-actions"
+            />
+        </targetConfig>
+        <targetConfig targets="lightningCommunity__Default">
+            <!-- Salesforce blocks requests to Datadog until the Trusted URLs exist (CspTrustedSite is not packaged) -->
+            <property
+                name="trustedUrlsReminder"
+                type="Boolean"
+                label="I added the Datadog Trusted URLs (CSP)"
+                description="In Setup &gt; Trusted URLs, add the browser intake and remote configuration hosts of your Datadog site, with CSP Context All and connect-src selected. Salesforce blocks requests to hosts that are not trusted: without the intake host, no data is sent; without the remote configuration host, the Remote Configuration ID is ignored. This checkbox is only a reminder: it changes nothing. Browser intake host: https://docs.datadoghq.com/integrations/rum-salesforce-lwc/?tab=salesforceui#2-configure-csp Remote configuration host: https://docs.datadoghq.com/real_user_monitoring/setup/#additional-endpoints-for-remote-configuration"
+                default="false"
+            />
+            <!-- App Attributes -->
+            <property
+                name="applicationId"
+                type="String"
+                label="Application ID"
+                description="App Attributes. ID of the Datadog RUM application. Setup guide: https://docs.datadoghq.com/integrations/rum-salesforce-lwc/?tab=rumonly"
+                required="true"
+            />
+            <property
+                name="clientToken"
+                type="String"
+                label="Client Token"
+                description="App Attributes. Client token of the Datadog RUM application."
+                required="true"
+            />
+            <property
+                name="site"
+                type="String"
+                label="Datadog Site"
+                description="App Attributes. Datadog site of your organization."
+                datasource="datadoghq.com,us3.datadoghq.com,us5.datadoghq.com,datadoghq.eu,ap1.datadoghq.com,ap2.datadoghq.com,uk1.datadoghq.com,ddog-gov.com,us2.ddog-gov.com"
+                default="datadoghq.com"
+                required="true"
+            />
+            <property
+                name="service"
+                type="String"
+                label="Service"
+                description="App Attributes. Service name of the application."
+            />
+            <property
+                name="env"
+                type="String"
+                label="Environment"
+                description="App Attributes. Environment of the application, for example prod or staging."
+            />
+            <property
+                name="version"
+                type="String"
+                label="Version"
+                description="App Attributes. Version of the application."
+            />
+            <property
+                name="remoteConfigurationId"
+                type="String"
+                label="Remote Configuration ID"
+                description="App Attributes. ID of a Datadog remote configuration. Lets you change the configuration from Datadog without editing this component."
+            />
+
+            <!-- Sampling Rates -->
+            <property
+                name="sessionSampleRate"
+                type="Integer"
+                label="Session Sample Rate"
+                description="Sampling Rates. Percentage of sessions to track, from 0 to 100. Changing it can impact billing."
+                default="100"
+                min="0"
+                max="100"
+            />
+
+            <!-- Privacy -->
+            <property
+                name="trackingConsent"
+                type="String"
+                label="Tracking Consent"
+                description="Privacy. Initial tracking consent: granted (default) or not-granted. Set to not-granted to hold telemetry and cookies until customer code calls setTrackingConsent('granted') via datadog/datadogRumApi (requires Lightning Web Security), or to register setBeforeSend before collection starts."
+                datasource="granted,not-granted"
+                default="granted"
+            />
+            <property
+                name="defaultPrivacyLevel"
+                type="String"
+                label="Default Privacy Level"
+                description="Privacy. Controls how DOM elements and user action names are masked. With mask-user-input (default), only form fields are masked; visible text on links and buttons (such as contact or record names) is collected. Use mask or mask-unless-allowlisted for CRM data."
+                datasource="mask-user-input,mask,allow,mask-unless-allowlisted"
+                default="mask-user-input"
+            />
+
+            <!-- Event Tracking -->
+            <property
+                name="trackUserInteractions"
+                type="Boolean"
+                label="Track User Interactions"
+                description="Event Tracking. Collects user actions, such as clicks."
+                default="true"
+            />
+            <property
+                name="trackResources"
+                type="Boolean"
+                label="Track Resources"
+                description="Event Tracking. Collects resource events, such as network requests."
+                default="true"
+            />
+            <property
+                name="trackLongTasks"
+                type="Boolean"
+                label="Track Long Tasks"
+                description="Event Tracking. Collects long tasks that block the main thread."
+                default="true"
+            />
+            <property
+                name="enablePrivacyForActionName"
+                type="Boolean"
+                label="Enable Privacy for Action Names"
+                description="Privacy. Applies the Default Privacy Level to user action names. Note: mask-user-input masks form inputs only, not link or button text."
+                default="true"
+            />
+            <property
+                name="actionNameAttribute"
+                type="String"
+                label="Action Name Attribute"
+                description="Event Tracking. HTML attribute that names user actions. In Lightning Web Components, automatic action names can be too broad: add this attribute to the elements to name them. See https://docs.datadoghq.com/real_user_monitoring/browser/tracking_user_actions/#declare-a-name-for-click-actions"
+            />
+        </targetConfig>
+    </targetConfigs>
+</LightningComponentBundle>
