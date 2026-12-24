@@ -1,9 +1,5 @@
 import { command } from './command.ts'
 
-export function getGithubDeployKey(): string {
-  return getSecretKey('ci.browser-sdk.github_deploy_key')
-}
-
 export class OctoStsToken {
   readonly value: string
 
