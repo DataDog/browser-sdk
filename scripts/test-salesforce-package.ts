@@ -1,5 +1,5 @@
 // Tests a version of the Datadog RUM managed package (see `packages/browser-rum-salesforce/`) in a new scratch org
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
@@ -9,6 +9,7 @@ import { command } from './lib/command.ts'
 import { printLog, runMain } from './lib/executionUtils.ts'
 import { forEachFile, modifyFile } from './lib/filesUtils.ts'
 import { authenticate } from './lib/salesforce.ts'
+import { verifySdkBundleFile } from './lib/salesforcePackage.ts'
 
 const repositoryRoot = resolve(import.meta.dirname, '..')
 const SANDBOX = 'sf-lwc-ci'
@@ -183,6 +184,8 @@ async function testInScratchOrg(projectDirectory: string, packageVersionId: stri
       .withLogs()
       .run()
 
+    verifyInstalledSdkBundle(projectDirectory)
+
     printLog('Deploying the test apps...')
     command`sf project deploy start --target-org ${SCRATCH_ORG} --source-dir force-app --ignore-conflicts --concise`
       .withCurrentWorkingDirectory(projectDirectory)
@@ -208,6 +211,23 @@ async function testInScratchOrg(projectDirectory: string, packageVersionId: stri
     printLog('Deleting the scratch org...')
     command`sf org delete scratch --target-org ${SCRATCH_ORG} --no-prompt`.withLogs().run()
   }
+}
+
+function verifyInstalledSdkBundle(projectDirectory: string) {
+  const retrieveDirectory = resolve(projectDirectory, 'retrieved-sdk')
+  mkdirSync(retrieveDirectory, { recursive: true })
+  command`sf project retrieve start --target-org ${SCRATCH_ORG} --metadata StaticResource:datadog__datadog_rum_sdk --output-dir ${retrieveDirectory}`
+    .withCurrentWorkingDirectory(projectDirectory)
+    .run()
+
+  const staticResourcesDirectory = resolve(retrieveDirectory, 'staticresources')
+  const bundleFile = readdirSync(staticResourcesDirectory).find((file) => !file.endsWith('-meta.xml'))
+  if (!bundleFile) {
+    throw new Error(`Could not find retrieved datadog__datadog_rum_sdk static resource in ${staticResourcesDirectory}`)
+  }
+
+  const metadata = verifySdkBundleFile(resolve(staticResourcesDirectory, bundleFile))
+  printLog(`Verified installed SDK bundle v${metadata.version} (SHA-256: ${metadata.sha256}).`)
 }
 
 /**
