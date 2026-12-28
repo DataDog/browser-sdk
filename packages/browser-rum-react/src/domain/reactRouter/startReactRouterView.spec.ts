@@ -133,7 +133,7 @@ routerVersions.forEach(({ version, createMemoryRouter }) => {
             initialEntries: [path],
           })
           registerCleanupTask(() => router.dispose())
-          expect(computeViewName(router.state.matches as any)).toEqual(expectedViewName)
+          expect(computeViewName(router.state.matches)).toEqual(expectedViewName)
         })
       })
     })

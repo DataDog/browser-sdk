@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Context } from '@datadog/js-core/util'
 import { display } from '../../tools/display'
 import type { Account } from '../contexts/accountContext'
 import type { User } from '../contexts/userContext'
@@ -17,8 +16,8 @@ describe('checkContext function', () => {
     const invalidUser: any = 42
 
     expect(checkContext(obj)).toBe(true)
-    expect(checkContext(user as Context)).toBe(true)
-    expect(checkContext(account as Context)).toBe(true)
+    expect(checkContext(user)).toBe(true)
+    expect(checkContext(account)).toBe(true)
     expect(checkContext(undefUser)).toBe(false)
     expect(checkContext(nullUser)).toBe(false)
     expect(checkContext(invalidUser)).toBe(false)
