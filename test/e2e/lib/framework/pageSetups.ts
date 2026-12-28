@@ -38,7 +38,6 @@ export interface SetupOptions {
   mockClock: boolean
   allowWasmUnsafeEval: boolean
   salesforceApp: SalesforceApp | undefined
-  // The store password, when it isn't the `custom-pixel-e2e` store's
   shopifyApp: { password?: string } | undefined
 }
 
@@ -421,8 +420,29 @@ export async function salesforceSetup(options: SetupOptions, servers: Servers, p
 const SHOPIFY_ASSET_URL_PATTERN =
   /datad(?:oghq|0g)-browser-agent\.com\/(?:[^/]+\/v\d+\/)?(chunks\/)?([\w-]*?datadog-rum-shopify)(?:-[\w-]+)?\.js(?:[?#].*)?$/
 
-// The Shopify app initializes RUM with its own settings, so it sends events to the real intake
+// The Shopify app initializes RUM with its own settings instead of reading a `proxy` option, so it
+// sends events to the real Datadog intake.
 const DATADOG_INTAKE_URL_PATTERN = /^https:\/\/browser-intake-[^/]+\/api\/v2\//
+
+// Forwards real Datadog intake requests to the local test intake (`datadogHttpApi`). Routed on the
+// browser context so Web Worker requests (e.g. Shopify's app Web Pixel) are intercepted too. Uses
+// Node's `fetch` rather than Playwright's `route.fetch` because `route.fetch` rejects switching
+// protocol from `https:` (real intake) to `http:` (local test server).
+async function forwardIntakeRequests(page: Page, servers: Servers): Promise<void> {
+  await page.context().route(DATADOG_INTAKE_URL_PATTERN, async (route) => {
+    const request = route.request()
+    const { pathname, search } = new URL(request.url())
+    const response = await fetch(
+      `${servers.datadogHttpApi.origin}/?ddforward=${encodeURIComponent(pathname + search)}`,
+      {
+        method: 'POST',
+        headers: request.headers(),
+        body: new Uint8Array(request.postDataBuffer() ?? []),
+      }
+    )
+    await route.fulfill({ status: response.status, headers: { 'access-control-allow-origin': '*' } })
+  })
+}
 
 export async function shopifySetup(options: SetupOptions, servers: Servers, page: Page): Promise<string> {
   const shopifyBundleDir = resolve(__dirname, '../../../../packages/browser-rum-shopify/bundle')
@@ -441,21 +461,7 @@ export async function shopifySetup(options: SetupOptions, servers: Servers, page
     { 'access-control-allow-origin': '*' }
   )
 
-  // Forward them to the test intake. Routed on the browser context, so the requests of the app Web
-  // Pixel worker are routed too.
-  await page.context().route(DATADOG_INTAKE_URL_PATTERN, async (route) => {
-    const request = route.request()
-    const { pathname, search } = new URL(request.url())
-    const response = await fetch(
-      `${servers.datadogHttpApi.origin}/?ddforward=${encodeURIComponent(pathname + search)}`,
-      {
-        method: 'POST',
-        headers: request.headers(),
-        body: new Uint8Array(request.postDataBuffer() ?? []),
-      }
-    )
-    await route.fulfill({ status: response.status, headers: { 'access-control-allow-origin': '*' } })
-  })
+  await forwardIntakeRequests(page, servers)
   return ''
 }
 
