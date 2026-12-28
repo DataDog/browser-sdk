@@ -28,11 +28,23 @@ function setup(settings: Record<string, unknown> = {}, pageUrl = CHECKOUT_URL) {
 }
 
 describe('shopifyAppPixelPlugin', () => {
-  it('aborts initialization outside of checkout pages', async () => {
-    const { initConfiguration, onInitResult } = setup({}, 'https://shop.example/products/shirt')
+  for (const pageUrl of [
+    'https://shop.example/products/shirt',
+    'https://shop.example/customer_authentication/login?return_to=/checkout',
+  ]) {
+    it(`aborts initialization outside of checkout pages (${pageUrl})`, async () => {
+      const { initConfiguration, onInitResult } = setup({}, pageUrl)
 
-    expect(await onInitResult).toBe(false)
-    expect(initConfiguration.applicationId).toBeUndefined()
+      expect(await onInitResult).toBe(false)
+      expect(initConfiguration.applicationId).toBeUndefined()
+    })
+  }
+
+  it('initializes on checkout pages with query parameters', async () => {
+    const { initConfiguration, onInitResult } = setup({}, 'https://shop.example/checkout?locale=en')
+
+    expect(await onInitResult).toBeUndefined()
+    expect(initConfiguration.applicationId).toBe('app-id')
   })
 
   for (const rumConfig of [undefined, 'not json', 'null', '[]', '"token"']) {
