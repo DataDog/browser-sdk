@@ -15,9 +15,9 @@ runMain(async () => {
 
   if (values.verify) {
     const metadata = verifySdkBundleFile()
-    const status = command`git status --porcelain --untracked-files=no`.run().trim()
+    const status = command`git status --porcelain`.run().trim()
     if (status) {
-      throw new Error('Working tree has uncommitted tracked changes. Commit or stash them before creating a version.')
+      throw new Error('Working tree has uncommitted changes or untracked files. Clean it before creating a version.')
     }
     printLog(`Verified SDK bundle v${metadata.version} (SHA-256: ${metadata.sha256}) on a clean working tree.`)
     return

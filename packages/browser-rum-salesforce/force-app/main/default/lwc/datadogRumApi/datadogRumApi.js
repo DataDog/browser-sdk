@@ -11,9 +11,10 @@ export function whenDatadogRumReady() {
 }
 
 /**
- * Sets the `beforeSend` callback used by the SDK. It can be called before or after the SDK
- * initialization. Events collected before this call are not filtered unless `trackingConsent` is
- * set to `not-granted`. Only one callback is active at a time: calling this again replaces the
+ * Sets the `beforeSend` callback used by the SDK. It can be called before or after SDK
+ * initialization. RUM applies the callback when it processes events after registration.
+ * To filter the first events with `trackingConsent` set to `not-granted`, register the callback
+ * before granting consent. Only one callback is active at a time: calling this again replaces the
  * previous callback.
  */
 export function setBeforeSend(callback) {
