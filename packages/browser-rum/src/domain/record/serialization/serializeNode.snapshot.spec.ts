@@ -18,11 +18,27 @@ describe('serializeNode for snapshotted documents', { timeout: 10000 }, () => {
     const GREEN_PNG =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQAQMAAAAlPW0iAAAAA1BMVEUA/wA0XsCoAAAADElEQVR4nGNgIA0AAAAwAAEWiZrRAAAAAElFTkSuQmCC'
 
+    // The iframe `load` event waits for remote resources, so a slow host would make the tests time out.
+    // Block every network fetch, while still allowing inline styles, inline scripts and `data:` images.
+    const BLOCK_NETWORK_META_ID = 'block-network'
+    const BLOCK_NETWORK_META = `<meta id="${BLOCK_NETWORK_META_ID}" http-equiv="Content-Security-Policy" content="default-src 'unsafe-inline' data:">`
+
+    function serializeDocument(html: string) {
+      return serializeHtml(html, {
+        input: 'document',
+        before: (target) => {
+          // Keep the <meta> out of the snapshot
+          ;(target as Document).getElementById(BLOCK_NETWORK_META_ID)!.remove()
+        },
+      })
+    }
+
     function createHtmlWithPrivacyAttributeValue(privacyAttributeValue: string): string {
       return `
         <!doctype HTML>
         <html ${PRIVACY_ATTR_NAME}="${privacyAttributeValue}" style="width: 100%; height: 100%;">
           <head>
+              ${BLOCK_NETWORK_META}
               <link href="https://public.com/path/nested?query=param#hash" rel="stylesheet">
               <style>
                 .example {color: red;}
@@ -70,7 +86,7 @@ describe('serializeNode for snapshotted documents', { timeout: 10000 }, () => {
     describe("when the <html> element's privacy level is ALLOW", () => {
       it('matches the snapshot', async () => {
         const html = createHtmlWithPrivacyAttributeValue(PRIVACY_ATTR_VALUE_ALLOW)
-        const record = await serializeHtml(html, { input: 'document' })
+        const record = await serializeDocument(html)
         expect(record?.data).toEqual([
           [
             ChangeType.AddNode,
@@ -144,7 +160,7 @@ describe('serializeNode for snapshotted documents', { timeout: 10000 }, () => {
     describe("when the <html> element's privacy level is HIDDEN", () => {
       it('matches the snapshot', async () => {
         const html = createHtmlWithPrivacyAttributeValue(PRIVACY_ATTR_VALUE_HIDDEN)
-        const record = await serializeHtml(html, { input: 'document' })
+        const record = await serializeDocument(html)
         expect(record?.data).toEqual([
           [
             ChangeType.AddNode,
@@ -161,7 +177,7 @@ describe('serializeNode for snapshotted documents', { timeout: 10000 }, () => {
     describe("when the <html> element's privacy level is MASK", () => {
       it('matches the snapshot', async () => {
         const html = createHtmlWithPrivacyAttributeValue(PRIVACY_ATTR_VALUE_MASK)
-        const record = await serializeHtml(html, { input: 'document' })
+        const record = await serializeDocument(html)
         expect(record?.data).toEqual([
           [
             ChangeType.AddNode,
@@ -236,7 +252,7 @@ describe('serializeNode for snapshotted documents', { timeout: 10000 }, () => {
     describe("when the <html> element's privacy level is MASK_USER_INPUT", () => {
       it('matches the snapshot', async () => {
         const html = createHtmlWithPrivacyAttributeValue(PRIVACY_ATTR_VALUE_MASK_USER_INPUT)
-        const record = await serializeHtml(html, { input: 'document' })
+        const record = await serializeDocument(html)
         expect(record?.data).toEqual([
           [
             ChangeType.AddNode,
@@ -304,7 +320,7 @@ describe('serializeNode for snapshotted documents', { timeout: 10000 }, () => {
         })
 
         const html = createHtmlWithPrivacyAttributeValue(PRIVACY_ATTR_VALUE_MASK_UNLESS_ALLOWLISTED)
-        const record = await serializeHtml(html, { input: 'document' })
+        const record = await serializeDocument(html)
         expect(record?.data).toEqual([
           [
             ChangeType.AddNode,
@@ -387,7 +403,7 @@ describe('serializeNode for snapshotted documents', { timeout: 10000 }, () => {
         })
 
         const html = createHtmlWithPrivacyAttributeValue(PRIVACY_ATTR_VALUE_MASK_UNLESS_ALLOWLISTED)
-        const record = await serializeHtml(html, { input: 'document' })
+        const record = await serializeDocument(html)
         expect(record?.data).toEqual([
           [
             ChangeType.AddNode,
@@ -465,7 +481,7 @@ describe('serializeNode for snapshotted documents', { timeout: 10000 }, () => {
 
       it('matches the snapshot when the allowlist is not defined', async () => {
         const html = createHtmlWithPrivacyAttributeValue(PRIVACY_ATTR_VALUE_MASK_UNLESS_ALLOWLISTED)
-        const record = await serializeHtml(html, { input: 'document' })
+        const record = await serializeDocument(html)
         expect(record?.data).toEqual([
           [
             ChangeType.AddNode,
