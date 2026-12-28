@@ -58,6 +58,7 @@ describe('initShopifyBindings', () => {
         'https://shop.example/checkouts/abc123',
         'https://shop.example/en-us/checkout',
         'https://shop.example/checkout?locale=en',
+        'https://shop.example/123456789/checkouts/abc',
       ]
 
       for (const url of urls) {
@@ -68,6 +69,7 @@ describe('initShopifyBindings', () => {
     it('does not start a view on storefront, /orders/*, Customer Account pages, an unparsable or an undefined url', () => {
       const urls = [
         'https://shop.example/products/foo',
+        'https://shop.example/products/checkout',
         'https://shop.example/orders/abc123',
         'https://shop.example/account/orders',
         'https://shop.example/customer_authentication/login?return_to=/checkout',

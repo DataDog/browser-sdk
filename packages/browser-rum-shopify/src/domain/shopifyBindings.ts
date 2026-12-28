@@ -18,8 +18,8 @@ export interface ErrorData {
   appVersion?: string
 }
 
-// Matches /checkouts/*, /checkout, including locale-prefixed paths.
-const CHECKOUT_PATH_PATTERN = /\/(([a-z]{2}(-[a-z0-9]+)?)\/)?(checkouts?)(\/|$)/i
+// Matches /checkouts/*, /checkout, including locale-prefixed and shop-id-prefixed paths.
+const CHECKOUT_PATH_PATTERN = /^\/(([a-z]{2}(-[a-z0-9]+)?)\/)?(\d+\/)?(checkouts?)(\/|$)/i
 
 export function isCheckoutUrl(url: string | undefined): boolean {
   // Test the pathname only: the query can contain a checkout path, e.g. `?return_to=/checkout`
