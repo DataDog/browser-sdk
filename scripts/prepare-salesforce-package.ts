@@ -15,7 +15,7 @@ runMain(async () => {
 
   if (values.verify) {
     const metadata = verifySdkBundleFile()
-    const status = command`git status --porcelain`.run().trim()
+    const status = command`git status --porcelain --untracked-files=normal`.run().trim()
     if (status) {
       throw new Error('Working tree has uncommitted changes or untracked files. Clean it before creating a version.')
     }
