@@ -80,6 +80,19 @@ describe('trackNavigationTimings', () => {
     expect(navigationTimingsCallback.mock.lastCall![0].firstByte).toBe(4 as Duration)
   })
 
+  it('reports "firstByte" from the time origin if only "fetchStart" is before the time origin', () => {
+    replaceMockable(getNavigationEntry, () => ({
+      ...FAKE_NAVIGATION_ENTRY,
+      fetchStart: -9 as RelativeTime,
+      responseStart: 3 as RelativeTime,
+    }))
+    ;({ stop } = trackNavigationTimings(navigationTimingsCallback))
+
+    clock.tick(0)
+
+    expect(navigationTimingsCallback.mock.lastCall![0].firstByte).toBe(3 as Duration)
+  })
+
   it('does not report "firstByte" if "responseStart" is before "fetchStart"', () => {
     replaceMockable(getNavigationEntry, () => ({
       ...FAKE_NAVIGATION_ENTRY,
