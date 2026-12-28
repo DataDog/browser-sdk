@@ -17,18 +17,27 @@ export interface VitalContext {
   startClocks: ClocksState
 }
 
+export interface VitalHistory {
+  findAll: (startTime: RelativeTime, duration: Duration) => VitalContext[]
+  getOpenOperations?: () => VitalContext[]
+}
+
 /**
  * History of the completed vitals that were sent, plus the operations whose start step was sent
  * but not their end step yet. Duration vitals still running when a profile ends are read from
  * their tracker (see profileAssembly).
  */
-export function createVitalHistory(lifeCycle: LifeCycle) {
+export function createVitalHistory(lifeCycle: LifeCycle): VitalHistory {
   const history = createValueHistory<VitalContext>({
     expireDelay: VITAL_ID_HISTORY_TIME_OUT_DELAY,
   })
   // For operation step vitals, we only tag profiles with the start step's id: keep the start step
   // until its end step arrives, keyed by name and operation key.
   const openOperations = new Map<string, VitalContext>()
+
+  lifeCycle.subscribe(LifeCycleEventType.SESSION_RENEWED, () => {
+    openOperations.clear()
+  })
 
   lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, ({ rawRumEvent, startClocks, duration }) => {
     if (rawRumEvent.type !== 'vital' || rawRumEvent.vital.type === VitalType.WEBSOCKET) {
@@ -78,19 +87,24 @@ export function createVitalHistory(lifeCycle: LifeCycle) {
     }
   }
 
+  function pruneAndCollectOpenOperations(endTime?: RelativeTime): VitalContext[] {
+    const runningOperations: VitalContext[] = []
+    openOperations.forEach((operation, key) => {
+      // A session can't last longer than SESSION_TIME_OUT_DELAY: such an operation was abandoned
+      if (elapsed(operation.startClocks.relative, relativeNow()) > SESSION_TIME_OUT_DELAY) {
+        openOperations.delete(key)
+      } else if (endTime === undefined || operation.startClocks.relative <= endTime) {
+        runningOperations.push(operation)
+      }
+    })
+    return runningOperations
+  }
+
   return {
     findAll(startTime: RelativeTime, duration: Duration): VitalContext[] {
       const endTime = addDuration(startTime, duration)
-      const runningOperations: VitalContext[] = []
-      openOperations.forEach((operation, key) => {
-        // A session can't last longer than SESSION_TIME_OUT_DELAY: such an operation was abandoned
-        if (elapsed(operation.startClocks.relative, relativeNow()) > SESSION_TIME_OUT_DELAY) {
-          openOperations.delete(key)
-        } else if (operation.startClocks.relative <= endTime) {
-          runningOperations.push(operation)
-        }
-      })
-      return history.findAll(startTime, duration).concat(runningOperations)
+      return history.findAll(startTime, duration).concat(pruneAndCollectOpenOperations(endTime))
     },
+    getOpenOperations: () => pruneAndCollectOpenOperations(),
   }
 }

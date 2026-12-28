@@ -2,7 +2,7 @@ import type { ProfilerTrace } from '@datadog/js-core/util'
 import { mockable } from '@datadog/js-core/util'
 import type { ClocksState } from '@datadog/js-core/time'
 import { elapsed, clocksOrigin } from '@datadog/js-core/time'
-import type { ActiveEvent, ActiveEvents, LifeCycle, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
+import type { ActiveEvents, LifeCycle, RumConfiguration, ViewHistory } from '@datadog/browser-rum-core'
 import type { BrowserProfilerTrace, RumProfilerActionEntry, RumProfilerVitalEntry } from '../../types'
 import type { ProfilingPayload, RUMProfilerConfiguration } from './types'
 import { createLongTaskHistory } from './contexts/longTaskHistory'
@@ -34,11 +34,14 @@ export function createProfileAssembly(
   const profilerViewHistory = mockable(createProfilerViewHistory)(lifeCycle, viewHistory)
 
   /**
-   * Read the actions and vitals that are still running. The trackers owning them drop them on
+   * Read the actions, vitals and operations that are still running. Their stores clear them on
    * session renewal, so this has to be called when the profile ends, before waiting for the trace.
    */
   function captureActiveContext(endClocks: ClocksState): ActiveContext {
-    const isStartedBeforeEnd = (event: ActiveEvent) => event.startClocks.relative <= endClocks.relative
+    const isStartedBeforeEnd = (event: { startClocks: ClocksState }) => event.startClocks.relative <= endClocks.relative
+    const activeOperations = (vitalHistory.getOpenOperations?.() ?? [])
+      .filter(isStartedBeforeEnd)
+      .map(({ id, label, startClocks }) => ({ id, label, startClocks }))
     return {
       // The label is empty for the same reason as in actionHistory
       actions: activeEvents
@@ -48,7 +51,8 @@ export function createProfileAssembly(
       vitals: activeEvents
         .vitals()
         .filter(isStartedBeforeEnd)
-        .map(({ id, startClocks, data }) => ({ id, label: data.name, startClocks })),
+        .map(({ id, startClocks, data }) => ({ id, label: data.name, startClocks }))
+        .concat(activeOperations),
     }
   }
 

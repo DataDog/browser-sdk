@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { deepClone } from '@datadog/js-core/util'
 import { clocksNow, clocksOrigin } from '@datadog/js-core/time'
 import type { Duration } from '@datadog/js-core/time'
-import { LifeCycle, LifeCycleEventType, RumEventType, RumPerformanceEntryType } from '@datadog/browser-rum-core'
+import {
+  LifeCycle,
+  LifeCycleEventType,
+  RumEventType,
+  RumPerformanceEntryType,
+  VitalType,
+} from '@datadog/browser-rum-core'
 import { mockClock } from '@datadog/browser-core/test'
 import type { ActiveEvent } from '@datadog/browser-rum-core'
 import {
@@ -168,6 +174,35 @@ describe('createProfileAssembly', () => {
       expect(emitPayload.mock.lastCall![0].trace.actions).toEqual([
         { id: 'action-id', label: '', startClocks, duration: 50 as Duration },
       ])
+    })
+
+    it('keeps a running operation captured before SESSION_RENEWED and drops it from the next session', () => {
+      const clock = mockClock()
+      const startClocks = clocksNow()
+      const { assembly, emitPayload, lifeCycle } = setupAssembly()
+
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
+        rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
+          vital: { id: 'op-start', type: VitalType.OPERATION_STEP, name: 'checkout', step_type: 'start' },
+        }),
+        startClocks,
+        duration: undefined,
+        domainContext: { performanceEntry: {} as PerformanceEntry },
+      })
+
+      clock.tick(100)
+      const endClocks = clocksNow()
+      const activeContext = assembly.captureActiveContext(endClocks)
+
+      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+
+      assembly.assemble(deepClone(mockedTrace), startClocks, endClocks, 'session-1', activeContext)
+      expect(emitPayload.mock.lastCall![0].trace.vitals).toEqual([{ id: 'op-start', label: 'checkout', startClocks }])
+
+      const nextStartClocks = clocksNow()
+      clock.tick(100)
+      assembly.assemble(deepClone(mockedTrace), nextStartClocks, clocksNow(), 'session-2')
+      expect(emitPayload.mock.lastCall![0].trace.vitals).toEqual([])
     })
   })
 })

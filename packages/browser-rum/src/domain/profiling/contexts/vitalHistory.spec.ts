@@ -306,5 +306,17 @@ describe('vitalHistory', () => {
 
       expect(history.findAll(0 as RelativeTime, 100 as Duration)).toEqual([])
     })
+
+    it('should drop open operations on SESSION_RENEWED so they do not leak into the new session', () => {
+      const history = createVitalHistory(lifeCycle)
+
+      notifyOperationStep('op-name', 'start', 10 as RelativeTime, 'key1', 'op-start-1')
+      expect(history.getOpenOperations!().map((vital) => vital.id)).toEqual(['op-start-1'])
+
+      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+
+      expect(history.getOpenOperations!()).toEqual([])
+      expect(history.findAll(100 as RelativeTime, 60 as Duration)).toEqual([])
+    })
   })
 })
