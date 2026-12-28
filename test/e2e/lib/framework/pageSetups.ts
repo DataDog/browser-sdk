@@ -38,7 +38,7 @@ export interface SetupOptions {
   mockClock: boolean
   allowWasmUnsafeEval: boolean
   salesforceApp: SalesforceApp | undefined
-  shopifyApp: { password?: string } | undefined
+  shopifyApp: boolean
 }
 
 export interface CallerLocation {

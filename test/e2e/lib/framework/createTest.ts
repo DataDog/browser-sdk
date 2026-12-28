@@ -23,7 +23,7 @@ import {
 } from '../helpers/playwright'
 import { buildSalesforceUrl } from './buildSalesforceUrl'
 import type { SalesforceApp } from './buildSalesforceUrl'
-import { SHOPIFY_STORE_URL, unlockShopifyStorePassword } from './shopify'
+import { unlockShopifyStorePassword } from './shopify'
 import { IntakeRegistry } from './intakeRegistry'
 import { flushEvents } from './flushEvents'
 import type { Servers } from './httpServers'
@@ -126,7 +126,7 @@ class TestBuilder {
   } = {}
   private worker: Worker | undefined
   private salesforceApp: SalesforceApp | undefined = undefined
-  private shopifyApp: { password?: string } | undefined = undefined
+  private shopifyApp = false
 
   constructor(
     private title: string,
@@ -308,8 +308,8 @@ class TestBuilder {
     return this
   }
 
-  withShopifyApp({ storeUrl = SHOPIFY_STORE_URL, password }: { storeUrl?: string; password?: string } = {}) {
-    this.shopifyApp = { password }
+  withShopifyApp({ storeUrl }: { storeUrl: string }) {
+    this.shopifyApp = true
     this.setups = [{ factory: shopifySetup }]
     this.baseUrlHooks.push((baseUrl) => {
       baseUrl.href = storeUrl
@@ -605,7 +605,7 @@ async function setUpTest(
   await page.goto(baseUrl)
 
   if (shopifyApp) {
-    await unlockShopifyStorePassword(page, shopifyApp.password)
+    await unlockShopifyStorePassword(page)
   }
 
   await waitForServersIdle()
