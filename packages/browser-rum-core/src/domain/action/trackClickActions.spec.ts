@@ -422,6 +422,20 @@ describe('trackClickActions', () => {
       expect(discardedIds.length).toBe(3)
       expect([...discardedIds, events[0].id].sort()).toEqual([...startedIds].sort())
     })
+
+    it('should notify the click actions dropped by a session renewal as discarded', () => {
+      startClickActionsTracking()
+      const { startedIds, discardedIds } = trackStartedAndDiscardedActionIds()
+
+      emulateClick({ activity: {} })
+      // e.g. the click renewed the expired session: the renewal is notified while the click is pending
+      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events.length).toBe(0)
+      expect(startedIds.length).toBe(2)
+      expect([...discardedIds].sort()).toEqual([...startedIds].sort())
+    })
   })
 
   describe('rage clicks', () => {

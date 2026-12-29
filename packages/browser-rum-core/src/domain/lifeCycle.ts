@@ -45,7 +45,7 @@ export const enum LifeCycleEventType {
   DURATION_VITAL_STARTED,
   MANUAL_RESOURCE_STARTED,
   MANUAL_RESOURCE_ENDED,
-  // Notified when a started action ends without being collected, e.g. a click merged into a rage click
+  // Notified when a started click action will never be collected, e.g. a click merged into a rage click
   ACTION_DISCARDED,
 }
 

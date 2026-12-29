@@ -384,6 +384,9 @@ function newClick(
       }
 
       if (!actionTrackerFinishedEvent) {
+        // The action tracker already dropped this click (e.g. on session renewal): it is never reported
+        lifeCycle.notify(LifeCycleEventType.ACTION_DISCARDED, { id: startedClickAction.id })
+        status = ClickStatus.FINALIZED
         return
       }
 
