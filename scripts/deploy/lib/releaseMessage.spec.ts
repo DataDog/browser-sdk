@@ -1,127 +1,157 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, it } from 'node:test'
+import type { GitlabJob } from '../../lib/gitlabJobs.ts'
 import type { Cordon } from './checkCordons.ts'
 import {
-  createReleaseSteps,
-  parseReleaseSteps,
+  getReleaseSteps,
+  getStepLabel,
   renderReleaseMessage,
+  renderStepCordonedReply,
   renderStepRerunReply,
-  renderStepSkippedReply,
-  type ReleaseSteps,
-  type StepState,
+  type ReleaseStep,
+  type StepStatus,
 } from './releaseMessage.ts'
 
 const JOB_URL = 'https://gitlab.example/jobs/1'
-
-function stepsWith(overrides: Partial<ReleaseSteps>): ReleaseSteps {
-  return { ...createReleaseSteps(), ...overrides }
+const PIPELINES_URL = 'https://gitlab.example/pipelines?ref=v7.23.0'
+const CORDON: Cordon = {
+  name: 'eu1-freeze',
+  resourceType: 'datacenter',
+  resourceId: 'eu1.prod.dog',
+  description: 'EU1 freeze',
+  createdBy: 'jane.doe@datadoghq.com',
 }
 
-function allSteps(state: StepState): ReleaseSteps {
-  const steps = createReleaseSteps()
-  for (const id of Object.keys(steps) as Array<keyof ReleaseSteps>) {
-    steps[id] = { ...state }
+function job(id: number, name: string, status: string, allowFailure = false): GitlabJob {
+  return { id, name, status, allow_failure: allowFailure, web_url: `https://gitlab.example/jobs/${id}` }
+}
+
+function step(label: string, status: StepStatus, attempt = 1): ReleaseStep {
+  return { label, status, attempt, jobUrl: status === 'pending' ? undefined : JOB_URL }
+}
+
+describe('getReleaseSteps', () => {
+  it('should know every step of the deploy-auto pipeline', () => {
+    const pipeline = fs.readFileSync(path.resolve(import.meta.dirname, '../../../.gitlab/deploy-auto.yml'), 'utf-8')
+    const jobNames = [...pipeline.matchAll(/^(step-[^:]+):$/gm)].map((match) => match[1])
+
+    const steps = getReleaseSteps([], { jobName: '', status: 'running' })
+
+    assert.deepEqual(
+      steps.map(({ label }) => label),
+      jobNames.map(getStepLabel)
+    )
+    assert.ok(jobNames.every((name) => getStepLabel(name) !== name))
+  })
+
+  const statusCases: Array<[string, boolean, StepStatus]> = [
+    ['created', false, 'pending'],
+    ['manual', false, 'pending'],
+    ['pending', false, 'pending'],
+    ['running', false, 'running'],
+    ['success', false, 'done'],
+    ['failed', false, 'failed'],
+    ['failed', true, 'cordoned'],
+    ['canceled', false, 'canceled'],
+  ]
+  for (const [gitlabStatus, allowFailure, expected] of statusCases) {
+    it(`should map a ${gitlabStatus} job${allowFailure ? ' with an allowed failure' : ''} to ${expected}`, () => {
+      const jobs = [job(1, 'step-3_deploy-prod-eu1', gitlabStatus, allowFailure)]
+
+      const steps = getReleaseSteps(jobs, { jobName: 'step-4_deploy-prod-us1', status: 'running' })
+
+      assert.equal(steps[2].status, expected)
+    })
   }
-  return steps
-}
+
+  it('should use the last attempt and count the attempts', () => {
+    const jobs = [job(12, 'step-3_deploy-prod-eu1', 'success'), job(3, 'step-3_deploy-prod-eu1', 'failed')]
+
+    const steps = getReleaseSteps(jobs, { jobName: 'step-4_deploy-prod-us1', status: 'running' })
+
+    assert.deepEqual(steps[2], {
+      label: 'EU1',
+      status: 'done',
+      attempt: 2,
+      jobUrl: 'https://gitlab.example/jobs/12',
+    })
+  })
+
+  it('should use the given status for the current job', () => {
+    const jobs = [job(1, 'step-3_deploy-prod-eu1', 'running')]
+
+    const steps = getReleaseSteps(jobs, { jobName: 'step-3_deploy-prod-eu1', status: 'failed' })
+
+    assert.equal(steps[2].status, 'failed')
+  })
+})
 
 describe('renderReleaseMessage', () => {
   it('should render one line per step and the release links', () => {
-    const message = renderReleaseMessage(
-      '7.23.0',
-      stepsWith({
-        'minor-dcs': { status: 'done', attempt: 1, jobUrl: JOB_URL },
-        'private-regions': { status: 'running', attempt: 2, jobUrl: JOB_URL, manualBy: 'jane.doe' },
-      })
-    )
+    const message = renderReleaseMessage('7.23.0', [
+      step('Minor DCs', 'done'),
+      step('Private regions', 'cordoned'),
+      step('EU1', 'running', 2),
+      step('US1', 'pending'),
+    ])
 
     assert.equal(message.title, '🚀 Release v7.23.0 in progress')
-    assert.deepEqual(message.descriptions[0].split('\n'), [
-      `✅ <${JOB_URL}|Minor DCs>`,
-      `⏳ <${JOB_URL}|Private regions> · attempt 2 · run manually by jane.doe`,
-      '⚪ EU1',
-      '⚪ US1',
-      '⚪ Gov',
-      '⚪ npm',
-      '⚪ Developer extension',
-      '⚪ GitHub release',
+    assert.deepEqual(message.descriptions, [
+      [
+        `✅ <${JOB_URL}|Minor DCs>`,
+        `⚠️ <${JOB_URL}|Private regions> · cordon, see thread`,
+        `⏳ <${JOB_URL}|EU1> · attempt 2`,
+        '⚪ US1',
+      ].join('\n'),
+      '<https://github.com/DataDog/browser-sdk/blob/v7.23.0/CHANGELOG.md|Changelog> · <https://github.com/DataDog/browser-sdk/releases/tag/v7.23.0|GitHub release>',
     ])
-    assert.equal(
-      message.descriptions[1],
-      '<https://github.com/DataDog/browser-sdk/blob/v7.23.0/CHANGELOG.md|Changelog> · <https://github.com/DataDog/browser-sdk/releases/tag/v7.23.0|GitHub release>'
-    )
   })
 
-  const titleCases: Array<[string, ReleaseSteps, string]> = [
-    [
-      'a failed step blocks the release',
-      stepsWith({ 'minor-dcs': { status: 'done', attempt: 1 }, eu1: { status: 'failed', attempt: 1 } }),
-      '🔴 Release v7.23.0 blocked at EU1',
-    ],
-    [
-      'a canceled step stops the release',
-      stepsWith({ 'minor-dcs': { status: 'canceled', attempt: 1 } }),
-      '⏹️ Release v7.23.0 stopped at Minor DCs',
-    ],
-    [
-      'a running step wins over a canceled one',
-      stepsWith({ 'minor-dcs': { status: 'canceled', attempt: 1 }, eu1: { status: 'running', attempt: 1 } }),
-      '🚀 Release v7.23.0 in progress',
-    ],
-    [
-      'skipped steps are reported',
-      { ...allSteps({ status: 'done', attempt: 1 }), gov: { status: 'skipped', attempt: 1 } },
-      '⚠️ Release v7.23.0 released, 1 step skipped',
-    ],
-    ['all steps done', allSteps({ status: 'done', attempt: 1 }), '✅ Release v7.23.0 released'],
+  const titleCases: Array<[StepStatus, string]> = [
+    ['failed', '🔴 Release v7.23.0 blocked at EU1'],
+    ['canceled', '⏹️ Release v7.23.0 stopped at EU1'],
+    ['pending', '🚀 Release v7.23.0 in progress'],
+    ['cordoned', '⚠️ Release v7.23.0 released, except on cordoned datacenters'],
+    ['done', '✅ Release v7.23.0 released'],
   ]
-
-  for (const [name, steps, title] of titleCases) {
-    it(`should render the title when ${name}`, () => {
-      assert.equal(renderReleaseMessage('7.23.0', steps).title, title)
+  for (const [status, title] of titleCases) {
+    it(`should render the title when the last step is ${status}`, () => {
+      assert.equal(renderReleaseMessage('7.23.0', [step('Minor DCs', 'done'), step('EU1', status)]).title, title)
     })
   }
 })
 
-describe('parseReleaseSteps', () => {
-  it('should read back the rendered steps', () => {
-    const steps = stepsWith({
-      'minor-dcs': { status: 'done', attempt: 1, jobUrl: JOB_URL },
-      'private-regions': { status: 'skipped', attempt: 1, jobUrl: JOB_URL },
-      eu1: { status: 'failed', attempt: 3, jobUrl: JOB_URL },
-      us1: { status: 'running', attempt: 1, jobUrl: JOB_URL, manualBy: 'jane.doe' },
-      gov: { status: 'canceled', attempt: 2 },
-    })
-
-    assert.deepEqual(parseReleaseSteps(renderReleaseMessage('7.23.0', steps).descriptions), steps)
-  })
-
-  it('should consider the steps without a line as pending', () => {
-    assert.deepEqual(
-      parseReleaseSteps(['✅ EU1', 'unrelated line']),
-      stepsWith({ eu1: { status: 'done', attempt: 1 } })
-    )
-  })
-})
-
 describe('release replies', () => {
-  it('should list the cordons of a skipped step', () => {
-    const cordon: Cordon = {
-      name: 'eu1-freeze',
-      resourceType: 'datacenter',
-      resourceId: 'eu1.prod.dog',
-      description: 'EU1 freeze',
-      createdBy: 'jane.doe@datadoghq.com',
-    }
-    const reply = renderStepSkippedReply('eu1', [cordon], 'https://gitlab.example/pipelines?ref=v7.23.0')
+  it('should report a step that a cordon skipped', () => {
+    const reply = renderStepCordonedReply(
+      'EU1',
+      { cordons: [CORDON], skippedDatacenters: ['eu1'], deployedDatacenters: [] },
+      PIPELINES_URL
+    )
 
-    assert.equal(reply.title, '⏭️ EU1 skipped')
-    assert.match(reply.descriptions[0], /\*EU1 freeze\* \(cordon `eu1-freeze`, created by jane\.doe@datadoghq\.com\)/)
-    assert.match(reply.descriptions[1], /<https:\/\/gitlab\.example\/pipelines\?ref=v7\.23\.0\|release pipelines>/)
+    assert.equal(reply.title, '⚠️ EU1 skipped by a cordon')
+    assert.equal(
+      reply.descriptions[0],
+      'Skipped: eu1\n• *EU1 freeze* (cordon `eu1-freeze`, created by jane.doe@datadoghq.com)'
+    )
+    assert.ok(reply.descriptions[1].includes(`<${PIPELINES_URL}|release pipelines>`))
+  })
+
+  it('should report the deployed datacenters of a partly skipped step', () => {
+    const reply = renderStepCordonedReply(
+      'Minor DCs',
+      { cordons: [CORDON], skippedDatacenters: ['ap1'], deployedDatacenters: ['us3', 'us5'] },
+      PIPELINES_URL
+    )
+
+    assert.equal(reply.title, '⚠️ Minor DCs partly skipped by a cordon')
+    assert.match(reply.descriptions[0], /^Skipped: ap1\nDeployed: us3, us5\n/)
   })
 
   it('should name who restarted a step', () => {
-    const reply = renderStepRerunReply('eu1', { status: 'running', attempt: 2, jobUrl: JOB_URL }, 'jane.doe')
+    const reply = renderStepRerunReply(step('EU1', 'running', 2), 'jane.doe')
 
     assert.equal(reply.title, '🔁 EU1 restarted by jane.doe (attempt 2)')
     assert.deepEqual(reply.descriptions, [`<${JOB_URL}|Job>`])

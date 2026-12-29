@@ -51,7 +51,7 @@ async function send(): Promise<void> {
     return
   }
 
-  const cordons = readCordonSkip()
+  const cordons = readCordonSkip()?.cordons
   const state: CanaryState = cordons ? 'skipped' : result === 'success' ? 'deployed' : 'failed'
   const commits = getDeployedCommits(readLiveCommit())
   const message = renderCanaryMessage({

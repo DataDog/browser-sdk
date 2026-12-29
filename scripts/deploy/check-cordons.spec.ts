@@ -48,7 +48,7 @@ describe('check-cordons', () => {
     findActiveCordonsMock.mock.mockImplementation(() => Promise.resolve([CORDON]))
 
     assert.deepEqual(await main('--datacenter', 'us1.prod.dog'), { skipped: true })
-    assert.deepEqual(writeCordonSkipMock.mock.calls[0].arguments, [[CORDON]])
+    assert.deepEqual(writeCordonSkipMock.mock.calls[0].arguments, [{ cordons: [CORDON] }])
   })
 
   it('should require a target', async () => {

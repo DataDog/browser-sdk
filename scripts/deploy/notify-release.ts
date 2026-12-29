@@ -1,157 +1,100 @@
 import { browserSdkVersion } from '../lib/browserSdkVersion.ts'
-import {
-  findNotifications,
-  replyToNotification,
-  sendNotification,
-  updateNotification,
-  type CindyMessage,
-} from '../lib/cindy.ts'
+import { findNotifications, replyToNotification, sendNotification, updateNotification } from '../lib/cindy.ts'
 import { printLog, runMain } from '../lib/executionUtils.ts'
+import { fetchPipelineJobs } from '../lib/gitlabJobs.ts'
 import { getJobResult, ignoreNotificationErrors } from '../lib/notifyJob.ts'
 import { readCordonSkip } from './lib/checkCordons.ts'
 import {
-  createReleaseSteps,
+  getReleaseSteps,
   getStepLabel,
-  isReleaseStepId,
-  parseReleaseSteps,
   renderReleaseMessage,
+  renderStepCordonedReply,
   renderStepFailedReply,
   renderStepRerunReply,
-  renderStepSkippedReply,
-  type ReleaseStepId,
-  type ReleaseSteps,
+  type ReleaseStep,
   type StepStatus,
 } from './lib/releaseMessage.ts'
 
 /**
- * Keep one live Slack message per release, sent through CINDY. Each release step updates its line.
+ * Keep one live Slack message per release, sent through CINDY. Each step of the deploy-auto pipeline
+ * renders the whole message again from the GitLab jobs, so there is no state to store.
  * Usage:
- * node notify-release.ts start <step>   # before_script of a release step
- * node notify-release.ts end <step>     # after_script of a release step
- * node notify-release.ts finish         # last job of deploy-auto: mark the unfinished steps as failed
+ * node notify-release.ts start   # before_script of a release step
+ * node notify-release.ts end     # after_script of a release step
  *
- * The deploy-auto and deploy-manual pipelines of a release update the same message: the script
- * finds it by its notification type, which contains the version. A notification never fails the job.
+ * A notification never fails the job.
  */
 export const CHANNELS = ['browser-sdk-deploy', 'rum-browser-sdk-ops']
-const FINISHED_STATUSES: StepStatus[] = ['done', 'failed', 'skipped', 'canceled']
-
-interface ReleaseNotification {
-  uuid: string
-  steps: ReleaseSteps
-}
+const NOTIFICATION_TYPE = `browser-sdk-release-v${browserSdkVersion}`
 
 if (!process.env.NODE_TEST_CONTEXT) {
   runMain(() => ignoreNotificationErrors(() => main(...process.argv.slice(2))))
 }
 
-export function main(action?: string, step?: string): Promise<void> {
-  if (action === 'finish') {
-    return finish()
-  }
-  if (action !== 'start' && action !== 'end') {
-    return Promise.reject(new Error(`Unknown action "${action}", expected "start", "end" or "finish"`))
-  }
-  if (!isReleaseStepId(step)) {
-    // e.g. optional_step-deploy-to-new-datacenter, which is not a release step
-    printLog(`No release step "${step ?? ''}", no release notification.`)
-    return Promise.resolve()
-  }
-  return action === 'start' ? start(step) : end(step)
-}
-
-async function start(step: ReleaseStepId): Promise<void> {
-  const notification = await findReleaseNotification()
-  const steps = notification?.steps ?? createReleaseSteps()
-  const previous = steps[step]
-  const isRerun = FINISHED_STATUSES.includes(previous.status)
-  const user = process.env.GITLAB_USER_LOGIN
-
-  steps[step] = {
-    status: 'running',
-    attempt: isRerun ? previous.attempt + 1 : previous.attempt,
-    jobUrl: process.env.CI_JOB_URL,
-    manualBy: process.env.RELEASE_PIPELINE === 'deploy-manual' ? user : undefined,
-  }
-  const uuid = await saveReleaseNotification(notification, steps)
-
-  if (isRerun) {
-    await replyToNotification(uuid, renderStepRerunReply(step, steps[step], user))
+export function main(action?: string): Promise<void> {
+  switch (action) {
+    case 'start':
+      return start()
+    case 'end':
+      return end()
+    default:
+      return Promise.reject(new Error(`Unknown action "${action}", expected "start" or "end"`))
   }
 }
 
-async function end(step: ReleaseStepId): Promise<void> {
-  const notification = await findReleaseNotification()
-  const steps = notification?.steps ?? createReleaseSteps()
+async function start(): Promise<void> {
+  const { uuid, step } = await refreshReleaseMessage('running')
+  if (step && step.attempt > 1) {
+    await replyToNotification(uuid, renderStepRerunReply(step, process.env.GITLAB_USER_LOGIN))
+  }
+}
+
+async function end(): Promise<void> {
   const result = getJobResult()
-  const cordons = result === 'canceled' ? undefined : readCordonSkip()
-  const status: StepStatus =
-    result === 'canceled' ? 'canceled' : cordons ? 'skipped' : result === 'success' ? 'done' : 'failed'
-  const jobUrl = process.env.CI_JOB_URL ?? ''
+  const cordonSkip = result === 'failure' ? readCordonSkip() : undefined
+  const label = getStepLabel(getJobName())
 
-  steps[step] = { ...steps[step], status, jobUrl: jobUrl || steps[step].jobUrl }
-  const uuid = await saveReleaseNotification(notification, steps)
-  printLog(`Release notification ${uuid}: ${getStepLabel(step)} ${status}`)
-
-  if (status === 'failed') {
-    await replyToNotification(uuid, renderStepFailedReply(step, jobUrl))
-  } else if (status === 'skipped') {
-    await replyToNotification(uuid, renderStepSkippedReply(step, cordons ?? [], getReleasePipelinesUrl()))
+  if (result === 'success') {
+    await refreshReleaseMessage('done')
+  } else if (result === 'canceled') {
+    await refreshReleaseMessage('canceled')
+  } else if (cordonSkip) {
+    const { uuid } = await refreshReleaseMessage('cordoned')
+    await replyToNotification(uuid, renderStepCordonedReply(label, cordonSkip, getReleasePipelinesUrl()))
+  } else {
+    const { uuid } = await refreshReleaseMessage('failed')
+    await replyToNotification(uuid, renderStepFailedReply(label, process.env.CI_JOB_URL ?? ''))
   }
-}
-
-async function finish(): Promise<void> {
-  const notification = await findReleaseNotification()
-  if (!notification) {
-    printLog('No release notification to finish.')
-    return
-  }
-
-  const { steps } = notification
-  const unfinished = (Object.keys(steps) as ReleaseStepId[]).filter((id) => steps[id].status === 'running')
-  if (unfinished.length === 0) {
-    return
-  }
-  // The job of these steps stopped without its after_script (e.g. a runner failure).
-  for (const id of unfinished) {
-    steps[id] = { ...steps[id], status: 'failed' }
-  }
-  await saveReleaseNotification(notification, steps)
-  printLog(`Marked as failed: ${unfinished.map(getStepLabel).join(', ')}`)
-}
-
-async function findReleaseNotification(): Promise<ReleaseNotification | undefined> {
-  const [notification] = await findNotifications({ channel: CHANNELS[0], type: getNotificationType() })
-  if (!notification) {
-    return undefined
-  }
-  return { uuid: notification.uuid, steps: parseReleaseSteps(notification.descriptions) }
 }
 
 /**
  * Update the release message, or send it when this is the first step of the release.
  */
-async function saveReleaseNotification(
-  notification: ReleaseNotification | undefined,
-  steps: ReleaseSteps
-): Promise<string> {
-  const message: CindyMessage = renderReleaseMessage(browserSdkVersion, steps)
+async function refreshReleaseMessage(status: StepStatus): Promise<{ uuid: string; step: ReleaseStep | undefined }> {
+  const jobName = getJobName()
+  const steps = getReleaseSteps(await fetchPipelineJobs(), { jobName, status })
+  const message = renderReleaseMessage(browserSdkVersion, steps)
+
+  const [notification] = await findNotifications({ channel: CHANNELS[0], type: NOTIFICATION_TYPE })
+  let uuid: string
   if (notification) {
-    await updateNotification(notification.uuid, message)
-    return notification.uuid
+    uuid = notification.uuid
+    await updateNotification(uuid, message)
+  } else {
+    uuid = await sendNotification(message, { channels: CHANNELS, type: NOTIFICATION_TYPE })
   }
-  return sendNotification(message, { channels: CHANNELS, type: getNotificationType() })
+  printLog(`Release notification ${uuid}: ${jobName} ${status}`)
+
+  return { uuid, step: steps.find((step) => step.label === getStepLabel(jobName)) }
 }
 
-function getNotificationType(): string {
-  return `browser-sdk-release-v${browserSdkVersion}`
+function getJobName(): string {
+  return process.env.CI_JOB_NAME ?? ''
 }
 
 /**
  * The pipelines of the release tag: the deploy-manual child pipeline is there.
  */
 function getReleasePipelinesUrl(): string {
-  const projectUrl = process.env.CI_PROJECT_URL ?? 'https://gitlab.ddbuild.io/DataDog/browser-sdk'
-  const ref = process.env.CI_COMMIT_TAG ?? process.env.CI_COMMIT_REF_NAME ?? `v${browserSdkVersion}`
-  return `${projectUrl}/-/pipelines?ref=${encodeURIComponent(ref)}`
+  return `${process.env.CI_PROJECT_URL}/-/pipelines?ref=v${browserSdkVersion}`
 }

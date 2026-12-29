@@ -1,6 +1,5 @@
 stages:
   - deploy
-  - post-notify
 
 .base-configuration:
   tags:
@@ -10,9 +9,8 @@ stages:
     DDOCTOSTS_ID_TOKEN:
       aud: dd-octo-sts
 
-# Each release step updates its line of the live release message in Slack, sent through CINDY
-# (scripts/deploy/notify-release.ts). The deploy-auto and deploy-manual pipelines of a release
-# update the same message. after_script also runs when the job fails, times out or is canceled:
+# Each release step updates the live release message in Slack, sent through CINDY
+# (scripts/deploy/notify-release.ts). after_script also runs when the job fails, times out or is canceled:
 # RUNNER_SCRIPT_TIMEOUT stops the script before the job timeout, so after_script has time to run.
 # A notification error never fails the job.
 .release-step:
@@ -22,9 +20,9 @@ stages:
     RUNNER_AFTER_SCRIPT_TIMEOUT: 5m
   before_script:
     - yarn
-    - node ./scripts/deploy/notify-release.ts start $RELEASE_STEP || true
+    - node ./scripts/deploy/notify-release.ts start || true
   after_script:
-    - node ./scripts/deploy/notify-release.ts end $RELEASE_STEP || true
+    - node ./scripts/deploy/notify-release.ts end || true
 
 # CDN deploys skip the datacenters that have an active cordon (infra freeze) and deploy the others.
 # A step that skipped a datacenter exits with code 75 (CORDON_SKIP_EXIT_CODE in
@@ -59,7 +57,6 @@ step-1_deploy-prod-minor-dcs:
     - .deploy-prod
   variables:
     DATACENTER: minor-dcs
-    RELEASE_STEP: minor-dcs
 
 step-2_deploy-prod-private-regions:
   needs:
@@ -69,7 +66,6 @@ step-2_deploy-prod-private-regions:
     - .deploy-prod
   variables:
     DATACENTER: private-regions
-    RELEASE_STEP: private-regions
 
 step-3_deploy-prod-eu1:
   needs:
@@ -79,7 +75,6 @@ step-3_deploy-prod-eu1:
     - .deploy-prod
   variables:
     DATACENTER: eu1
-    RELEASE_STEP: eu1
 
 step-4_deploy-prod-us1:
   needs:
@@ -89,7 +84,6 @@ step-4_deploy-prod-us1:
     - .deploy-prod
   variables:
     DATACENTER: us1
-    RELEASE_STEP: us1
 
 step-5_deploy-prod-gov:
   needs:
@@ -99,7 +93,6 @@ step-5_deploy-prod-gov:
     - .deploy-prod
   variables:
     DATACENTER: gov
-    RELEASE_STEP: gov
 
 step-6_publish-npm:
   needs:
@@ -109,8 +102,6 @@ step-6_publish-npm:
     - .base-configuration
     - .release-step
   allow_failure: false
-  variables:
-    RELEASE_STEP: npm
   script:
     - BUILD_MODE=release node ./scripts/deploy/mark-deployment.ts --env prod --datacenter npm
     - node ./scripts/deploy/publish-npm-on-github.ts
@@ -123,8 +114,6 @@ step-7_publish-developer-extension:
     - .base-configuration
     - .release-step
   allow_failure: false
-  variables:
-    RELEASE_STEP: developer-extension
   script:
     - node ./scripts/deploy/publish-developer-extension.ts
 
@@ -136,23 +125,5 @@ step-8_publish-github-release:
     - .base-configuration
     - .release-step
   allow_failure: false
-  variables:
-    RELEASE_STEP: github-release
   script:
     - node scripts/release/publish-github-release.ts
-
-########################################################################################################################
-# Notify
-########################################################################################################################
-
-# Mark the steps that stopped without their after_script (e.g. a runner failure) as failed in the
-# release message.
-notify-release-end:
-  stage: post-notify
-  extends:
-    - .base-configuration
-  when: always
-  allow_failure: true
-  script:
-    - yarn
-    - node ./scripts/deploy/notify-release.ts finish || true

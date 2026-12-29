@@ -77,7 +77,11 @@ export async function main(...args: string[]): Promise<{ skippedDatacenters: str
   if (skippedDatacenters.length > 0) {
     printWarning(formatSkippedDatacenters(cordonedDatacenters))
     // For the release notification (notify-release.ts), which runs in after_script
-    writeCordonSkip(uniqueCordons([...cordonedDatacenters.values()].flat()))
+    writeCordonSkip({
+      cordons: uniqueCordons([...cordonedDatacenters.values()].flat()),
+      skippedDatacenters,
+      deployedDatacenters: openDatacenters,
+    })
   }
 
   return { skippedDatacenters }

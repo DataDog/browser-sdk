@@ -72,18 +72,25 @@ ${HOW_TO_OVERRIDE}`
  */
 export const CORDON_SKIP_FILE = 'cordon-skip.json'
 
-export function writeCordonSkip(cordons: Cordon[]): void {
-  fs.writeFileSync(CORDON_SKIP_FILE, JSON.stringify({ cordons }, null, 2))
+export interface CordonSkip {
+  cordons: Cordon[]
+  /** Set by the release steps, which can deploy some of their datacenters and skip the others. */
+  skippedDatacenters?: string[]
+  deployedDatacenters?: string[]
+}
+
+export function writeCordonSkip(skip: CordonSkip): void {
+  fs.writeFileSync(CORDON_SKIP_FILE, JSON.stringify(skip, null, 2))
 }
 
 /**
- * Return the cordons written by `writeCordonSkip`, or `undefined` when the job was not skipped.
+ * Return the skip written by `writeCordonSkip`, or `undefined` when the job was not skipped.
  */
-export function readCordonSkip(): Cordon[] | undefined {
+export function readCordonSkip(): CordonSkip | undefined {
   if (!fs.existsSync(CORDON_SKIP_FILE)) {
     return undefined
   }
-  return (JSON.parse(fs.readFileSync(CORDON_SKIP_FILE, 'utf-8')) as { cordons: Cordon[] }).cordons
+  return JSON.parse(fs.readFileSync(CORDON_SKIP_FILE, 'utf-8')) as CordonSkip
 }
 
 /**

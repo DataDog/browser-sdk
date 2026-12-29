@@ -5,7 +5,7 @@ import { browserSdkVersion } from '../lib/browserSdkVersion.ts'
 import { mockDatacenters, resetDatacenterCache } from '../lib/datacenter.ts'
 import type { CommandDetail } from './lib/testHelpers.ts'
 import { mockModule, mockCommandImplementation, mockFetchHandlingError, MOCK_DATACENTERS } from './lib/testHelpers.ts'
-import type { Cordon } from './lib/checkCordons.ts'
+import type { Cordon, CordonSkip } from './lib/checkCordons.ts'
 
 const currentBrowserSdkVersionMajor = browserSdkVersion.split('.')[0]
 
@@ -15,7 +15,7 @@ describe('deploy-prod-dc', () => {
   const fetchHandlingErrorMock = mock.fn()
   const findCordonedDatacentersMock: Mock<(datacenters: string[]) => Promise<Map<string, Cordon[]>>> = mock.fn()
   const printWarningMock = mock.fn()
-  const writeCordonSkipMock: Mock<(cordons: Cordon[]) => void> = mock.fn()
+  const writeCordonSkipMock: Mock<(skip: CordonSkip) => void> = mock.fn()
 
   let commands: CommandDetail[]
   let checkTelemetryErrorsCalls: Array<{ version: string; datacenters: string[] }>
@@ -181,7 +181,11 @@ describe('deploy-prod-dc', () => {
       assert.deepEqual(call.datacenters, ['ap1', 'us3', 'us5'])
     }
     assert.match(String(printWarningMock.mock.calls[0].arguments[0]), /Skipped cordoned datacenters: ap2/)
-    assert.deepEqual(writeCordonSkipMock.mock.calls[0].arguments[0], [cordonOf('ap2')])
+    assert.deepEqual(writeCordonSkipMock.mock.calls[0].arguments[0], {
+      cordons: [cordonOf('ap2')],
+      skippedDatacenters: ['ap2'],
+      deployedDatacenters: ['ap1', 'us3', 'us5'],
+    })
   })
 
   it('should write each cordon once for the release notification', async () => {
@@ -197,7 +201,7 @@ describe('deploy-prod-dc', () => {
 
     await runScript('./deploy-prod-dc.ts', 'v6', 'minor-dcs')
 
-    assert.deepEqual(writeCordonSkipMock.mock.calls[0].arguments[0], [cordon])
+    assert.deepEqual(writeCordonSkipMock.mock.calls[0].arguments[0].cordons, [cordon])
   })
 
   it('should not deploy when all target datacenters are cordoned', async () => {

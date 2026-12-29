@@ -1,189 +1,157 @@
 import { slackLink, type CindyMessage } from '../../lib/cindy.ts'
+import type { GitlabJob } from '../../lib/gitlabJobs.ts'
 import { formatCordonLines } from './canaryMessage.ts'
-import type { Cordon } from './checkCordons.ts'
+import type { CordonSkip } from './checkCordons.ts'
 
 const REPOSITORY_URL = 'https://github.com/DataDog/browser-sdk'
 
 /**
- * The release steps, in the order of the deploy-auto pipeline. The `id` is the RELEASE_STEP
- * variable of the job.
+ * Jobs of the deploy-auto pipeline, in order, with their label in the release message.
  */
-export const RELEASE_STEPS = [
-  { id: 'minor-dcs', label: 'Minor DCs' },
-  { id: 'private-regions', label: 'Private regions' },
-  { id: 'eu1', label: 'EU1' },
-  { id: 'us1', label: 'US1' },
-  { id: 'gov', label: 'Gov' },
-  { id: 'npm', label: 'npm' },
-  { id: 'developer-extension', label: 'Developer extension' },
-  { id: 'github-release', label: 'GitHub release' },
-] as const
+const STEP_LABELS: Record<string, string> = {
+  'step-1_deploy-prod-minor-dcs': 'Minor DCs',
+  'step-2_deploy-prod-private-regions': 'Private regions',
+  'step-3_deploy-prod-eu1': 'EU1',
+  'step-4_deploy-prod-us1': 'US1',
+  'step-5_deploy-prod-gov': 'Gov',
+  'step-6_publish-npm': 'npm',
+  'step-7_publish-developer-extension': 'Developer extension',
+  'step-8_publish-github-release': 'GitHub release',
+}
 
-export type ReleaseStepId = (typeof RELEASE_STEPS)[number]['id']
+export type StepStatus = 'pending' | 'running' | 'done' | 'failed' | 'cordoned' | 'canceled'
 
-export type StepStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped' | 'canceled'
-
-export interface StepState {
+export interface ReleaseStep {
+  label: string
   status: StepStatus
   /** 1 for the first run, then +1 for each rerun. */
   attempt: number
   /** Last job that ran the step. */
   jobUrl?: string
-  /** GitLab login of the person who ran the step from the deploy-manual pipeline. */
-  manualBy?: string
 }
-
-export type ReleaseSteps = Record<ReleaseStepId, StepState>
 
 const STATUS_EMOJIS: Record<StepStatus, string> = {
   pending: '⚪',
   running: '⏳',
   done: '✅',
   failed: '❌',
-  skipped: '⏭️',
+  cordoned: '⚠️',
   canceled: '⏹️',
 }
 
-const SEPARATOR = ' · '
-
-export function isReleaseStepId(id: string | undefined): id is ReleaseStepId {
-  return RELEASE_STEPS.some((step) => step.id === id)
+/**
+ * Release steps, from the jobs of the deploy-auto pipeline. GitLab still sees the current job as
+ * running in its `after_script`, so `current` gives its status.
+ */
+export function getReleaseSteps(jobs: GitlabJob[], current: { jobName: string; status: StepStatus }): ReleaseStep[] {
+  return Object.entries(STEP_LABELS).map(([jobName, label]) => {
+    const attempts = jobs.filter((job) => job.name === jobName).sort((a, b) => a.id - b.id)
+    const lastJob = attempts.at(-1)
+    const status = jobName === current.jobName ? current.status : lastJob ? getStepStatus(lastJob) : 'pending'
+    return {
+      label,
+      status,
+      attempt: Math.max(attempts.length, 1),
+      jobUrl: status === 'pending' ? undefined : lastJob?.web_url,
+    }
+  })
 }
 
-export function getStepLabel(id: ReleaseStepId): string {
-  return RELEASE_STEPS.find((step) => step.id === id)!.label
+export function getStepLabel(jobName: string): string {
+  return STEP_LABELS[jobName] ?? jobName
 }
 
-export function createReleaseSteps(): ReleaseSteps {
-  return Object.fromEntries(RELEASE_STEPS.map(({ id }) => [id, { status: 'pending', attempt: 1 }])) as ReleaseSteps
+function getStepStatus({ status, allow_failure: allowFailure }: GitlabJob): StepStatus {
+  switch (status) {
+    case 'running':
+      return 'running'
+    case 'success':
+      return 'done'
+    case 'failed':
+      // The only allowed failure is CORDON_SKIP_EXIT_CODE
+      return allowFailure ? 'cordoned' : 'failed'
+    case 'canceling':
+    case 'canceled':
+      return 'canceled'
+    default:
+      return 'pending'
+  }
 }
 
 /**
  * The live release message: a title with the global state, then one line per step.
- *
- * The message is the only storage of the release state: `parseReleaseSteps` reads the step lines
- * back, so keep both functions in sync.
  */
-export function renderReleaseMessage(version: string, steps: ReleaseSteps): CindyMessage {
+export function renderReleaseMessage(version: string, steps: ReleaseStep[]): CindyMessage {
   return {
     title: renderTitle(version, steps),
     descriptions: [
-      RELEASE_STEPS.map(({ id }) => renderStepLine(id, steps[id])).join('\n'),
+      steps.map(renderStepLine).join('\n'),
       [
         slackLink(`${REPOSITORY_URL}/blob/v${version}/CHANGELOG.md`, 'Changelog'),
         slackLink(`${REPOSITORY_URL}/releases/tag/v${version}`, 'GitHub release'),
-      ].join(SEPARATOR),
+      ].join(' · '),
     ],
   }
 }
 
-function renderTitle(version: string, steps: ReleaseSteps): string {
-  const statuses = RELEASE_STEPS.map(({ id }) => ({ id, status: steps[id].status }))
-  const find = (status: StepStatus) => statuses.find((step) => step.status === status)
+function renderTitle(version: string, steps: ReleaseStep[]): string {
+  const find = (status: StepStatus) => steps.find((step) => step.status === status)
   const release = `Release v${version}`
 
   const failed = find('failed')
   if (failed) {
-    return `🔴 ${release} blocked at ${getStepLabel(failed.id)}`
-  }
-  if (find('running')) {
-    return `🚀 ${release} in progress`
+    return `🔴 ${release} blocked at ${failed.label}`
   }
   const canceled = find('canceled')
   if (canceled) {
-    return `⏹️ ${release} stopped at ${getStepLabel(canceled.id)}`
+    return `⏹️ ${release} stopped at ${canceled.label}`
   }
-  if (find('pending')) {
+  if (find('running') || find('pending')) {
     return `🚀 ${release} in progress`
   }
-  const skippedCount = statuses.filter((step) => step.status === 'skipped').length
-  if (skippedCount > 0) {
-    return `⚠️ ${release} released, ${skippedCount} ${skippedCount === 1 ? 'step' : 'steps'} skipped`
+  if (find('cordoned')) {
+    return `⚠️ ${release} released, except on cordoned datacenters`
   }
   return `✅ ${release} released`
 }
 
-function renderStepLine(id: ReleaseStepId, { status, attempt, jobUrl, manualBy }: StepState): string {
-  const label = getStepLabel(id)
-  const parts = [`${STATUS_EMOJIS[status]} ${jobUrl ? slackLink(jobUrl, label) : label}`]
-  if (attempt > 1) {
-    parts.push(`attempt ${attempt}`)
-  }
-  if (manualBy) {
-    parts.push(`run manually by ${manualBy}`)
-  }
-  return parts.join(SEPARATOR)
+function renderStepLine({ label, status, attempt, jobUrl }: ReleaseStep): string {
+  return [
+    `${STATUS_EMOJIS[status]} ${jobUrl ? slackLink(jobUrl, label) : label}`,
+    status === 'cordoned' && 'cordon, see thread',
+    attempt > 1 && `attempt ${attempt}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
-/**
- * Read the step states back from the descriptions of a release message. A step without a line
- * is pending.
- */
-export function parseReleaseSteps(descriptions: string[]): ReleaseSteps {
-  const steps = createReleaseSteps()
-  const lines = descriptions.flatMap((description) => description.split('\n'))
-
-  for (const line of lines) {
-    const step = parseStepLine(line)
-    if (step) {
-      steps[step.id] = step.state
-    }
-  }
-  return steps
-}
-
-function parseStepLine(line: string): { id: ReleaseStepId; state: StepState } | undefined {
-  const [head, ...suffixes] = line.split(SEPARATOR)
-  const status = (Object.keys(STATUS_EMOJIS) as StepStatus[]).find((key) => head.startsWith(`${STATUS_EMOJIS[key]} `))
-  if (!status) {
-    return
-  }
-
-  const labelPart = head.slice(STATUS_EMOJIS[status].length + 1)
-  const link = /^<([^|>]+)\|([^>]+)>$/.exec(labelPart)
-  const label = link ? link[2] : labelPart
-  const step = RELEASE_STEPS.find((releaseStep) => releaseStep.label === label)
-  if (!step) {
-    return
-  }
-
-  const state: StepState = { status, attempt: 1 }
-  if (link) {
-    state.jobUrl = link[1]
-  }
-  for (const suffix of suffixes) {
-    const attempt = /^attempt (\d+)$/.exec(suffix)
-    if (attempt) {
-      state.attempt = Number(attempt[1])
-    }
-    const manual = /^run manually by (.+)$/.exec(suffix)
-    if (manual) {
-      state.manualBy = manual[1]
-    }
-  }
-  return { id: step.id, state }
-}
-
-export function renderStepFailedReply(id: ReleaseStepId, jobUrl: string): CindyMessage {
+export function renderStepFailedReply(label: string, jobUrl: string): CindyMessage {
   return {
-    title: `❌ ${getStepLabel(id)} failed`,
-    descriptions: [`Please check the failed job: ${slackLink(jobUrl, getStepLabel(id))}`],
+    title: `❌ ${label} failed`,
+    descriptions: [`Please check the failed job: ${slackLink(jobUrl, label)}`],
   }
 }
 
-export function renderStepSkippedReply(id: ReleaseStepId, cordons: Cordon[], pipelinesUrl: string): CindyMessage {
+export function renderStepCordonedReply(label: string, skip: CordonSkip, pipelinesUrl: string): CindyMessage {
+  const { cordons, skippedDatacenters = [], deployedDatacenters = [] } = skip
   return {
-    title: `⏭️ ${getStepLabel(id)} skipped`,
+    title: `⚠️ ${label} ${deployedDatacenters.length > 0 ? 'partly skipped' : 'skipped'} by a cordon`,
     descriptions: [
-      ['An active cordon blocks this deploy:', ...formatCordonLines(cordons)].join('\n'),
-      `After the freeze, run the same step from the deploy-manual pipeline of this release: ${slackLink(pipelinesUrl, 'release pipelines')}`,
+      [
+        `Skipped: ${skippedDatacenters.join(', ')}`,
+        deployedDatacenters.length > 0 && `Deployed: ${deployedDatacenters.join(', ')}`,
+        ...formatCordonLines(cordons),
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      `After the freeze, run the same step from the deploy-manual pipeline of this release: ${slackLink(pipelinesUrl, 'release pipelines')}. The release message does not show the manual runs.`,
     ],
   }
 }
 
-export function renderStepRerunReply(id: ReleaseStepId, state: StepState, user: string | undefined): CindyMessage {
+export function renderStepRerunReply({ label, attempt, jobUrl }: ReleaseStep, user: string | undefined): CindyMessage {
   return {
-    title: `🔁 ${getStepLabel(id)} restarted${user ? ` by ${user}` : ''} (attempt ${state.attempt})`,
-    descriptions: state.jobUrl ? [slackLink(state.jobUrl, 'Job')] : [],
+    title: `🔁 ${label} restarted${user ? ` by ${user}` : ''} (attempt ${attempt})`,
+    descriptions: jobUrl ? [slackLink(jobUrl, 'Job')] : [],
   }
 }
