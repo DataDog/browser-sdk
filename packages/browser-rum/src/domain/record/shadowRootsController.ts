@@ -51,6 +51,15 @@ export const initShadowRootsController = (
       }
       entry.stop()
       controllerByShadowRoot.delete(shadowRoot)
+      // Stopping this shadow root dropped its pending mutations, which may include the removal of
+      // nested shadow hosts: those can't be reached from the DOM anymore, so stop any shadow root
+      // that is no longer connected.
+      controllerByShadowRoot.forEach((controller, root) => {
+        if (!root.isConnected) {
+          controller.stop()
+          controllerByShadowRoot.delete(root)
+        }
+      })
     },
     stop: () => {
       controllerByShadowRoot.forEach(({ stop }) => stop())
