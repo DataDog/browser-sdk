@@ -409,7 +409,7 @@ deploy-staging:
   script:
     - export BUILD_MODE=canary
     # Set OVERRIDE_CORDON=<incident or exception link> to deploy during an approved freeze exception
-    - node ./scripts/deploy/check-cordons.ts --datacenter us1.prod.dog --skip
+    - node ./scripts/deploy/check-cordons.ts --datacenter us1.prod.dog
     - yarn build:bundle
     - node ./scripts/deploy/mark-deployment.ts --env canary --datacenter root
     - node ./scripts/deploy/deploy.ts prod canary root

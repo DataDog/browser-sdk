@@ -47,26 +47,12 @@ export function datacenterToCordonTargets(datacenter: string): CordonTarget[] {
 export const CORDON_SKIP_EXIT_CODE = 75
 
 /**
- * Fail if a cordon is active on any of the given targets. Datacenter targets also report cordons
- * on their environment (e.g. `prod`).
+ * Return the active cordons of the given targets. Datacenter targets also report cordons on their
+ * environment (e.g. `prod`).
  *
- * An approved freeze exception can bypass this check by setting the `OVERRIDE_CORDON` variable to
- * the incident or exception link when running the job.
- */
-export async function checkCordons(targets: CordonTarget[]): Promise<void> {
-  const cordons = await findActiveCordons(targets)
-
-  if (cordons.length > 0) {
-    throw new Error(
-      `Active cordons for ${formatTargetNames(targets)}:\n${formatCordonList(cordons)}\n\n${HOW_TO_OVERRIDE}`
-    )
-  }
-}
-
-/**
- * Return the active cordons of the given targets. Like `checkCordons`, `OVERRIDE_CORDON` bypasses
- * the cordons (the returned list is empty), and an error while fetching the cordons is thrown
- * unless `OVERRIDE_CORDON` is set.
+ * An approved freeze exception can bypass the cordons (the returned list is empty) by setting the
+ * `OVERRIDE_CORDON` variable to the incident or exception link when running the job. An error while
+ * fetching the cordons is thrown unless `OVERRIDE_CORDON` is set.
  */
 export async function findActiveCordons(targets: CordonTarget[]): Promise<Cordon[]> {
   const cordons = await getBlockingCordons(new Map([['targets', targets]]))
@@ -104,7 +90,7 @@ export function readCordonSkip(): Cordon[] | undefined {
  * Return the active cordons of each cordoned browser-sdk datacenter (e.g. `us1`, `gov`). Open
  * datacenters are not in the returned map.
  *
- * Like `checkCordons`, `OVERRIDE_CORDON` bypasses the cordons (the returned map is empty), and an
+ * Like `findActiveCordons`, `OVERRIDE_CORDON` bypasses the cordons (the returned map is empty), and an
  * error while fetching the cordons is thrown unless `OVERRIDE_CORDON` is set.
  */
 export function findCordonedDatacenters(datacenters: string[]): Promise<Map<string, Cordon[]>> {

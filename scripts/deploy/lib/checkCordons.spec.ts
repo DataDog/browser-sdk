@@ -27,7 +27,7 @@ const PROD_ENVIRONMENT_CORDON = {
 describe('checkCordons', () => {
   const fetchRuntimeMetadataServiceMock: Mock<(path: string) => Promise<unknown>> = mock.fn()
   const printWarningMock = mock.fn()
-  let checkCordons: (targets: CordonTarget[]) => Promise<void>
+  let findActiveCordons: (targets: CordonTarget[]) => Promise<Cordon[]>
   let datacenterToCordonTargets: (datacenter: string) => CordonTarget[]
   let findCordonedDatacenters: (datacenters: string[]) => Promise<Map<string, Cordon[]>>
 
@@ -56,7 +56,7 @@ describe('checkCordons', () => {
       printLog: mock.fn(),
       printWarning: printWarningMock,
     })
-    ;({ checkCordons, datacenterToCordonTargets, findCordonedDatacenters } = await import('./checkCordons.ts'))
+    ;({ datacenterToCordonTargets, findActiveCordons, findCordonedDatacenters } = await import('./checkCordons.ts'))
   })
 
   beforeEach(() => {
@@ -83,101 +83,88 @@ describe('checkCordons', () => {
     })
   })
 
-  it('should resolve when no cordon is active', async () => {
-    await checkCordons([
-      { type: 'datacenter', name: 'us1.prod.dog' },
-      { type: 'environment', name: 'prod' },
-    ])
+  describe('findActiveCordons', () => {
+    const US1_TARGET: CordonTarget = { type: 'datacenter', name: 'us1.prod.dog' }
 
-    assert.deepEqual(requestedPaths(), ['/v2/datacenters/us1.prod.dog/cordons', '/v2/environments/prod/cordons'])
-  })
-
-  it('should throw when a datacenter cordon is active', async () => {
-    mockCordonResponses({ '/v2/datacenters/us1.prod.dog/cordons': { cordons: [US1_DATACENTER_CORDON] } })
-
-    await assert.rejects(checkCordons([{ type: 'datacenter', name: 'us1.prod.dog' }]), (error: Error) => {
-      assert.match(error.message, /Active cordons for us1\.prod\.dog/)
-      assert.match(error.message, /cordon-us1: datacenter us1\.prod\.dog, hard, incident-123/)
-      assert.match(error.message, /Stop deployments in us1/)
-      assert.match(error.message, /OVERRIDE_CORDON=/)
-      return true
-    })
-  })
-
-  it('should throw when an environment cordon applies to a datacenter', async () => {
-    mockCordonResponses({ '/v2/datacenters/eu1.prod.dog/cordons': { cordons: [PROD_ENVIRONMENT_CORDON] } })
-
-    await assert.rejects(
-      checkCordons([{ type: 'datacenter', name: 'eu1.prod.dog' }]),
-      /cordon-prod: environment prod, soft, Planned freeze/
-    )
-  })
-
-  it('should list a cordon reported by several targets only once', async () => {
-    mockCordonResponses({
-      '/v2/datacenters/us1.fed.dog/cordons': { cordons: [PROD_ENVIRONMENT_CORDON] },
-      '/v2/datacenters/us2.fed.dog/cordons': { cordons: [PROD_ENVIRONMENT_CORDON] },
+    it('should return an empty list when no cordon is active', async () => {
+      assert.deepEqual(await findActiveCordons([US1_TARGET, { type: 'environment', name: 'prod' }]), [])
+      assert.deepEqual(requestedPaths(), ['/v2/datacenters/us1.prod.dog/cordons', '/v2/environments/prod/cordons'])
     })
 
-    await assert.rejects(
-      checkCordons([
-        { type: 'datacenter', name: 'us1.fed.dog' },
-        { type: 'datacenter', name: 'us2.fed.dog' },
-      ]),
-      (error: Error) => {
-        assert.equal(error.message.match(/cordon-prod/g)?.length, 1)
+    it('should return the active cordons of the targets, once each', async () => {
+      mockCordonResponses({
+        '/v2/datacenters/us1.prod.dog/cordons': { cordons: [US1_DATACENTER_CORDON, PROD_ENVIRONMENT_CORDON] },
+        '/v2/environments/prod/cordons': { cordons: [PROD_ENVIRONMENT_CORDON] },
+      })
+
+      const cordons = await findActiveCordons([US1_TARGET, { type: 'environment', name: 'prod' }])
+
+      assert.deepEqual(cordons, [US1_DATACENTER_CORDON, PROD_ENVIRONMENT_CORDON])
+    })
+
+    it('should follow pagination', async () => {
+      mockCordonResponses({
+        '/v2/datacenters/us1.prod.dog/cordons': { cordons: [], nextPageToken: 'page 2' },
+        '/v2/datacenters/us1.prod.dog/cordons?pageToken=page%202': { cordons: [US1_DATACENTER_CORDON] },
+      })
+
+      assert.deepEqual(await findActiveCordons([US1_TARGET]), [US1_DATACENTER_CORDON])
+      assert.equal(fetchRuntimeMetadataServiceMock.mock.callCount(), 2)
+    })
+
+    it('should return an empty list and log the bypass when OVERRIDE_CORDON is set', async () => {
+      process.env.OVERRIDE_CORDON = 'https://example.com/incident-123'
+      mockCordonResponses({ '/v2/datacenters/us1.prod.dog/cordons': { cordons: [US1_DATACENTER_CORDON] } })
+
+      assert.deepEqual(await findActiveCordons([US1_TARGET]), [])
+      assert.match(warnings(), /Bypassing active cordons for us1\.prod\.dog/)
+      assert.match(warnings(), /cordon-us1/)
+      assert.match(warnings(), /Reason: https:\/\/example\.com\/incident-123/)
+    })
+
+    it('should ignore a blank OVERRIDE_CORDON', async () => {
+      process.env.OVERRIDE_CORDON = '  '
+      mockCordonResponses({ '/v2/datacenters/us1.prod.dog/cordons': { cordons: [US1_DATACENTER_CORDON] } })
+
+      assert.deepEqual(await findActiveCordons([US1_TARGET]), [US1_DATACENTER_CORDON])
+    })
+
+    it('should fail closed without retrying when the cordons cannot be fetched', async () => {
+      fetchRuntimeMetadataServiceMock.mock.mockImplementation(() => Promise.reject(new Error('RMS unavailable')))
+
+      await assert.rejects(findActiveCordons([US1_TARGET]), (error: Error) => {
+        assert.match(error.message, /Failed to check cordons for us1\.prod\.dog/)
+        assert.equal((error.cause as Error).message, 'RMS unavailable')
         return true
-      }
-    )
-  })
-
-  it('should follow pagination', async () => {
-    mockCordonResponses({
-      '/v2/datacenters/us1.prod.dog/cordons': { cordons: [], nextPageToken: 'page 2' },
-      '/v2/datacenters/us1.prod.dog/cordons?pageToken=page%202': { cordons: [US1_DATACENTER_CORDON] },
+      })
+      assert.equal(fetchRuntimeMetadataServiceMock.mock.callCount(), 1)
     })
 
-    await assert.rejects(checkCordons([{ type: 'datacenter', name: 'us1.prod.dog' }]), /cordon-us1/)
-    assert.equal(fetchRuntimeMetadataServiceMock.mock.callCount(), 2)
-  })
+    it('should return an empty list when the cordons cannot be fetched and OVERRIDE_CORDON is set', async () => {
+      process.env.OVERRIDE_CORDON = 'https://example.com/incident-123'
+      fetchRuntimeMetadataServiceMock.mock.mockImplementation(() => Promise.reject(new Error('RMS unavailable')))
 
-  it('should resolve and log the bypass when OVERRIDE_CORDON is set', async () => {
-    process.env.OVERRIDE_CORDON = 'https://example.com/incident-123'
-    mockCordonResponses({ '/v2/datacenters/us1.prod.dog/cordons': { cordons: [US1_DATACENTER_CORDON] } })
-
-    await checkCordons([{ type: 'datacenter', name: 'us1.prod.dog' }])
-
-    assert.match(warnings(), /Bypassing active cordons for us1\.prod\.dog/)
-    assert.match(warnings(), /cordon-us1/)
-    assert.match(warnings(), /Reason: https:\/\/example\.com\/incident-123/)
-  })
-
-  it('should ignore a blank OVERRIDE_CORDON', async () => {
-    process.env.OVERRIDE_CORDON = '  '
-    mockCordonResponses({ '/v2/datacenters/us1.prod.dog/cordons': { cordons: [US1_DATACENTER_CORDON] } })
-
-    await assert.rejects(checkCordons([{ type: 'datacenter', name: 'us1.prod.dog' }]), /Active cordons/)
-  })
-
-  it('should fail closed without retrying when the cordons cannot be fetched', async () => {
-    fetchRuntimeMetadataServiceMock.mock.mockImplementation(() => Promise.reject(new Error('RMS unavailable')))
-
-    await assert.rejects(checkCordons([{ type: 'datacenter', name: 'us1.prod.dog' }]), (error: Error) => {
-      assert.match(error.message, /Failed to check cordons for us1\.prod\.dog/)
-      assert.equal((error.cause as Error).message, 'RMS unavailable')
-      return true
+      assert.deepEqual(await findActiveCordons([US1_TARGET]), [])
+      assert.match(warnings(), /Failed to check cordons/)
+      assert.match(warnings(), /Reason: https:\/\/example\.com\/incident-123/)
     })
-    assert.equal(fetchRuntimeMetadataServiceMock.mock.callCount(), 1)
   })
 
-  it('should resolve when the cordons cannot be fetched and OVERRIDE_CORDON is set', async () => {
-    process.env.OVERRIDE_CORDON = 'https://example.com/incident-123'
-    fetchRuntimeMetadataServiceMock.mock.mockImplementation(() => Promise.reject(new Error('RMS unavailable')))
+  describe('formatSkippedTargets', () => {
+    it('should list the targets, the cordon details and how to override', async () => {
+      const { formatSkippedTargets } = await import('./checkCordons.ts')
 
-    await checkCordons([{ type: 'datacenter', name: 'us1.prod.dog' }])
+      const message = formatSkippedTargets(
+        [{ type: 'datacenter', name: 'us1.prod.dog' }],
+        [US1_DATACENTER_CORDON, PROD_ENVIRONMENT_CORDON]
+      )
 
-    assert.match(warnings(), /Failed to check cordons/)
-    assert.match(warnings(), /Reason: https:\/\/example\.com\/incident-123/)
+      assert.match(message, /active cordons for us1\.prod\.dog/)
+      assert.match(message, /cordon-us1: datacenter us1\.prod\.dog, hard, incident-123/)
+      assert.match(message, /Stop deployments in us1/)
+      assert.match(message, /cordon-prod: environment prod, soft, Planned freeze/)
+      assert.match(message, /OVERRIDE_CORDON=/)
+    })
   })
 
   describe('findCordonedDatacenters', () => {
@@ -247,31 +234,6 @@ describe('checkCordons', () => {
 
       assert.equal(cordoned.size, 0)
       assert.match(warnings(), /Failed to check cordons/)
-    })
-  })
-
-  describe('findActiveCordons', () => {
-    it('should return the active cordons of the targets, once each', async () => {
-      const { findActiveCordons } = await import('./checkCordons.ts')
-      mockCordonResponses({
-        '/v2/datacenters/us1.prod.dog/cordons': { cordons: [US1_DATACENTER_CORDON, PROD_ENVIRONMENT_CORDON] },
-        '/v2/environments/prod/cordons': { cordons: [PROD_ENVIRONMENT_CORDON] },
-      })
-
-      const cordons = await findActiveCordons([
-        { type: 'datacenter', name: 'us1.prod.dog' },
-        { type: 'environment', name: 'prod' },
-      ])
-
-      assert.deepEqual(cordons, [US1_DATACENTER_CORDON, PROD_ENVIRONMENT_CORDON])
-    })
-
-    it('should return an empty list when OVERRIDE_CORDON is set', async () => {
-      const { findActiveCordons } = await import('./checkCordons.ts')
-      process.env.OVERRIDE_CORDON = 'https://example.com/incident-123'
-      mockCordonResponses({ '/v2/datacenters/us1.prod.dog/cordons': { cordons: [US1_DATACENTER_CORDON] } })
-
-      assert.deepEqual(await findActiveCordons([{ type: 'datacenter', name: 'us1.prod.dog' }]), [])
     })
   })
 
