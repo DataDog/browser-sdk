@@ -1,16 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import { display } from '@datadog/browser-core'
+import { createHooks } from '@datadog/browser-rum-core'
 import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
 import { createFakeAnalytics, pageViewedEvent } from '../../test/mockShopifyAnalytics'
 import { mockShopifyGlobal } from '../../test/mockShopifyGlobal'
-import type { ShopifyPixelEvent } from './shopifyAnalytics'
 import { shopifyAppPixelPlugin } from './shopifyAppPixelPlugin'
 import { getShopifyApi } from './shopifyApi'
+
+type AssembleHookParams = Parameters<Parameters<RumPluginOnInitOptions['registerAssembleEventHook']>[0]>[0]
 
 const CHECKOUT_URL = 'https://shop.example/checkouts/cn/abc'
 
 function setup(settings: Record<string, unknown> = {}, pageUrl = CHECKOUT_URL) {
   const { analytics, emit } = createFakeAnalytics()
+  const hooks = createHooks()
   const api = {
     analytics,
     init: {
@@ -25,16 +28,16 @@ function setup(settings: Record<string, unknown> = {}, pageUrl = CHECKOUT_URL) {
     startAction: vi.fn(),
     stopAction: vi.fn(),
     addAction: vi.fn(),
-    setGlobalContextProperty: vi.fn(),
   } satisfies Partial<RumPublicApi>
   const initConfiguration = { plugins: [{ name: 'some-plugin' }] } as RumInitConfiguration
 
   const onInitResult = shopifyAppPixelPlugin().onInit!({
     initConfiguration,
     publicApi,
+    registerAssembleEventHook: hooks.assembleEvent.register,
   } as unknown as RumPluginOnInitOptions)
 
-  return { api, shopify, emit, publicApi, initConfiguration, onInitResult }
+  return { api, shopify, emit, hooks, publicApi, initConfiguration, onInitResult }
 }
 
 describe('shopifyAppPixelPlugin', () => {
@@ -112,108 +115,64 @@ describe('shopifyAppPixelPlugin', () => {
     expect(publicApi.startView).toHaveBeenCalledExactlyOnceWith({ url: 'https://shop.example/checkouts/cn/abc' })
   })
 
-  describe('tracked events', () => {
-    function checkoutEvent(name: string, checkout: object): ShopifyPixelEvent {
-      return { ...pageViewedEvent(CHECKOUT_URL), name, data: { checkout } }
-    }
+  it('does not attach shopify context when attachedContext is not set or none', async () => {
+    const { hooks, onInitResult } = setup({ attachedContext: 'none' })
+    await onInitResult
 
-    it('collects the checkout events as custom actions, after updating the checkout context', async () => {
-      const { emit, publicApi, onInitResult } = setup()
-      await onInitResult
-      publicApi.addAction.mockImplementation(() => {
-        expect(publicApi.setGlobalContextProperty).toHaveBeenLastCalledWith('shopify', {
+    expect(hooks.assembleEvent.trigger({ eventType: 'view' } as AssembleHookParams)).toBeUndefined()
+  })
+
+  it('registers the assemble hook during onInit so the first view receives the shopify context', async () => {
+    const { hooks, onInitResult } = setup({ attachedContext: 'shop.name,shop.myshopifyDomain' })
+    await onInitResult
+
+    expect(hooks.assembleEvent.trigger({ eventType: 'view' } as AssembleHookParams)).toEqual({
+      type: 'view',
+      context: {
+        shopify: {
           shop: { name: 'Shop', myshopifyDomain: 'shop.myshopify.com' },
-          checkout: {
-            token: 'checkout-token',
-            order: { id: 'order-id' },
-            totalPrice: { amount: 10 },
-            currencyCode: 'EUR',
-          },
-        })
-      })
+        },
+      },
+    })
+  })
 
-      emit(
-        'checkout_completed',
-        checkoutEvent('checkout_completed', {
+  it('updates the assembled checkout context before emitting a checkout action', async () => {
+    const { emit, hooks, publicApi, onInitResult } = setup({
+      trackedEvents: 'checkout_completed',
+      attachedContext: 'shop.name,checkout.token,checkout.order.id,checkout.totalPrice.amount,checkout.currencyCode',
+    })
+    await onInitResult
+
+    publicApi.addAction.mockImplementation(() => {
+      expect(hooks.assembleEvent.trigger({ eventType: 'action' } as AssembleHookParams)).toEqual({
+        type: 'action',
+        context: {
+          shopify: {
+            shop: { name: 'Shop' },
+            checkout: {
+              token: 'checkout-token',
+              order: { id: 'order-id' },
+              totalPrice: { amount: 10 },
+              currencyCode: 'EUR',
+            },
+          },
+        },
+      })
+    })
+
+    emit('checkout_completed', {
+      ...pageViewedEvent(CHECKOUT_URL),
+      name: 'checkout_completed',
+      data: {
+        checkout: {
           token: 'checkout-token',
           order: { id: 'order-id' },
           totalPrice: { amount: 10 },
           currencyCode: 'EUR',
-        })
-      )
-
-      expect(publicApi.addAction).toHaveBeenCalledExactlyOnceWith('checkout_completed')
+        },
+      },
     })
 
-    it('only subscribes to the events of the trackedEvents setting, and the always tracked ones', async () => {
-      const { api, onInitResult } = setup({ trackedEvents: 'input_changed,unknown_event' })
-      await onInitResult
-
-      const subscribedEvents = vi.mocked(api.analytics.subscribe).mock.calls.map(([eventName]) => eventName)
-      expect(subscribedEvents).toContain('input_changed')
-      expect(subscribedEvents).toContain('page_viewed')
-      expect(subscribedEvents).toContain('ui_extension_errored')
-      expect(subscribedEvents).not.toContain('clicked')
-      expect(subscribedEvents).not.toContain('alert_displayed')
-      expect(subscribedEvents).not.toContain('unknown_event')
-    })
-
-    it('keeps the checkout context up to date for untracked checkout events', async () => {
-      const { emit, publicApi, onInitResult } = setup({ trackedEvents: 'none' })
-      await onInitResult
-
-      emit('checkout_started', checkoutEvent('checkout_started', { token: 'checkout-token' }))
-
-      expect(publicApi.addAction).not.toHaveBeenCalled()
-      expect(publicApi.setGlobalContextProperty).toHaveBeenLastCalledWith(
-        'shopify',
-        expect.objectContaining({ checkout: { token: 'checkout-token' } })
-      )
-    })
-
-    it('collects the default events when the trackedEvents setting is not set', async () => {
-      const { api, onInitResult } = setup()
-      await onInitResult
-
-      const subscribedEvents = vi.mocked(api.analytics.subscribe).mock.calls.map(([eventName]) => eventName)
-      expect(subscribedEvents).toEqual(expect.arrayContaining(['clicked', 'alert_displayed', 'checkout_completed']))
-      expect(subscribedEvents).not.toContain('input_changed')
-      expect(subscribedEvents).not.toContain('form_submitted')
-    })
-
-    it('does not forward the buyer input of input events', async () => {
-      const { emit, publicApi, onInitResult } = setup({ trackedEvents: 'input_changed' })
-      await onInitResult
-
-      emit('input_changed', {
-        ...pageViewedEvent(CHECKOUT_URL),
-        name: 'input_changed',
-        data: { element: { id: 'email', name: 'email', type: 'email', tagName: 'INPUT', value: 'buyer@mail.com' } },
-      })
-
-      expect(publicApi.addAction).toHaveBeenCalledExactlyOnceWith('input_changed', {
-        element: { id: 'email', name: 'email', type: 'email', tagName: 'INPUT' },
-      })
-    })
-  })
-
-  describe('attached context', () => {
-    it('sets the data at the paths of the attachedContext setting as shopify global context', async () => {
-      const { publicApi, onInitResult } = setup({ attachedContext: 'shop.countryCode,shop.name' })
-      await onInitResult
-
-      expect(publicApi.setGlobalContextProperty).toHaveBeenCalledExactlyOnceWith('shopify', {
-        shop: { countryCode: 'ES', name: 'Shop' },
-      })
-    })
-
-    it('leaves out missing and empty values', async () => {
-      const { publicApi, onInitResult } = setup({
-        attachedContext: 'customer.email,shop.missing.value,none',
-      })
-      await onInitResult
-
-      expect(publicApi.setGlobalContextProperty).toHaveBeenCalledExactlyOnceWith('shopify', {})
-    })
+    expect(publicApi.addAction).toHaveBeenCalledExactlyOnceWith('checkout_completed')
   })
 })

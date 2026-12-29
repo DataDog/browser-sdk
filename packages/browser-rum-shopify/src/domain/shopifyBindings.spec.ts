@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RumPublicApi } from '@datadog/browser-rum-core'
-import { createFakeAnalytics } from '../../test/mockShopifyAnalytics'
-import { initShopifyBindings } from './shopifyBindings'
+import { createFakeAnalytics, pageViewedEvent } from '../../test/mockShopifyAnalytics'
+import type { ShopifyPixelEvent } from './shopifyAnalytics'
+import { initAppPixelBindings, initShopifyBindings } from './shopifyBindings'
 
 function createFakeRumPublicApi() {
   const startView = vi.fn()
@@ -167,6 +168,84 @@ describe('initShopifyBindings', () => {
       appId: 'gid://shopify/App/1',
       appName: 'my-app',
       appVersion: '1.2.3',
+    })
+  })
+})
+
+describe('initAppPixelBindings', () => {
+  const CHECKOUT_URL = 'https://shop.example/checkouts/cn/abc'
+
+  function checkoutEvent(name: string, checkout: object): ShopifyPixelEvent {
+    return { ...pageViewedEvent(CHECKOUT_URL), name, data: { checkout } }
+  }
+
+  it('calls onCheckout before collecting checkout events as custom actions', () => {
+    const { rumPublicApi, addAction } = createFakeRumPublicApi()
+    const { analytics, emit } = createFakeAnalytics()
+    const onCheckout = vi.fn()
+    const checkout = { token: 'checkout-token', order: { id: 'order-id' } }
+
+    addAction.mockImplementation(() => {
+      expect(onCheckout).toHaveBeenCalledExactlyOnceWith(checkout)
+    })
+
+    initAppPixelBindings(rumPublicApi, analytics, { trackedEvents: ['checkout_completed'], onCheckout })
+    emit('checkout_completed', checkoutEvent('checkout_completed', checkout))
+
+    expect(addAction).toHaveBeenCalledExactlyOnceWith('checkout_completed')
+  })
+
+  it('only subscribes to the events of trackedEvents, and the always tracked ones', () => {
+    const { rumPublicApi } = createFakeRumPublicApi()
+    const { analytics } = createFakeAnalytics()
+
+    initAppPixelBindings(rumPublicApi, analytics, { trackedEvents: ['input_changed', 'unknown_event'] })
+
+    const subscribedEvents = vi.mocked(analytics.subscribe).mock.calls.map(([eventName]) => eventName)
+    expect(subscribedEvents).toContain('input_changed')
+    expect(subscribedEvents).toContain('page_viewed')
+    expect(subscribedEvents).toContain('ui_extension_errored')
+    expect(subscribedEvents).not.toContain('clicked')
+    expect(subscribedEvents).not.toContain('alert_displayed')
+    expect(subscribedEvents).not.toContain('checkout_started')
+    expect(subscribedEvents).not.toContain('unknown_event')
+  })
+
+  it('calls onCheckout for untracked checkout events without emitting an action', () => {
+    const { rumPublicApi, addAction } = createFakeRumPublicApi()
+    const { analytics, emit } = createFakeAnalytics()
+    const onCheckout = vi.fn()
+
+    initAppPixelBindings(rumPublicApi, analytics, { onCheckout })
+    emit('checkout_started', checkoutEvent('checkout_started', { token: 'checkout-token' }))
+
+    expect(addAction).not.toHaveBeenCalled()
+    expect(onCheckout).toHaveBeenCalledExactlyOnceWith({ token: 'checkout-token' })
+  })
+
+  it('only subscribes to always tracked events when trackedEvents is not provided', () => {
+    const { rumPublicApi } = createFakeRumPublicApi()
+    const { analytics } = createFakeAnalytics()
+
+    initAppPixelBindings(rumPublicApi, analytics)
+
+    const subscribedEvents = vi.mocked(analytics.subscribe).mock.calls.map(([eventName]) => eventName)
+    expect(subscribedEvents).toEqual(['page_viewed', 'ui_extension_errored'])
+  })
+
+  it('does not forward the buyer input of input events', () => {
+    const { rumPublicApi, addAction } = createFakeRumPublicApi()
+    const { analytics, emit } = createFakeAnalytics()
+
+    initAppPixelBindings(rumPublicApi, analytics, { trackedEvents: ['input_changed'] })
+    emit('input_changed', {
+      ...pageViewedEvent(CHECKOUT_URL),
+      name: 'input_changed',
+      data: { element: { id: 'email', name: 'email', type: 'email', tagName: 'INPUT', value: 'buyer@mail.com' } },
+    })
+
+    expect(addAction).toHaveBeenCalledExactlyOnceWith('input_changed', {
+      element: { id: 'email', name: 'email', type: 'email', tagName: 'INPUT' },
     })
   })
 })
