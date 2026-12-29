@@ -48,12 +48,12 @@ const VIEW: ViewEvent = {
       loadEvent: 10 as Duration,
     },
     firstContentfulPaint: 10 as Duration,
-    largestContentfulPaint: { value: 10 as RelativeTime },
+    largestContentfulPaint: { value: 10 as RelativeTime, targetSelector: '#lcp' },
   },
   commonViewMetrics: {
     loadingTime: 20 as Duration,
-    cumulativeLayoutShift: { value: 1, time: 100 as Duration },
-    interactionToNextPaint: { value: 10 as Duration, time: 100 as Duration },
+    cumulativeLayoutShift: { value: 1, time: 100 as Duration, targetSelector: '#cls' },
+    interactionToNextPaint: { value: 10 as Duration, time: 100 as Duration, targetSelector: '#inp' },
     scroll: {
       maxDepth: 2000,
       maxScrollHeight: 3000,
@@ -128,9 +128,6 @@ describe('viewCollection', () => {
         frustration: {
           count: 10,
         },
-        cumulative_layout_shift: 1,
-        cumulative_layout_shift_target_selector: undefined,
-        cumulative_layout_shift_time: (100 * 1e6) as ServerDuration,
         custom_timings: {
           bar: (20 * 1e6) as ServerDuration,
           foo: (10 * 1e6) as ServerDuration,
@@ -142,14 +139,8 @@ describe('viewCollection', () => {
         error: {
           count: 10,
         },
-        first_contentful_paint: (10 * 1e6) as ServerDuration,
-        interaction_to_next_paint: (10 * 1e6) as ServerDuration,
-        interaction_to_next_paint_target_selector: undefined,
-        interaction_to_next_paint_time: (100 * 1e6) as ServerDuration,
         is_active: false,
         name: undefined,
-        largest_contentful_paint: (10 * 1e6) as ServerDuration,
-        largest_contentful_paint_target_selector: undefined,
         load_event: (10 * 1e6) as ServerDuration,
         loading_time: (20 * 1e6) as ServerDuration,
         loading_type: ViewLoadingType.INITIAL_LOAD,
@@ -160,7 +151,7 @@ describe('viewCollection', () => {
           cls: {
             score: 1,
             timestamp: (100 * 1e6) as ServerDuration,
-            target_selector: undefined,
+            target_selector: '#cls',
             previous_rect: undefined,
             current_rect: undefined,
           },
@@ -170,12 +161,12 @@ describe('viewCollection', () => {
           inp: {
             duration: (10 * 1e6) as ServerDuration,
             timestamp: (100 * 1e6) as ServerDuration,
-            target_selector: undefined,
+            target_selector: '#inp',
             sub_parts: undefined,
           },
           lcp: {
             timestamp: (10 * 1e6) as ServerDuration,
-            target_selector: undefined,
+            target_selector: '#lcp',
             resource_url: undefined,
             sub_parts: undefined,
           },

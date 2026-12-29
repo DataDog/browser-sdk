@@ -134,18 +134,9 @@ export interface RawRumViewEvent {
   view: {
     loading_type: ViewLoadingType
     first_byte?: ServerDuration
-    first_contentful_paint?: ServerDuration
-    interaction_to_next_paint?: ServerDuration
-    interaction_to_next_paint_time?: ServerDuration
-    interaction_to_next_paint_target_selector?: string
-    cumulative_layout_shift?: number
-    cumulative_layout_shift_time?: ServerDuration
-    cumulative_layout_shift_target_selector?: string
     custom_timings?: {
       [key: string]: ServerDuration
     }
-    largest_contentful_paint?: ServerDuration
-    largest_contentful_paint_target_selector?: string
     dom_interactive?: ServerDuration
     dom_content_loaded?: ServerDuration
     dom_complete?: ServerDuration
