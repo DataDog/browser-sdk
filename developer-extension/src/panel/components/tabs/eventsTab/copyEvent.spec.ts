@@ -15,7 +15,7 @@ const LOG_EVENT = {
 
 describe('getIntakeUrlForEvent', () => {
   it('should return undefined when RUM is not present', () => {
-    expect(getIntakeUrlForEvent({} as any, RUM_ERROR_EVENT)).toBeUndefined()
+    expect(getIntakeUrlForEvent({}, RUM_ERROR_EVENT)).toBeUndefined()
   })
 
   it('should return undefined when no RUM config', () => {
