@@ -45,6 +45,8 @@ export const enum LifeCycleEventType {
   DURATION_VITAL_STARTED,
   MANUAL_RESOURCE_STARTED,
   MANUAL_RESOURCE_ENDED,
+  // Notified when a started action ends without being collected, e.g. a click merged into a rage click
+  ACTION_DISCARDED,
 }
 
 // This is a workaround for an issue occurring when the Browser SDK is included in a TypeScript
@@ -80,6 +82,7 @@ declare const LifeCycleEventTypeAsConst: {
   DURATION_VITAL_STARTED: LifeCycleEventType.DURATION_VITAL_STARTED
   MANUAL_RESOURCE_STARTED: LifeCycleEventType.MANUAL_RESOURCE_STARTED
   MANUAL_RESOURCE_ENDED: LifeCycleEventType.MANUAL_RESOURCE_ENDED
+  ACTION_DISCARDED: LifeCycleEventType.ACTION_DISCARDED
 }
 
 // Note: this interface needs to be exported even if it is not used outside of this module, else TS
@@ -107,6 +110,7 @@ export interface LifeCycleEventMap {
   [LifeCycleEventTypeAsConst.DURATION_VITAL_STARTED]: DurationVitalStart
   [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_STARTED]: { id: string; includeInActivity: boolean }
   [LifeCycleEventTypeAsConst.MANUAL_RESOURCE_ENDED]: { id: string }
+  [LifeCycleEventTypeAsConst.ACTION_DISCARDED]: { id: string }
 }
 
 export interface RawRumEventCollectedData<E extends RawRumEvent = RawRumEvent> {

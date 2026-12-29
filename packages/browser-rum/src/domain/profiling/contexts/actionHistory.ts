@@ -33,6 +33,15 @@ export function createActionHistory(lifeCycle: LifeCycle) {
     )
   })
 
+  // A discarded action is never collected, so its entry would stay open forever: it would be added
+  // to every later profile and prevent the history from expiring its old entries.
+  lifeCycle.subscribe(LifeCycleEventType.ACTION_DISCARDED, ({ id }) => {
+    history
+      .findAllEntries()
+      .find((entry) => entry.value.id === id)
+      ?.remove()
+  })
+
   lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, ({ rawRumEvent, startClocks, duration }) => {
     if (rawRumEvent.type === 'action') {
       const historyEntry = history

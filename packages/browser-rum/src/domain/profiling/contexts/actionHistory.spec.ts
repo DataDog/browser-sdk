@@ -285,5 +285,30 @@ describe('actionHistory', () => {
 
       expect(matchingActions.map((action) => action.duration)).toEqual([20 as Duration, 20 as Duration])
     })
+
+    it('should remove the action from the history when ACTION_DISCARDED is triggered', () => {
+      const history = createActionHistory(lifeCycle)
+
+      for (const id of ['action-1', 'action-2']) {
+        lifeCycle.notify(LifeCycleEventType.ACTION_STARTED, {
+          key: id,
+          id,
+          data: { name: id },
+          startClocks: relativeToClocks(10 as RelativeTime),
+          historyEntry: {
+            startTime: 10 as RelativeTime,
+            endTime: 10 as RelativeTime,
+            value: id,
+            remove: noop,
+            close: noop,
+          },
+        })
+      }
+
+      lifeCycle.notify(LifeCycleEventType.ACTION_DISCARDED, { id: 'action-1' })
+
+      // The discarded action must not be attached to any later profile
+      expect(history.findAll(1000 as RelativeTime, 10 as Duration).map((action) => action.id)).toEqual(['action-2'])
+    })
   })
 })

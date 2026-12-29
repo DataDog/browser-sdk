@@ -401,6 +401,9 @@ function newClick(
 
     discard: () => {
       stop()
+      if (status !== ClickStatus.FINALIZED) {
+        lifeCycle.notify(LifeCycleEventType.ACTION_DISCARDED, { id: startedClickAction.id })
+      }
       status = ClickStatus.FINALIZED
     },
   }
