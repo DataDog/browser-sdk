@@ -14,7 +14,7 @@ module.exports = ({ name, plugins, entry }) => ({
     path: path.resolve(__dirname, 'dist'),
     filename: `${name}.js`,
     chunkFilename: `chunks/[name]-[contenthash]-${name}.js`,
-    publicPath: 'auto',
+    publicPath: '/microfrontend/',
   },
   plugins,
 })

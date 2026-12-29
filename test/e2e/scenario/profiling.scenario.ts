@@ -10,7 +10,7 @@ test.describe('profiling', () => {
   })
 
   createTest('send profile events when profiling is enabled')
-    .withRum({ profilingSampleRate: 100, trackUserInteractions: true })
+    .withRum({ profilingSampleRate: 100 })
     .withBasePath('/?js-profiling=true')
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       await generateLongTask(page)

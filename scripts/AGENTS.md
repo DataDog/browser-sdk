@@ -93,7 +93,8 @@ yarn test:script
 
 Core utilities available to all scripts:
 
-- `executionUtils.ts` - `runMain()`, `printLog()`, error handling
+- `executionUtils.ts` - `runMain()`, `printLog()`, error handling (Node.js built-ins only)
+- `fetchUtils.ts` - `fetchHandlingError()` and HTTP errors
 - `command.ts` - Shell command builder with fluent API
 - `filesUtils.ts` - File operations (read, write, modify, iterate)
 - `gitUtils.ts` - Git operations (branches, tags, commits, PRs)

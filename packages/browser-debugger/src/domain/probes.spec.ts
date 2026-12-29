@@ -1,5 +1,7 @@
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { ErrorWithCause } from '@datadog/browser-core'
 import { registerCleanupTask } from '@datadog/browser-core/test'
+import type { BrowserWindow } from '../entries/main'
 import {
   initializeProbe,
   getProbes,
@@ -7,7 +9,9 @@ import {
   removeProbe,
   checkGlobalSnapshotBudget,
   clearProbes,
+  enableProbeRegistry,
   resetProbeBudgetConfiguration,
+  resetProbeRegistry,
 } from './probes'
 import { createProbe } from './probe.specHelper'
 
@@ -28,7 +32,7 @@ describe('probes', () => {
       const retrieved = getProbes(DEFAULT_PROBE_FUNCTION_ID)
 
       expect(retrieved).toEqual([
-        jasmine.objectContaining({
+        expect.objectContaining({
           id: probe.id,
         }),
       ])
@@ -42,7 +46,7 @@ describe('probes', () => {
         })
       )
 
-      expect(getProbes('src/utils.js;<anonymous>@1:11:0')).toEqual([jasmine.objectContaining({ id: 'test-probe' })])
+      expect(getProbes('src/utils.js;<anonymous>@1:11:0')).toEqual([expect.objectContaining({ id: 'test-probe' })])
     })
 
     it('should return undefined for non-existent probe', () => {
@@ -99,7 +103,7 @@ describe('probes', () => {
       addProbe(createProbe({ version: 1 }))
 
       expect(() => removeProbe(staleInitializedProbe)).not.toThrow()
-      expect(getProbes(DEFAULT_PROBE_FUNCTION_ID)).toEqual([jasmine.objectContaining({ version: 1 })])
+      expect(getProbes(DEFAULT_PROBE_FUNCTION_ID)).toEqual([expect.objectContaining({ version: 1 })])
     })
 
     it('should not throw when passed a stale probe instance that is no longer registered', () => {
@@ -121,9 +125,9 @@ describe('probes', () => {
       initializeProbe(probe)
 
       expect(probe).toEqual(
-        jasmine.objectContaining({
+        expect.objectContaining({
           template: 'Test message',
-          msBetweenSampling: jasmine.any(Number),
+          msBetweenSampling: expect.any(Number),
           lastCaptureMs: -Infinity,
         })
       )
@@ -139,9 +143,9 @@ describe('probes', () => {
       initializeProbe(probe)
 
       expect(probe).toEqual(
-        jasmine.objectContaining({
+        expect.objectContaining({
           template: 'Value: {x}',
-          evaluateTemplate: jasmine.any(Function),
+          evaluateTemplate: expect.any(Function),
         })
       )
       expect(probe.segments).toBeUndefined() // Should be deleted after initialization
@@ -157,7 +161,7 @@ describe('probes', () => {
 
       initializeProbe(probe)
 
-      expect(probe.condition).toEqual(jasmine.any(Function))
+      expect(probe.condition).toEqual(expect.any(Function))
       expect(probe.condition!({ x: 10 })).toBe(true)
     })
 
@@ -176,9 +180,9 @@ describe('probes', () => {
         error = err
       }
 
-      expect(error).toEqual(jasmine.any(Error))
+      expect(error).toEqual(expect.any(Error))
       expect((error as Error).message).toContain('Cannot compile condition')
-      expect((error as ErrorWithCause).cause).toEqual(jasmine.any(TypeError))
+      expect((error as ErrorWithCause).cause).toEqual(expect.any(TypeError))
     })
 
     it('should calculate msBetweenSampling for snapshot probes', () => {
@@ -244,12 +248,12 @@ describe('probes', () => {
       expect(compiledCaptureExpressions).toEqual([
         {
           name: 'arg',
-          evaluate: jasmine.any(Function),
+          evaluate: expect.any(Function),
           capture: { maxReferenceDepth: 3, maxCollectionSize: 4, maxFieldCount: 5, maxLength: 6 },
         },
         {
           name: 'obj.value',
-          evaluate: jasmine.any(Function),
+          evaluate: expect.any(Function),
           capture: { maxReferenceDepth: 1, maxCollectionSize: 4, maxFieldCount: 5, maxLength: 2 },
         },
       ])
@@ -284,9 +288,9 @@ describe('probes', () => {
         error = err
       }
 
-      expect(error).toEqual(jasmine.any(Error))
+      expect(error).toEqual(expect.any(Error))
       expect((error as Error).message).toContain('Cannot compile capture expression: invalid expr')
-      expect((error as ErrorWithCause).cause).toEqual(jasmine.any(SyntaxError))
+      expect((error as ErrorWithCause).cause).toEqual(expect.any(SyntaxError))
     })
 
     it('should not compile capture expressions when snapshot capture is enabled', () => {
@@ -310,6 +314,78 @@ describe('probes', () => {
 
       expect(getProbes('test.js;clear1')).toBeUndefined()
       expect(getProbes('test.js;clear2')).toBeUndefined()
+    })
+  })
+
+  describe('enableProbeRegistry', () => {
+    beforeEach(() => {
+      registerCleanupTask(() => resetProbeRegistry())
+    })
+
+    it('should keep globalThis.$dd undefined when no probes are active', () => {
+      enableProbeRegistry(() => () => undefined)
+
+      expect((window as BrowserWindow).$dd).toBeUndefined()
+    })
+
+    it('should publish entry functions on globalThis.$dd when probes are active and toggle back to undefined when removed', () => {
+      const seenProbes: string[][] = []
+      enableProbeRegistry((probes) => {
+        const ids = probes.map((p) => p.id)
+        seenProbes.push(ids)
+        return () => undefined
+      })
+
+      addProbe(createProbe({ id: 'probe-1', where: { functionId: 'fnA123456789' } }))
+      expect((window as BrowserWindow).$dd?.fnA123456789).toEqual(expect.any(Function))
+      expect(seenProbes).toEqual([['probe-1']])
+
+      // Adding a second probe on the same function updates the entry function without mutating prior arrays
+      const firstEntry = (window as BrowserWindow).$dd!.fnA123456789
+      addProbe(createProbe({ id: 'probe-2', where: { functionId: 'fnA123456789' } }))
+      expect((window as BrowserWindow).$dd?.fnA123456789).not.toBe(firstEntry)
+      expect(seenProbes).toEqual([['probe-1'], ['probe-1', 'probe-2']])
+
+      // Removing one probe keeps $dd active with the remaining probe
+      removeProbe('probe-1')
+      expect((window as BrowserWindow).$dd?.fnA123456789).toEqual(expect.any(Function))
+      expect(seenProbes).toEqual([['probe-1'], ['probe-1', 'probe-2'], ['probe-2']])
+
+      // Removing the last probe toggles $dd back to undefined
+      removeProbe('probe-2')
+      expect((window as BrowserWindow).$dd).toBeUndefined()
+    })
+
+    it('should rebuild globalThis.$dd as a fresh object when one of multiple probed functions is removed', () => {
+      enableProbeRegistry(() => () => undefined)
+
+      addProbe(createProbe({ id: 'probe-1', where: { functionId: 'fnA123456789' } }))
+      addProbe(createProbe({ id: 'probe-2', where: { functionId: 'fnB123456789' } }))
+      const registryBefore = (window as BrowserWindow).$dd
+
+      removeProbe('probe-1')
+
+      expect((window as BrowserWindow).$dd).toBeDefined()
+      expect((window as BrowserWindow).$dd).not.toBe(registryBefore)
+      expect((window as BrowserWindow).$dd?.fnA123456789).toBeUndefined()
+      expect((window as BrowserWindow).$dd?.fnB123456789).toEqual(expect.any(Function))
+    })
+
+    it('should toggle globalThis.$dd back to undefined on clearProbes', () => {
+      enableProbeRegistry(() => () => undefined)
+      addProbe(createProbe({ id: 'probe-1', where: { functionId: 'fnA123456789' } }))
+      expect((window as BrowserWindow).$dd).toBeDefined()
+
+      clearProbes()
+      expect((window as BrowserWindow).$dd).toBeUndefined()
+    })
+
+    it('should publish probes that were registered before enableProbeRegistry was called', () => {
+      addProbe(createProbe({ id: 'probe-pre', where: { functionId: 'fnPre1234567' } }))
+      expect((window as BrowserWindow).$dd).toBeUndefined()
+
+      enableProbeRegistry(() => () => undefined)
+      expect((window as BrowserWindow).$dd?.fnPre1234567).toEqual(expect.any(Function))
     })
   })
 

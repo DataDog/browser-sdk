@@ -1,3 +1,5 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
 import { type Duration, relativeNow, type RelativeTime } from '@datadog/js-core/time'
 import type { Clock } from '@datadog/browser-core/test'
 import { mockClock, registerCleanupTask, replaceMockable } from '@datadog/browser-core/test'
@@ -11,6 +13,7 @@ const FAKE_NAVIGATION_ENTRY: RelevantNavigationTiming = {
   domContentLoadedEventEnd: 345 as RelativeTime,
   domInteractive: 234 as RelativeTime,
   loadEventEnd: 567 as RelativeTime,
+  fetchStart: 12 as RelativeTime,
   responseStart: 123 as RelativeTime,
 }
 
@@ -19,16 +22,17 @@ const FAKE_INCOMPLETE_NAVIGATION_ENTRY: RelevantNavigationTiming = {
   domContentLoadedEventEnd: 0 as RelativeTime,
   domInteractive: 0 as RelativeTime,
   loadEventEnd: 0 as RelativeTime,
+  fetchStart: 0 as RelativeTime,
   responseStart: 0 as RelativeTime,
 }
 
 describe('trackNavigationTimings', () => {
-  let navigationTimingsCallback: jasmine.Spy<(timings: NavigationTimings) => void>
+  let navigationTimingsCallback: Mock<(timings: NavigationTimings) => void>
   let stop: () => void
   let clock: Clock
 
   beforeEach(() => {
-    navigationTimingsCallback = jasmine.createSpy()
+    navigationTimingsCallback = vi.fn()
     clock = mockClock()
 
     registerCleanupTask(() => {
@@ -42,7 +46,7 @@ describe('trackNavigationTimings', () => {
 
     clock.tick(0)
 
-    expect(navigationTimingsCallback).toHaveBeenCalledOnceWith({
+    expect(navigationTimingsCallback).toHaveBeenCalledExactlyOnceWith({
       firstByte: 123 as Duration,
       domComplete: 456 as Duration,
       domContentLoaded: 345 as Duration,
@@ -60,7 +64,46 @@ describe('trackNavigationTimings', () => {
 
     clock.tick(0)
 
-    expect(navigationTimingsCallback.calls.mostRecent().args[0].firstByte).toBeUndefined()
+    expect(navigationTimingsCallback.mock.lastCall![0].firstByte).toBeUndefined()
+  })
+
+  it('reports "firstByte" from "fetchStart" if navigation timings are before the time origin', () => {
+    replaceMockable(getNavigationEntry, () => ({
+      ...FAKE_NAVIGATION_ENTRY,
+      fetchStart: -9 as RelativeTime,
+      responseStart: -5 as RelativeTime,
+    }))
+    ;({ stop } = trackNavigationTimings(navigationTimingsCallback))
+
+    clock.tick(0)
+
+    expect(navigationTimingsCallback.mock.lastCall![0].firstByte).toBe(4 as Duration)
+  })
+
+  it('reports "firstByte" from the time origin if only "fetchStart" is before the time origin', () => {
+    replaceMockable(getNavigationEntry, () => ({
+      ...FAKE_NAVIGATION_ENTRY,
+      fetchStart: -9 as RelativeTime,
+      responseStart: 3 as RelativeTime,
+    }))
+    ;({ stop } = trackNavigationTimings(navigationTimingsCallback))
+
+    clock.tick(0)
+
+    expect(navigationTimingsCallback.mock.lastCall![0].firstByte).toBe(3 as Duration)
+  })
+
+  it('does not report "firstByte" if "responseStart" is before "fetchStart"', () => {
+    replaceMockable(getNavigationEntry, () => ({
+      ...FAKE_NAVIGATION_ENTRY,
+      fetchStart: -5 as RelativeTime,
+      responseStart: -9 as RelativeTime,
+    }))
+    ;({ stop } = trackNavigationTimings(navigationTimingsCallback))
+
+    clock.tick(0)
+
+    expect(navigationTimingsCallback.mock.lastCall![0].firstByte).toBeUndefined()
   })
 
   it('does not report "firstByte" if "responseStart" is in the future', () => {
@@ -72,7 +115,7 @@ describe('trackNavigationTimings', () => {
 
     clock.tick(0)
 
-    expect(navigationTimingsCallback.calls.mostRecent().args[0].firstByte).toBeUndefined()
+    expect(navigationTimingsCallback.mock.lastCall![0].firstByte).toBeUndefined()
   })
 
   it('wait for the load event to provide navigation timing', () => {

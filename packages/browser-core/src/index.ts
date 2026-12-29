@@ -99,8 +99,16 @@ export {
 export { NonErrorPrefix } from './domain/error/error.types'
 export { buildDebugIdByUrl, getSourceCodeContext } from './domain/sourceCodeContext'
 export type { DebugIdEntry } from './domain/sourceCodeContext'
-export { getCookie, getInitCookie, setCookie, deleteCookie, resetInitCookies } from './browser/cookie'
-export { isCookieStoreSupported } from './browser/cookieAccess'
+export {
+  getCookie,
+  getInitCookie,
+  setCookie,
+  deleteCookie,
+  resetInitCookies,
+  buildCookieString,
+} from './browser/cookie'
+export type { CookieAccess, CookieAccessFactory } from './browser/cookieAccess'
+export { isCookieStoreSupported, areCookiesAuthorized, WATCH_COOKIE_INTERVAL_DELAY } from './browser/cookieAccess'
 export type { WeakRef, WeakRefConstructor } from './browser/browser.types'
 export type { XhrCompleteContext, XhrStartContext, XhrContext } from './browser/xhrObservable'
 export { initXhrObservable } from './browser/xhrObservable'
@@ -118,10 +126,14 @@ export type { ContextManager } from './domain/context/contextManager'
 export { createContextManager } from './domain/context/contextManager'
 export { defineContextMethod, bufferContextCalls } from './domain/context/defineContextMethod'
 export { storeContextManager, removeStorageListeners } from './domain/context/storeContextManager'
-export { startAccountContext, buildAccountContextManager } from './domain/contexts/accountContext'
+export {
+  startAccountContext,
+  startAccountContextHook,
+  buildAccountContextManager,
+} from './domain/contexts/accountContext'
 export { startTabContext } from './domain/contexts/tabContext'
-export { startGlobalContext, buildGlobalContextManager } from './domain/contexts/globalContext'
-export { startUserContext, buildUserContextManager } from './domain/contexts/userContext'
+export { startGlobalContext, startGlobalContextHook, buildGlobalContextManager } from './domain/contexts/globalContext'
+export { startUserContext, startUserContextHook, buildUserContextManager } from './domain/contexts/userContext'
 export type { User } from './domain/contexts/userContext'
 export type { Account } from './domain/contexts/accountContext'
 export type { RumInternalContext } from './domain/contexts/rumInternalContext.type'
@@ -130,9 +142,13 @@ export type { ValueHistory, ValueHistoryEntry } from './tools/valueHistory'
 export { createValueHistory, CLEAR_OLD_VALUES_INTERVAL } from './tools/valueHistory'
 export { readBytesFromStream } from './tools/readBytesFromStream'
 export type { SessionState } from './domain/session/sessionState'
+export { createCookieSessionStore } from './domain/session/storeStrategies/sessionInCookie'
 export { SESSION_STORE_KEY } from './domain/session/storeStrategies/sessionStoreStrategy'
 export type { MemorySession } from './domain/session/storeStrategies/sessionInMemory'
-export { MEMORY_SESSION_STORE_KEY } from './domain/session/storeStrategies/sessionInMemory'
+export {
+  MEMORY_SESSION_STORE_KEY,
+  initMemorySessionStoreStrategy,
+} from './domain/session/storeStrategies/sessionInMemory'
 export {
   willSyntheticsInjectRum,
   getSyntheticsContext,

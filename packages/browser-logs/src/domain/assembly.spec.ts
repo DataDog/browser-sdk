@@ -1,3 +1,5 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
 import type { RelativeTime, TimeStamp } from '@datadog/js-core/time'
 import type { Context } from '@datadog/js-core/util'
 import { noop } from '@datadog/js-core/util'
@@ -17,7 +19,7 @@ import { startLoggerCollection } from './logger/loggerCollection'
 import { LifeCycle, LifeCycleEventType } from './lifeCycle'
 import type { Hooks } from './hooks'
 import { createHooks } from './hooks'
-import { startRUMInternalContext } from './contexts/rumInternalContext'
+import { getRUMInternalContextFromGlobal, startRUMInternalContext } from './contexts/rumInternalContext'
 
 const initConfiguration = { clientToken: 'xxx', service: 'service', env: 'test', version: '1.0.0' }
 const DEFAULT_MESSAGE = {
@@ -52,7 +54,7 @@ describe('startLogsAssembly', () => {
     mainLogger = new Logger(() => noop)
     hooks = createHooks()
     hooks.assembleEventDefaults.register(() => ({ service: configuration.service, version: configuration.version }))
-    startRUMInternalContext(hooks)
+    startRUMInternalContext(hooks, getRUMInternalContextFromGlobal)
     startLogsAssembly(configuration, lifeCycle, hooks, () => COMMON_CONTEXT, noop)
     window.DD_RUM = {
       getInternalContext: noop,
@@ -93,7 +95,7 @@ describe('startLogsAssembly', () => {
       lifeCycle.notify(LifeCycleEventType.RAW_LOG_COLLECTED, { rawLogsEvent: DEFAULT_MESSAGE })
 
       expect(serverLogs[0]).toEqual(
-        jasmine.objectContaining({
+        expect.objectContaining({
           view: COMMON_CONTEXT.view,
         })
       )
@@ -111,7 +113,7 @@ describe('startLogsAssembly', () => {
       lifeCycle.notify(LifeCycleEventType.RAW_LOG_COLLECTED, { rawLogsEvent: DEFAULT_MESSAGE, savedCommonContext })
 
       expect(serverLogs[0]).toEqual(
-        jasmine.objectContaining({
+        expect.objectContaining({
           view: savedCommonContext.view,
         })
       )
@@ -158,7 +160,7 @@ describe('startLogsAssembly', () => {
     it('should include raw log', () => {
       lifeCycle.notify(LifeCycleEventType.RAW_LOG_COLLECTED, { rawLogsEvent: DEFAULT_MESSAGE })
 
-      expect(serverLogs[0]).toEqual(jasmine.objectContaining(DEFAULT_MESSAGE))
+      expect(serverLogs[0]).toEqual(expect.objectContaining(DEFAULT_MESSAGE))
     })
   })
 
@@ -195,7 +197,7 @@ describe('startLogsAssembly', () => {
       })
 
       expect(serverLogs[0]).toEqual(
-        jasmine.objectContaining({
+        expect.objectContaining({
           view: {
             referrer: 'referrer_from_defaultLogsEventAttributes',
             url: 'url_from_defaultLogsEventAttributes',
@@ -272,7 +274,7 @@ describe('startLogsAssembly', () => {
 
       expect(serverLogs[0].ddtags).toEqual('sdk_version:test,env:test,service:service,version:2.0.0,foo:bar')
       expect(serverLogs[0].version).toBe('2.0.0')
-      expect(serverLogs[0]).not.toEqual(jasmine.objectContaining({ tags: jasmine.anything() }))
+      expect(serverLogs[0]).not.toEqual(expect.objectContaining({ tags: expect.anything() }))
     })
 
     it('should contain and format the default tags', () => {
@@ -324,7 +326,7 @@ describe('logs limitation', () => {
   let lifeCycle: LifeCycle
   let hooks: Hooks
   let serverLogs: Array<LogsEvent & Context> = []
-  let reportErrorSpy: jasmine.Spy<jasmine.Func>
+  let reportErrorSpy: Mock<(...args: any[]) => any>
 
   beforeEach(() => {
     lifeCycle = new LifeCycle()
@@ -337,7 +339,7 @@ describe('logs limitation', () => {
     }
 
     beforeSend = noop
-    reportErrorSpy = jasmine.createSpy('reportError')
+    reportErrorSpy = vi.fn()
     startLogsAssembly(configuration, lifeCycle, hooks, () => COMMON_CONTEXT, reportErrorSpy, 1)
     clock = mockClock()
   })

@@ -1,7 +1,7 @@
+import { Zlib } from 'fflate'
 import type { SdkWorkerAction, SdkWorkerResponse } from '@datadog/browser-core'
 import type { Uint8ArrayBuffer } from '@datadog/js-core/util'
 import { concatBuffers } from '@datadog/js-core/util'
-import { Deflate, constants } from '../domain/deflate'
 import { captureCanvas } from '../domain/canvas'
 
 declare const __BUILD_ENV__SDK_VERSION__: string
@@ -11,9 +11,16 @@ export interface WorkerScope {
   postMessage(response: SdkWorkerResponse): void
 }
 
+interface DeflateStream {
+  zlib: Zlib
+  chunks: Uint8ArrayBuffer[]
+  adlerA: number
+  adlerB: number
+}
+
 export function startWorker(workerScope: WorkerScope = self) {
   try {
-    const streams = new Map<number, Deflate>()
+    const streams = new Map<number, DeflateStream>()
     workerScope.addEventListener('message', (event: MessageEvent<SdkWorkerAction>) => {
       try {
         const response = handleAction(workerScope, streams, event.data)
@@ -48,7 +55,7 @@ function sendError(workerScope: WorkerScope, error: unknown, streamId?: number) 
 
 function handleAction(
   workerScope: WorkerScope,
-  streams: Map<number, Deflate>,
+  streams: Map<number, DeflateStream>,
   message: SdkWorkerAction
 ): SdkWorkerResponse | undefined {
   switch (message.action) {
@@ -59,22 +66,31 @@ function handleAction(
       }
 
     case 'write': {
-      let deflate = streams.get(message.streamId)
-      if (!deflate) {
-        deflate = new Deflate()
-        streams.set(message.streamId, deflate)
+      let stream = streams.get(message.streamId)
+      if (!stream) {
+        const chunks: Uint8ArrayBuffer[] = []
+        stream = {
+          zlib: new Zlib((chunk) => {
+            chunks.push(chunk)
+          }),
+          chunks,
+          adlerA: 1,
+          adlerB: 0,
+        }
+        streams.set(message.streamId, stream)
       }
-      const previousChunksLength = deflate.chunks.length
 
       const binaryData = new TextEncoder().encode(message.data)
-      deflate.push(binaryData, constants.Z_SYNC_FLUSH)
+      updateAdler32(stream, binaryData)
+      stream.zlib.push(binaryData)
+      stream.zlib.flush(true)
 
       return {
         type: 'wrote',
         id: message.id,
         streamId: message.streamId,
-        result: concatBuffers(deflate.chunks.slice(previousChunksLength)),
-        trailer: makeTrailer(deflate),
+        result: concatBuffers(stream.chunks.splice(0)),
+        trailer: makeTrailer(stream),
         additionalBytesCount: binaryData.length,
       }
     }
@@ -96,29 +112,44 @@ function handleAction(
  * which happens to be always 3, 0
  * * an adler32 checksum as specified in https://www.rfc-editor.org/rfc/rfc1950.html#page-4
  *
- * This is essentially what pako writes to the stream when invoking `deflate.push('',
- * constants.Z_FINISH)` operation after some data has been pushed with "Z_SYNC_FLUSH", but doing so
- * ends the stream and no more data can be pushed into it.
+ * This is essentially what a zlib encoder writes to the stream when finishing it after some data
+ * has been pushed and sync-flushed, but doing so ends the stream and no more data can be pushed
+ * into it.
  *
  * Since we want to let the main thread end the stream synchronously at any point without needing to
  * send a message to the worker to flush it, we send back a trailer in each "wrote" response so the
  * main thread can just append it to the compressed data to end the stream.
  *
- * Beside creating a valid zlib stream, those 6 bits are expected to be here so the Datadog backend
+ * Beside creating a valid zlib stream, those 6 bytes are expected to be here so the Datadog backend
  * can merge streams together (see internal doc).
  */
-function makeTrailer(deflate: Deflate): Uint8ArrayBuffer {
+function makeTrailer(stream: DeflateStream): Uint8ArrayBuffer {
   /* eslint-disable no-bitwise */
-  const adler = deflate.strm.adler
   return new Uint8Array([
     // Empty deflate block
     3,
     0,
     // Adler32 checksum
-    (adler >>> 24) & 0xff,
-    (adler >>> 16) & 0xff,
-    (adler >>> 8) & 0xff,
-    adler & 0xff,
+    (stream.adlerB >>> 8) & 0xff,
+    stream.adlerB & 0xff,
+    (stream.adlerA >>> 8) & 0xff,
+    stream.adlerA & 0xff,
   ])
   /* eslint-enable no-bitwise */
+}
+
+function updateAdler32(stream: DeflateStream, data: Uint8Array) {
+  let a = stream.adlerA
+  let b = stream.adlerB
+  for (let i = 0; i < data.length;) {
+    const end = Math.min(i + 5552, data.length)
+    for (; i < end; i++) {
+      a += data[i]
+      b += a
+    }
+    a %= 65521
+    b %= 65521
+  }
+  stream.adlerA = a
+  stream.adlerB = b
 }

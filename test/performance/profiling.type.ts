@@ -10,9 +10,9 @@ export interface BrowserWindow extends Window {
   // has settled. Scenarios should await this before running their warmup loop so the JIT
   // optimizes against the final hot path.
   __benchmarkReady?: boolean
-  // Installed by the debugger SDK after `init()`. Exposed here so test code can poll for
+  // Installed by the debugger SDK when probes are active. Exposed here so test code can poll for
   // probe registration without dipping into the SDK's internals.
-  $dd_probes?: (functionId: string) => unknown[] | undefined
+  $dd?: Record<string, ((...args: unknown[]) => unknown) | undefined>
 }
 
 export interface Scenario {

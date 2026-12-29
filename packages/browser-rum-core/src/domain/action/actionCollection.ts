@@ -1,4 +1,4 @@
-import type { RelativeTime, Duration } from '@datadog/js-core/time'
+import type { RelativeTime } from '@datadog/js-core/time'
 import type { Observable } from '@datadog/js-core/util'
 import type { MutationRecord } from '@datadog/js-core/dom'
 import { noop } from '@datadog/js-core/util'
@@ -20,8 +20,6 @@ export type AutoAction = ClickAction
 export interface ActionContexts {
   findActionId: (startTime?: RelativeTime) => string[]
 }
-
-export const LONG_TASK_START_TIME_CORRECTION = 1 as Duration
 
 export function startActionCollection(
   lifeCycle: LifeCycle,
@@ -63,7 +61,7 @@ export function startActionCollection(
     },
   }
 
-  hooks.assembleEventDefaults.register(({ startTime, eventType }): DefaultRumEventAttributes | SKIPPED => {
+  hooks.assembleEventDefaults.register(({ startTime, duration, eventType }): DefaultRumEventAttributes | SKIPPED => {
     if (
       eventType !== RumEventType.ERROR &&
       eventType !== RumEventType.RESOURCE &&
@@ -72,15 +70,15 @@ export function startActionCollection(
       return SKIPPED
     }
 
-    // Long tasks triggered by interaction handlers (pointerup, click, etc.)
-    // can have a start time slightly before the interaction timestamp (long_task.start_time < action.start_time).
-    // This likely happens because the interaction timestamp is recorded during the event dispatch,
-    // not at the beginning of the rendering frame. I observed a difference of < 1 ms in my tests.
-    // Fixes flakiness in test: "associates long tasks to interaction actions"
-    const correctedStartTime =
-      eventType === RumEventType.LONG_TASK ? addDuration(startTime, LONG_TASK_START_TIME_CORRECTION) : startTime
+    let actionId = actionContexts.findActionId(startTime)
 
-    const actionId = actionContexts.findActionId(correctedStartTime)
+    // A long task can start before the action it belongs to. For example, when pointerdown and
+    // pointerup are handled in the same frame, the long animation frame starts at pointerdown, but
+    // the click action starts at pointerup. Also link the long task to actions running when it ended.
+    if (eventType === RumEventType.LONG_TASK && duration !== undefined) {
+      const actionIdAtEnd = actionContexts.findActionId(addDuration(startTime, duration))
+      actionId = Array.from(new Set(actionId.concat(actionIdAtEnd)))
+    }
 
     if (!actionId.length) {
       return SKIPPED

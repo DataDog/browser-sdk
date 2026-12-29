@@ -237,7 +237,7 @@ export function createMockServerApp(servers: Servers, setup: string, setupOption
     }
   })
 
-  app.get(/(?<appName>app|react-[\w-]+|angular-[\w-]+|tanstack-[\w-]+).js$/, (req, res) => {
+  app.get(/(?<appName>app|logs-plugin-app|react-[\w-]+|angular-[\w-]+|tanstack-[\w-]+).js$/, (req, res) => {
     const { originalUrl, params } = req
     res.sendFile(getTestAppBundlePath(params.appName, originalUrl))
   })

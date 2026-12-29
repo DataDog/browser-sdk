@@ -1,5 +1,6 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RelativeTime, Duration, ServerDuration, TimeStamp } from '@datadog/js-core/time'
-import { addDuration, ONE_SECOND } from '@datadog/js-core/time'
+import { ONE_SECOND } from '@datadog/js-core/time'
 import { Observable } from '@datadog/js-core/util'
 import { createNewEvent, registerCleanupTask, mockClock } from '@datadog/browser-core/test'
 import type { MutationRecord } from '@datadog/js-core/dom'
@@ -10,7 +11,7 @@ import type { RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycle, LifeCycleEventType } from '../lifeCycle'
 import type { AssembleHookParams, DefaultTelemetryEventAttributes, Hooks } from '../hooks'
 import { createHooks } from '../hooks'
-import { LONG_TASK_START_TIME_CORRECTION, startActionCollection } from './actionCollection'
+import { startActionCollection } from './actionCollection'
 import { ActionNameSource } from './actionNameConstants'
 import type { ActionContexts } from './actionCollection'
 
@@ -66,7 +67,7 @@ describe('actionCollection', () => {
       clickButton()
 
       expect(rawRumEvents.length).toBe(1)
-      expect(rawRumEvents[0].domainContext).toEqual(jasmine.objectContaining({ elementStack: 'mfe-stack' }))
+      expect(rawRumEvents[0].domainContext).toEqual(expect.objectContaining({ elementStack: 'mfe-stack' }))
     })
 
     it('replaces the registered stack for subsequent clicks', () => {
@@ -76,8 +77,8 @@ describe('actionCollection', () => {
       clickButton()
 
       expect(rawRumEvents.length).toBe(2)
-      expect(rawRumEvents[0].domainContext).toEqual(jasmine.objectContaining({ elementStack: 'first-stack' }))
-      expect(rawRumEvents[1].domainContext).toEqual(jasmine.objectContaining({ elementStack: 'second-stack' }))
+      expect(rawRumEvents[0].domainContext).toEqual(expect.objectContaining({ elementStack: 'first-stack' }))
+      expect(rawRumEvents[1].domainContext).toEqual(expect.objectContaining({ elementStack: 'second-stack' }))
     })
   })
 
@@ -129,7 +130,7 @@ describe('actionCollection', () => {
         },
         type: ActionType.CLICK,
       },
-      date: jasmine.any(Number),
+      date: expect.any(Number),
       type: RumEventType.ACTION,
       _dd: {
         action: {
@@ -164,7 +165,7 @@ describe('actionCollection', () => {
     expect(rawRumEvents[0].startClocks.relative).toBe(1234 as RelativeTime)
     expect(rawRumEvents[0].rawRumEvent).toEqual({
       action: {
-        id: jasmine.any(String),
+        id: expect.any(String),
         target: {
           name: 'foo',
         },
@@ -173,7 +174,7 @@ describe('actionCollection', () => {
           type: [],
         },
       },
-      date: jasmine.any(Number),
+      date: expect.any(Number),
       type: RumEventType.ACTION,
       context: { foo: 'bar' },
     })
@@ -218,7 +219,7 @@ describe('actionCollection', () => {
     ;[RumEventType.RESOURCE, RumEventType.LONG_TASK, RumEventType.ERROR].forEach((eventType) => {
       it(`should add action properties on ${eventType} from the context`, () => {
         const actionId = ['1']
-        spyOn(actionContexts, 'findActionId').and.returnValue(actionId)
+        vi.spyOn(actionContexts, 'findActionId').mockReturnValue(actionId)
         const defaultRumEventAttributes = hooks.assembleEventDefaults.trigger({
           eventType,
           startTime: 0 as RelativeTime,
@@ -230,7 +231,7 @@ describe('actionCollection', () => {
     ;[RumEventType.VIEW, RumEventType.VITAL].forEach((eventType) => {
       it(`should not add action properties on ${eventType} from the context`, () => {
         const actionId = ['1']
-        spyOn(actionContexts, 'findActionId').and.returnValue(actionId)
+        vi.spyOn(actionContexts, 'findActionId').mockReturnValue(actionId)
         const defaultRumEventAttributes = hooks.assembleEventDefaults.trigger({
           eventType,
           startTime: 0 as RelativeTime,
@@ -240,25 +241,56 @@ describe('actionCollection', () => {
       })
     })
 
-    it('should add action properties on long task from the context when the start time is slightly before the action start time', () => {
-      const longTaskStartTime = 100 as RelativeTime
-      const findActionIdSpy = spyOn(actionContexts, 'findActionId').and.returnValue([])
+    describe('long task association', () => {
+      const ACTION_START = 100
+      const ACTION_END = 200
 
-      hooks.assembleEventDefaults.trigger({
-        eventType: RumEventType.LONG_TASK,
-        startTime: longTaskStartTime,
-        duration: 50 as Duration,
-      } as AssembleHookParams)
+      beforeEach(() => {
+        vi.spyOn(actionContexts, 'findActionId').mockImplementation((startTime) =>
+          startTime !== undefined && startTime >= ACTION_START && startTime <= ACTION_END ? ['action-id'] : []
+        )
+      })
 
-      const [correctedStartTime] = findActionIdSpy.calls.mostRecent().args
-      expect(correctedStartTime).toEqual(addDuration(longTaskStartTime, LONG_TASK_START_TIME_CORRECTION))
+      function triggerLongTask(startTime: number, duration: number) {
+        return hooks.assembleEventDefaults.trigger({
+          eventType: RumEventType.LONG_TASK,
+          startTime: startTime as RelativeTime,
+          duration: duration as Duration,
+        } as AssembleHookParams)
+      }
+
+      it('should link a long task starting during the action', () => {
+        expect(triggerLongTask(150, 100)).toEqual({ type: RumEventType.LONG_TASK, action: { id: ['action-id'] } })
+      })
+
+      it('should link a long task starting before the action and ending during it', () => {
+        expect(triggerLongTask(96, 67)).toEqual({ type: RumEventType.LONG_TASK, action: { id: ['action-id'] } })
+      })
+
+      it('should not duplicate the action id when the long task starts and ends during the action', () => {
+        expect(triggerLongTask(120, 50)).toEqual({ type: RumEventType.LONG_TASK, action: { id: ['action-id'] } })
+      })
+
+      it('should not link a long task ending before the action', () => {
+        expect(triggerLongTask(20, 60)).toBeUndefined()
+      })
+
+      it('should not use the end time for other event types', () => {
+        expect(
+          hooks.assembleEventDefaults.trigger({
+            eventType: RumEventType.RESOURCE,
+            startTime: 96 as RelativeTime,
+            duration: 67 as Duration,
+          } as AssembleHookParams)
+        ).toBeUndefined()
+      })
     })
   })
 
   describe('assemble telemetry hook', () => {
     it('should add action id', () => {
       const actionId = ['1']
-      spyOn(actionContexts, 'findActionId').and.returnValue(actionId)
+      vi.spyOn(actionContexts, 'findActionId').mockReturnValue(actionId)
       const telemetryEventAttributes = hooks.assembleTelemetry.trigger({
         startTime: 0 as RelativeTime,
       }) as DefaultTelemetryEventAttributes
@@ -267,7 +299,7 @@ describe('actionCollection', () => {
     })
 
     it('should not add action id if the action is not found', () => {
-      spyOn(actionContexts, 'findActionId').and.returnValue([])
+      vi.spyOn(actionContexts, 'findActionId').mockReturnValue([])
       const telemetryEventAttributes = hooks.assembleTelemetry.trigger({
         startTime: 0 as RelativeTime,
       }) as DefaultTelemetryEventAttributes

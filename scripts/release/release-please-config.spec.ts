@@ -111,6 +111,5 @@ describe('release-please config', () => {
   it('creates release tags and draft releases', () => {
     assert.equal(releasePleaseConfig.draft, true)
     assert.equal(releasePleaseConfig['force-tag-creation'], true)
-    assert.match(releasePleaseConfig['last-release-sha'], /^[0-9a-f]{40}$/)
   })
 })

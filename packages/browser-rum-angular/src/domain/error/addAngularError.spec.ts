@@ -1,30 +1,28 @@
+import { describe, expect, it, vi } from 'vitest'
 import { initializeAngularPlugin } from '../../../test/initializeAngularPlugin'
 import { addAngularError } from './addAngularError'
 
 describe('addAngularError', () => {
   it('delegates the error to addError', async () => {
-    const addErrorSpy = jasmine.createSpy()
+    const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
 
     addAngularError(originalError)
 
-    expect(addErrorSpy).toHaveBeenCalledOnceWith({
-      error: originalError,
-      handlingStack: jasmine.any(String),
-      startClocks: jasmine.any(Object),
-      context: {
-        framework: 'angular',
-      },
-    })
+    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      originalError,
+      { framework: 'angular' },
+      { handlingStack: expect.any(String), startTime: expect.any(Number) }
+    )
   })
 
   it('should merge dd_context from the original error with angular error context', async () => {
-    const addErrorSpy = jasmine.createSpy()
+    const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
     ;(originalError as any).dd_context = { component: 'UserList', param: 42 }
@@ -32,39 +30,31 @@ describe('addAngularError', () => {
     addAngularError(originalError)
 
     expect(addErrorSpy).toHaveBeenCalledWith(
-      jasmine.objectContaining({
-        error: originalError,
-        context: {
-          framework: 'angular',
-          component: 'UserList',
-          param: 42,
-        },
-      })
+      originalError,
+      { framework: 'angular', component: 'UserList', param: 42 },
+      expect.any(Object)
     )
   })
 
   it('handles non-Error values', async () => {
-    const addErrorSpy = jasmine.createSpy()
+    const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
 
     addAngularError('string error')
 
-    expect(addErrorSpy).toHaveBeenCalledOnceWith(
-      jasmine.objectContaining({
-        error: 'string error',
-        handlingStack: jasmine.any(String),
-        startClocks: jasmine.any(Object),
-        context: { framework: 'angular' },
-      })
+    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      'string error',
+      { framework: 'angular' },
+      { handlingStack: expect.any(String), startTime: expect.any(Number) }
     )
   })
 
   it('does not throw when reading dd_context throws', async () => {
-    const addErrorSpy = jasmine.createSpy()
+    const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
     Object.defineProperty(originalError, 'dd_context', {

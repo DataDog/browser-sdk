@@ -1,91 +1,160 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { before, beforeEach, describe, it, mock } from 'node:test'
-import { mockCommandImplementation, mockModule } from './lib/testHelpers.ts'
+import { afterEach, before, beforeEach, describe, it, mock } from 'node:test'
+import { MANIFEST_FILE } from './lib/npmPackages.ts'
+import { mockModule } from './lib/testHelpers.ts'
+
+const PACKAGES = ['@datadog/browser-core', '@datadog/browser-rum']
 
 interface CommandChain {
-  withEnvironment: (env: Record<string, string>) => CommandChain
-  withLogs: () => CommandChain
-  run: () => string | undefined
+  run: () => string
 }
 
 describe('publish-npm', () => {
   const commandMock = mock.fn<(template: TemplateStringsArray, ...values: any[]) => CommandChain>()
-  const getNpmTokenMock = mock.fn<() => string>()
+  let runMock: (args: string[]) => string
 
   let main: (args?: string[]) => void
-  let publishError: Error
+  let dir: string
 
   before(async () => {
     await mockModule(path.resolve(import.meta.dirname, '../lib/command.ts'), { command: commandMock })
-    await mockModule(path.resolve(import.meta.dirname, '../lib/secrets.ts'), { getNpmToken: getNpmTokenMock })
-
-    const publishNpmModule: { main: (args?: string[]) => void } = await import('./publish-npm.ts')
-    ;({ main } = publishNpmModule)
+    await mockModule(path.resolve(import.meta.dirname, '../lib/executionUtils.ts'), {
+      printLog: () => undefined,
+      runMain: () => undefined,
+    })
+    ;({ main } = await import('./publish-npm.ts'))
   })
 
   beforeEach(() => {
-    publishError = new Error('publish failed')
-    getNpmTokenMock.mock.mockImplementation(() => 'fake-token')
-
-    const baseCommandMock = mock.fn<(template: TemplateStringsArray, ...values: any[]) => CommandChain>()
-    mockCommandImplementation(baseCommandMock)
-
-    commandMock.mock.mockImplementation((template: TemplateStringsArray, ...values: any[]): CommandChain => {
-      const chain = baseCommandMock(template, ...values)
-
-      if (isNpmPublishCommand(template, ...values)) {
-        const throwingChain: CommandChain = {
-          withEnvironment: () => throwingChain,
-          withLogs: () => throwingChain,
-          run: () => {
-            throw publishError
-          },
-        }
-
-        return {
-          ...chain,
-          withEnvironment: () => throwingChain,
-          withLogs: () => throwingChain,
-          run: throwingChain.run,
-        }
-      }
-      return chain
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-npm-'))
+    writeManifest(PACKAGES)
+    for (const name of PACKAGES) {
+      fs.writeFileSync(path.join(dir, `${name.replace('/', '-')}.tgz`), '')
+    }
+    runMock = () => ''
+    commandMock.mock.resetCalls()
+    commandMock.mock.mockImplementation((template, ...values) => {
+      const args = getArgs(template, values)
+      return { run: () => runMock(args) }
     })
   })
 
-  it('should suggest renewing npm token when npm publish fails', () => {
-    assert.throws(
-      () => main([]),
-      (error: Error) => {
-        assert.match(error.message, /scripts\/release\/renew-token\.ts/)
-        assert.equal(error.cause, publishError)
-        return true
-      }
-    )
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  it('should not mask npm token lookup failures as publish failures', () => {
-    const tokenError = new Error('failed to fetch npm token')
-    getNpmTokenMock.mock.mockImplementation(() => {
-      throw tokenError
-    })
+  function writeManifest(manifest: unknown) {
+    fs.writeFileSync(path.join(dir, MANIFEST_FILE), JSON.stringify(manifest))
+  }
+
+  function getPublishCalls() {
+    return commandMock.mock.calls.map((call) => getArgs(call.arguments[0], call.arguments.slice(1)))
+  }
+
+  it('should publish each tarball in the manifest order, with absolute paths, provenance and no scripts', () => {
+    main(['--dir', path.relative(process.cwd(), dir)])
+
+    assert.deepEqual(getPublishCalls(), [
+      [
+        'npm',
+        'publish',
+        path.join(dir, '@datadog-browser-core.tgz'),
+        '--access',
+        'public',
+        '--provenance',
+        '--ignore-scripts',
+      ],
+      [
+        'npm',
+        'publish',
+        path.join(dir, '@datadog-browser-rum.tgz'),
+        '--access',
+        'public',
+        '--provenance',
+        '--ignore-scripts',
+      ],
+    ])
+  })
+
+  it('should skip versions already on npm', () => {
+    let callCount = 0
+    runMock = () => {
+      if (callCount++ === 0) {
+        throw new Error('Command failed\nnpm error You cannot publish over the previously published versions: 1.2.3.')
+      }
+      return ''
+    }
+
+    main(['--dir', dir])
+
+    assert.equal(getPublishCalls().length, 2)
+  })
+
+  it('should pass --dry-run to npm publish', () => {
+    main(['--dir', dir, '--dry-run'])
+
+    assert.ok(getPublishCalls().every((args) => args.includes('--dry-run')))
+  })
+
+  it('should fail when a tarball is not a regular file', () => {
+    fs.rmSync(path.join(dir, '@datadog-browser-rum.tgz'))
+    fs.mkdirSync(path.join(dir, '@datadog-browser-rum.tgz'))
+
+    assert.throws(() => main(['--dir', dir]), /The tarball of @datadog\/browser-rum is missing or is not a file/)
+  })
+
+  it('should point to the trusted publisher settings when npm publish fails', () => {
+    const npmError = new Error('Command failed\nnpm error code E404')
+    runMock = () => {
+      throw npmError
+    }
 
     assert.throws(
-      () => main([]),
+      () => main(['--dir', dir]),
       (error: Error) => {
-        assert.equal(error, tokenError)
-        assert.doesNotMatch(error.message, /scripts\/release\/renew-token\.ts/)
+        assert.match(error.message, /Failed to publish @datadog\/browser-core/)
+        assert.match(error.message, /trusted publisher/)
+        assert.equal(error.cause, npmError)
         return true
       }
     )
+    assert.equal(commandMock.mock.callCount(), 1)
   })
 })
 
-function isNpmPublishCommand(template: TemplateStringsArray, ...values: any[]): boolean {
-  const command = template
-    .reduce((acc, part, index) => `${acc}${part}${values[index] || ''}`, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return command.includes('npm publish')
+describe('publish-npm imports', () => {
+  // The publish job does not install the dependencies: see the comment at the top of publish-npm.ts
+  it('should only import Node.js built-in modules, directly or through other files', () => {
+    const visited = new Set<string>()
+    const externalImports: string[] = []
+
+    function visit(file: string) {
+      if (visited.has(file)) {
+        return
+      }
+      visited.add(file)
+      const source = fs.readFileSync(file, 'utf-8')
+      for (const [, specifier] of source.matchAll(/^import\s(?:[^'"]*\sfrom\s)?['"]([^'"]+)['"]/gm)) {
+        if (specifier.startsWith('.')) {
+          visit(path.resolve(path.dirname(file), specifier))
+        } else if (!specifier.startsWith('node:')) {
+          externalImports.push(`${path.relative(import.meta.dirname, file)}: ${specifier}`)
+        }
+      }
+    }
+
+    visit(path.resolve(import.meta.dirname, 'publish-npm.ts'))
+
+    assert.deepEqual(externalImports, [])
+  })
+})
+
+function getArgs(template: TemplateStringsArray, values: unknown[]): string[] {
+  return template.flatMap((part, index): string[] => [
+    ...part.split(/\s+/).filter(Boolean),
+    ...(index < values.length ? ([values[index]].flat() as string[]) : []),
+  ])
 }

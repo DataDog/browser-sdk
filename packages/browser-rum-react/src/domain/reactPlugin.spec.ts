@@ -1,12 +1,8 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { version as reactVersion } from 'react'
 import { toMajorVersionIntegration } from '@datadog/browser-core'
-import type {
-  OnRumStartOptions,
-  RumInitConfiguration,
-  RumPluginOnInitOptions,
-  RumPublicApi,
-} from '@datadog/browser-rum-core'
-import { onRumInit, onRumStart, reactPlugin, resetReactPlugin, setReactRouterType } from './reactPlugin'
+import type { RumInitConfiguration, RumPluginOnInitOptions, RumPublicApi } from '@datadog/browser-rum-core'
+import { onRumInit, reactPlugin, resetReactPlugin, setReactRouterType } from './reactPlugin'
 
 const PUBLIC_API = {} as RumPublicApi
 const INIT_CONFIGURATION = {} as RumInitConfiguration
@@ -19,16 +15,15 @@ describe('reactPlugin', () => {
   it('returns a plugin object', () => {
     const plugin = reactPlugin()
     expect(plugin).toEqual(
-      jasmine.objectContaining({
+      expect.objectContaining({
         name: 'react',
-        onInit: jasmine.any(Function),
-        onRumStart: jasmine.any(Function),
+        onInit: expect.any(Function),
       })
     )
   })
 
   it('calls callbacks registered with onReactPluginInit during onInit', () => {
-    const callbackSpy = jasmine.createSpy()
+    const callbackSpy = vi.fn()
     const pluginConfiguration = {}
     onRumInit(callbackSpy)
 
@@ -41,12 +36,12 @@ describe('reactPlugin', () => {
     } as RumPluginOnInitOptions)
 
     expect(callbackSpy).toHaveBeenCalledTimes(1)
-    expect(callbackSpy.calls.mostRecent().args[0]).toBe(pluginConfiguration)
-    expect(callbackSpy.calls.mostRecent().args[1]).toBe(PUBLIC_API)
+    expect(callbackSpy.mock.lastCall![0]).toBe(pluginConfiguration)
+    expect(callbackSpy.mock.lastCall![1]).toBe(PUBLIC_API)
   })
 
   it('calls callbacks immediately if onInit was already invoked', () => {
-    const callbackSpy = jasmine.createSpy()
+    const callbackSpy = vi.fn()
     const pluginConfiguration = {}
     // eslint-disable-next-line @typescript-eslint/no-floating-promises -- onInit never returns a promise for this plugin
     reactPlugin(pluginConfiguration).onInit({
@@ -57,8 +52,8 @@ describe('reactPlugin', () => {
     onRumInit(callbackSpy)
 
     expect(callbackSpy).toHaveBeenCalledTimes(1)
-    expect(callbackSpy.calls.mostRecent().args[0]).toBe(pluginConfiguration)
-    expect(callbackSpy.calls.mostRecent().args[1]).toBe(PUBLIC_API)
+    expect(callbackSpy.mock.lastCall![0]).toBe(pluginConfiguration)
+    expect(callbackSpy.mock.lastCall![1]).toBe(PUBLIC_API)
   })
 
   it('enforce manual view tracking when router is enabled', () => {
@@ -96,25 +91,5 @@ describe('reactPlugin', () => {
       router: false,
       integrations: [toMajorVersionIntegration('react', reactVersion)],
     })
-  })
-
-  it('calls onRumStart subscribers during onRumStart', () => {
-    const callbackSpy = jasmine.createSpy()
-    const addErrorSpy = jasmine.createSpy()
-    onRumStart(callbackSpy)
-
-    reactPlugin().onRumStart({ addError: addErrorSpy } as unknown as OnRumStartOptions)
-
-    expect(callbackSpy).toHaveBeenCalledWith(addErrorSpy)
-  })
-
-  it('calls onRumStart subscribers immediately if already started', () => {
-    const addErrorSpy = jasmine.createSpy()
-    reactPlugin().onRumStart({ addError: addErrorSpy } as unknown as OnRumStartOptions)
-
-    const callbackSpy = jasmine.createSpy()
-    onRumStart(callbackSpy)
-
-    expect(callbackSpy).toHaveBeenCalledWith(addErrorSpy)
   })
 })

@@ -9,7 +9,7 @@ import {
   getGithubCommitToken,
   type OctoStsToken,
 } from './secrets.ts'
-import { FetchError, fetchHandlingError, findError } from './executionUtils.ts'
+import { fetchHandlingError } from './fetchUtils.ts'
 
 interface GitHubPR {
   // eslint-disable-next-line id-denylist
@@ -28,9 +28,15 @@ export interface GitHubRelease {
   draft: boolean
 }
 
-interface GitHubReleaseParams {
-  version: string
-  body: string
+interface GitHubWorkflowDispatch {
+  workflow_run_id: number
+  html_url: string
+}
+
+export interface GitHubWorkflowRun {
+  status: string
+  conclusion: string | null
+  html_url: string
 }
 
 export async function fetchPR(localBranch: string): Promise<GitHubPR | null> {
@@ -40,34 +46,6 @@ export async function fetchPR(localBranch: string): Promise<GitHubPR | null> {
     throw new Error('Multiple pull requests found for the branch')
   }
   return pr ? pr[0] : null
-}
-
-/**
- * Create a GitHub release.
- *
- * @param params - The parameters for the GitHub release.
- * @param params.version - The version to create a release for.
- * @param params.body - The body of the release.
- */
-export async function createGitHubRelease({ version, body }: GitHubReleaseParams): Promise<GitHubRelease> {
-  using readToken = getGithubReadToken()
-  try {
-    await callGitHubApi('GET', `releases/tags/${version}`, readToken)
-    throw new Error(`Release ${version} already exists`)
-  } catch (error) {
-    const fetchError = findError(error, FetchError)
-    if (fetchError?.response.status !== 404) {
-      throw error
-    }
-  }
-
-  // content write
-  using releaseToken = getGithubReleaseToken()
-  return await callGitHubApi<GitHubRelease>('POST', 'releases', releaseToken, {
-    tag_name: version,
-    name: version,
-    body,
-  })
 }
 
 /**
@@ -100,6 +78,25 @@ export async function publishGitHubRelease(
     draft: false,
     make_latest: makeLatest ? 'true' : 'false',
   })
+}
+
+/**
+ * Dispatch a workflow on the given ref, and return the created run. GitHub returns no run (204) when
+ * `return_run_details` is not supported.
+ */
+export function dispatchWorkflow(
+  workflow: string,
+  ref: string,
+  token: OctoStsToken
+): Promise<GitHubWorkflowDispatch | undefined> {
+  return callGitHubApi<GitHubWorkflowDispatch | undefined>('POST', `actions/workflows/${workflow}/dispatches`, token, {
+    ref,
+    return_run_details: true,
+  })
+}
+
+export function fetchWorkflowRun(runId: number, token: OctoStsToken): Promise<GitHubWorkflowRun> {
+  return callGitHubApi<GitHubWorkflowRun>('GET', `actions/runs/${runId}`, token)
 }
 
 export function createPullRequest(mainBranch: string, labels?: string[]) {
@@ -166,7 +163,9 @@ async function callGitHubApi<T>(method: string, path: string, token: OctoStsToke
       },
       body: body ? JSON.stringify(body) : undefined,
     })
-    return (await response.json()) as Promise<T>
+    // Some endpoints return no content (204)
+    const text = await response.text()
+    return (text ? JSON.parse(text) : undefined) as T
   } catch (error) {
     throw new Error(`Failed to call GitHub API: ${method} ${path}`, { cause: error })
   }

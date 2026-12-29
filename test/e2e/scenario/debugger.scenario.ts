@@ -10,12 +10,16 @@ const DEBUG_ID_URL_PATH_PATTERN = /^\/microfrontend\/(?:chunks\/)?[^/]+\.m?js$/
 // Must be a UUID: the intake proxy forwards these snapshots to Datadog, whose
 // backend only accepts UUID probe IDs.
 const TEST_PROBE_ID = '691a8396-9575-41e8-8821-1d16f3c1afcf'
+// Function IDs of EXCEPTION_REPLAY_BODY, opaque 12-char JS identifier hashes like the build plugin's
+const THROWING_FUNCTION_ID = 'm1pJXaUI2AIf'
+const CALLING_FUNCTION_ID = 'Qc4vT9_wLs0e'
 
 function makeProbe({
   id = TEST_PROBE_ID,
   version = 1,
   typeName = 'TestModule',
   methodName = 'testFunction',
+  functionId = `${typeName};${methodName}`,
   template = 'Probe hit',
   captureSnapshot = true,
   evaluateAt = 'EXIT' as const,
@@ -27,6 +31,7 @@ function makeProbe({
   version?: number
   typeName?: string
   methodName?: string
+  functionId?: string
   template?: string
   captureSnapshot?: boolean
   evaluateAt?: 'ENTRY' | 'EXIT'
@@ -38,7 +43,7 @@ function makeProbe({
     id,
     version,
     type: 'LOG_PROBE',
-    where: { functionId: `${typeName};${methodName}`, typeName, methodName },
+    where: { functionId, typeName, methodName },
     template,
     segments: segments ?? [{ str: template }],
     captureSnapshot,
@@ -76,8 +81,8 @@ function hasActiveProbe(page: Page, functionId: string) {
   // Do not use page.waitForFunction() here: pinned Chromium evaluates its predicate through an eval-like path,
   // which is blocked by the test page CSP because it intentionally omits 'unsafe-eval'.
   return page.evaluate((id) => {
-    const $dd_probes = (globalThis as any).$dd_probes as ((id: string) => unknown[] | undefined) | undefined
-    return $dd_probes?.(id) !== undefined
+    const $dd = (globalThis as any).$dd as Record<string, unknown> | undefined
+    return $dd?.[id] !== undefined
   }, functionId)
 }
 
@@ -98,18 +103,12 @@ async function injectInstrumentedFunction(page: Page) {
 async function injectInstrumentedFunctionWithoutWaiting(page: Page) {
   await page.evaluate(() => {
     ;(window as any).testFunction = function testFunction(a: unknown, b: unknown) {
-      // $dd_entry returns a handle for this invocation, stored back into the same binding.
-      let probes = (window as any).$dd_probes('TestModule;testFunction')
-      if (probes) {
-        probes = (window as any).$dd_entry(probes, this, { a, b })
-      }
+      const $dd_p0 = (globalThis as any).$dd?.['TestModule;testFunction']?.({ a, b }, this)
       const result = String(a) + String(b)
-      const returnValue = result
-      if (probes) {
-        const val = (window as any).$dd_return(probes, returnValue, this, { a, b }, { result }) as unknown
-        return val
+      if ($dd_p0) {
+        $dd_p0(result, { result })
       }
-      return returnValue
+      return result
     }
   })
 }
@@ -123,16 +122,13 @@ async function injectOverlappingAsyncFunction(page: Page) {
     const releases: Record<string, () => void> = {}
     ;(window as any).releaseAsyncCall = (name: string) => releases[name]()
     ;(window as any).asyncFunction = async function asyncFunction(name: string) {
-      let probes = (window as any).$dd_probes('TestModule;asyncFunction')
-      if (probes) {
-        probes = (window as any).$dd_entry(probes, this, { name })
-      }
+      const $dd_p0 = (globalThis as any).$dd?.['TestModule;asyncFunction']?.({ name }, this)
       await new Promise<void>((resolve) => {
         releases[name] = resolve
       })
       const result = `result-${name}`
-      if (probes) {
-        return (window as any).$dd_return(probes, result, this, { name }, { result }) as unknown
+      if ($dd_p0) {
+        $dd_p0(result, { result })
       }
       return result
     }
@@ -141,7 +137,7 @@ async function injectOverlappingAsyncFunction(page: Page) {
 }
 
 /**
- * Injects an instrumented function that throws, triggering `$dd_throw`, and waits for the
+ * Injects an instrumented function that throws, triggering `$dd_p0.$ddt`, and waits for the
  * SDK to register the corresponding probe before returning.
  */
 async function injectThrowingFunction(page: Page) {
@@ -151,17 +147,11 @@ async function injectThrowingFunction(page: Page) {
     const script = document.createElement('script')
     script.textContent = `
       window.throwingFunction = function throwingFunction(msg) {
-        let probes = window.$dd_probes('TestModule;throwingFunction')
-        if (probes) {
-          probes = window.$dd_entry(probes, this, { msg })
-        }
+        let $dd_p0 = globalThis.$dd?.['TestModule;throwingFunction']?.({ msg }, this)
         try {
           throw new Error(msg)
-        } catch (e) {
-          if (probes) {
-            window.$dd_throw(probes, e, this, { msg })
-          }
-          throw e
+        } catch ($dd_e) {
+          throw $dd_p0?.$ddt($dd_e), $dd_e
         }
       }
     `
@@ -177,19 +167,20 @@ const EXCEPTION_REPLAY_BODY = html`
   <script>
     // Hand-written equivalent of what the build plugin generates with \`exceptionReplay: true\`
     function throwingFunction(token, count) {
+      let $dd_p0 = globalThis.$dd?.${THROWING_FUNCTION_ID}?.({ token, count }, this)
       try {
         throw new Error('boom ' + count)
-      } catch (e) {
-        window.$dd_catch('src/throwing.ts;throwingFunction', e, undefined, { token, count })
-        throw e
+      } catch ($dd_e) {
+        throw (globalThis.$dc?.${THROWING_FUNCTION_ID}?.($dd_e, $dd_p0, { token, count }, this), $dd_e)
       }
     }
     function callingFunction(count) {
+      let $dd_p1 = globalThis.$dd?.${CALLING_FUNCTION_ID}?.({ count }, this),
+        $dd_rv1
       try {
-        return throwingFunction('secret-token', count + 1)
-      } catch (e) {
-        window.$dd_catch('src/calling.ts;callingFunction', e, undefined, { count })
-        throw e
+        return (($dd_rv1 = throwingFunction('secret-token', count + 1)), $dd_p1 ? $dd_p1($dd_rv1) : $dd_rv1)
+      } catch ($dd_e) {
+        throw (globalThis.$dc?.${CALLING_FUNCTION_ID}?.($dd_e, $dd_p1, { count }, this), $dd_e)
       }
     }
   </script>
@@ -352,11 +343,10 @@ test.describe('debugger', () => {
             [`Error: context\n    at second (${secondUrl}:1:1)`]: { ddDebugId: 'second-debug-id' },
           }
 
-          const probes = (window as any).$dd_probes('TestModule;throwingFunction')
-          const invocation = (window as any).$dd_entry(probes, window, { msg: 'debug IDs' })
+          const handle = (globalThis as any).$dd?.['TestModule;throwingFunction']?.({ msg: 'debug IDs' }, window)
           const error = new Error('debug IDs')
           error.stack = `Error: debug IDs\n    at first (${firstUrl}:10:2)\n    at second (${secondUrl}:20:3)`
-          ;(window as any).$dd_throw(invocation, error, window, { msg: 'debug IDs' })
+          handle?.$ddt(error)
         },
         { firstUrl, secondUrl }
       )
@@ -389,10 +379,9 @@ test.describe('debugger', () => {
           'error',
           (event) => {
             event.preventDefault()
-            const probes = (window as any).$dd_probes('TestModule;throwingFunction')
-            if (probes && event.error) {
-              const invocation = (window as any).$dd_entry(probes, window, {})
-              ;(window as any).$dd_throw(invocation, event.error, window, {})
+            const handle = (globalThis as any).$dd?.['TestModule;throwingFunction']?.({}, window)
+            if (handle && event.error) {
+              handle.$ddt(event.error)
             }
           },
           { once: true }
@@ -627,8 +616,11 @@ test.describe('debugger', () => {
       await page.reload()
       await injectInstrumentedFunction(page)
 
-      await page.evaluate(() => {
+      await page.evaluate(async () => {
         ;(window as any).testFunction('hello', ' world')
+        // Space the hits apart so the probe sampler doesn't drop the second one (see the overlapping
+        // async invocations test: Firefox clamps `performance.now()` to 1ms)
+        await new Promise((resolve) => setTimeout(resolve, 10))
         ;(window as any).testFunction('hello', ' again')
       })
 
@@ -656,8 +648,11 @@ test.describe('debugger', () => {
       await page.reload()
       await injectInstrumentedFunction(page)
 
-      await page.evaluate(() => {
+      await page.evaluate(async () => {
         ;(window as any).testFunction('hello', ' world')
+        // Space the hits apart so the probe sampler doesn't drop the second one (see the overlapping
+        // async invocations test: Firefox clamps `performance.now()` to 1ms)
+        await new Promise((resolve) => setTimeout(resolve, 10))
         ;(window as any).testFunction('hello', ' again')
       })
 
@@ -674,6 +669,36 @@ test.describe('debugger', () => {
         snapshot: { id: (intakeRegistry.debuggerEvents[0].debugger as any).snapshot.id },
         outcome: 'return',
       })
+    })
+
+  // Builds with Exception Replay report exceptions to probes through `$dc.<functionId>`, which the SDK
+  // defines even without RUM
+  createTest('capture exception in snapshot on throw from a build with Exception Replay')
+    .withDebugger()
+    .withBody(EXCEPTION_REPLAY_BODY)
+    .run(async ({ intakeRegistry, datadogHttpApiControl, flushEvents, page }) => {
+      datadogHttpApiControl.debugger.setDebuggerProbes([
+        makeProbe({ functionId: THROWING_FUNCTION_ID, methodName: 'throwingFunction' }),
+      ])
+
+      await page.reload()
+      await waitForProbe(page, THROWING_FUNCTION_ID)
+
+      await page.evaluate(() => {
+        try {
+          ;(window as any).callingFunction(1)
+        } catch {
+          // expected
+        }
+      })
+
+      await flushEvents()
+
+      expect(intakeRegistry.debuggerEvents).toHaveLength(1)
+      const snapshot = (intakeRegistry.debuggerEvents[0].debugger as any).snapshot
+      expect(snapshot.probe.id).toBe(TEST_PROBE_ID)
+      expect(snapshot.captures.return.arguments.count).toEqual({ type: 'number', value: '2' })
+      expect(snapshot.captures.return.throwable.message).toBe('boom 2')
     })
 
   createTest('link Exception Replay snapshots to the RUM error event')
@@ -716,7 +741,10 @@ test.describe('debugger', () => {
         exceptionReplay.exception_id,
         exceptionReplay.exception_id,
       ])
-      expect(snapshots[0].probe.location).toEqual({ type: 'src/throwing.ts', method: 'throwingFunction' })
+      expect(snapshots.map(({ probe }) => probe.location)).toEqual([
+        { functionId: THROWING_FUNCTION_ID },
+        { functionId: CALLING_FUNCTION_ID },
+      ])
       expect(snapshots[0].captures.return.arguments.count).toEqual({ type: 'number', value: '2' })
       expect(snapshots[0].captures.return.arguments.token).toEqual({
         type: 'string',

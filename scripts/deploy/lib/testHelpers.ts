@@ -182,7 +182,10 @@ export function mockFetchHandlingError(
 }
 
 function rebuildStringTemplate(template: TemplateStringsArray, ...values: any[]): string {
-  const combinedString = template.reduce((acc, part, i) => acc + part + (values[i] || ''), '')
+  const combinedString = template.reduce((acc, part, i) => {
+    const value = Array.isArray(values[i]) ? values[i].join(' ') : values[i]
+    return acc + part + (value || '')
+  }, '')
   const normalizedString = combinedString.replace(/\s+/g, ' ').trim()
   return normalizedString
 }
@@ -192,7 +195,7 @@ function sortCloudfrontPaths(commandDetail: CommandDetail): CommandDetail {
     ...commandDetail,
     command: commandDetail.command.replace(
       /(--paths )(.+)$/,
-      (_, flag: string, paths: string) => flag + paths.split(',').sort().join(',')
+      (_, flag: string, paths: string) => flag + paths.split(' ').sort().join(' ')
     ),
   }
 }

@@ -2,7 +2,8 @@
  * Check telemetry errors
  */
 import { Agent, fetch, type Response } from 'undici'
-import { printLog, timeout, createFetchError } from '../../lib/executionUtils.ts'
+import { printLog, timeout } from '../../lib/executionUtils.ts'
+import { createFetchError } from '../../lib/fetchUtils.ts'
 import { getOrg2ApiKey, getOrg2AppKey } from '../../lib/secrets.ts'
 
 const TIME_WINDOW_IN_MINUTES = 5

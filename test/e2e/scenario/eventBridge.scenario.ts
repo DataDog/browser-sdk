@@ -10,7 +10,7 @@ declare global {
 
 test.describe('bridge present', () => {
   createTest('send action')
-    .withRum({ trackUserInteractions: true })
+    .withRum()
     .withEventBridge()
     .withBody(html`
       <button>click me</button>
@@ -124,7 +124,7 @@ test.describe('bridge present', () => {
     })
 
   createTest('override trace sample rate when bridge provides isTraceSampled false')
-    .withRum({ service: 'service', traceSampleRate: 100, allowedTracingUrls: ['LOCATION_ORIGIN'] })
+    .withRum({ service: 'service', allowedTracingUrls: ['LOCATION_ORIGIN'] })
     .withEventBridge({ isTraceSampled: false })
     .run(async ({ flushEvents, intakeRegistry, sendXhr }) => {
       await sendXhr('/headers')
@@ -188,7 +188,7 @@ test.describe('bridge present', () => {
     })
 
   createTest('send profile to the bridge')
-    .withRum({ profilingSampleRate: 100, trackUserInteractions: true })
+    .withRum({ profilingSampleRate: 100 })
     .withEventBridge({ capabilities: ['profiles'] })
     .withBasePath('/?js-profiling=true')
     .run(async ({ intakeRegistry, flushEvents, page, browserName }) => {
