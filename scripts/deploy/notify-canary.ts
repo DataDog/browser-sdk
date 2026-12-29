@@ -4,7 +4,7 @@ import { replyToNotification, sendNotification, updateNotification } from '../li
 import { command } from '../lib/command.ts'
 import { printLog, printWarning, runMain } from '../lib/executionUtils.ts'
 import { fetchHandlingError } from '../lib/fetchUtils.ts'
-import { getJobResult, ignoreNotificationErrors } from '../lib/notifyJob.ts'
+import { getJobResult, ignoreNotificationErrors, type JobResult } from '../lib/notifyJob.ts'
 import {
   getAuthorEmails,
   renderCanaryFailureReply,
@@ -60,17 +60,16 @@ async function start(): Promise<void> {
 
 async function end(): Promise<void> {
   const result = getJobResult()
-  if (result === 'canceled') {
-    // A newer pipeline took over, or someone stopped the job: nothing to report.
-    printLog('Job canceled, no canary notification.')
+  const saved = readSavedNotification()
+  if (result === 'canceled' && !saved) {
+    printLog('Job canceled before the canary notification, nothing to update.')
     return
   }
 
-  const saved = readSavedNotification()
   // Without the ⏳ message (start failed), the live canary may already be this commit: list it only.
   const commits = saved?.commits ?? getDeployedCommits(undefined)
   const cordons = readCordonSkip()
-  const state: CanaryState = cordons ? 'skipped' : result === 'success' ? 'deployed' : 'failed'
+  const state = getCanaryState(result, cordons)
   const message = renderMessage(state, commits, cordons)
 
   let uuid: string
@@ -88,6 +87,16 @@ async function end(): Promise<void> {
       await replyToNotification(uuid, renderCanaryFailureReply(getJobLinks()), { ccUserEmails })
     }
   }
+}
+
+function getCanaryState(result: JobResult, cordons: Cordon[] | undefined): CanaryState {
+  if (result === 'canceled') {
+    return 'canceled'
+  }
+  if (cordons) {
+    return 'skipped'
+  }
+  return result === 'success' ? 'deployed' : 'failed'
 }
 
 function renderMessage(state: CanaryState, commits: CanaryCommit[], cordons?: Cordon[]) {

@@ -38,8 +38,8 @@ stages:
   - after-tests
   - browserstack
   - pre-deploy
-  - deploy:canary
   - notify:canary
+  - deploy:canary
   - deploy
   - notify
 
@@ -400,15 +400,30 @@ deploy-staging:
     - node ./scripts/deploy/deploy.ts staging staging root
     - node ./scripts/deploy/upload-source-maps.ts staging root
 
-# The job sends its own Slack message through CINDY: ⏳ in before_script, then the result in
-# after_script (deployed, failed, or skipped by a cordon). RUNNER_SCRIPT_TIMEOUT ends a slow script
-# before the job timeout, so that after_script still runs and reports it.
-# During a freeze, check-cordons.ts exits with code 75: the job shows orange and its message says
-# which cordon blocks the deploy.
 .deploy-prod-canary:
   stage: deploy:canary
   extends:
     - .base-configuration
+  before_script:
+    - yarn
+  script:
+    - export BUILD_MODE=canary
+    # Set OVERRIDE_CORDON=<incident or exception link> to deploy during an approved freeze exception
+    - node ./scripts/deploy/check-cordons.ts --datacenter us1.prod.dog --skip
+    - yarn build:bundle
+    - node ./scripts/deploy/mark-deployment.ts --env canary --datacenter root
+    - node ./scripts/deploy/deploy.ts prod canary root
+    - node ./scripts/deploy/upload-source-maps.ts canary root
+
+# The job sends its own Slack message through CINDY: ⏳ in before_script, then the result in
+# after_script (deployed, failed, canceled, or skipped by a cordon). RUNNER_SCRIPT_TIMEOUT ends a
+# slow script before the job timeout, so that after_script still runs and reports it.
+# During a freeze, check-cordons.ts exits with code 75: the job shows orange and its message says
+# which cordon blocks the deploy.
+deploy-prod-canary:
+  extends:
+    - .deploy-prod-canary
+    - .main
   timeout: 1h
   variables:
     # notify-canary.ts lists the commits since the live canary commit
@@ -420,21 +435,8 @@ deploy-staging:
   before_script:
     - yarn
     - node ./scripts/deploy/notify-canary.ts start || true
-  script:
-    - export BUILD_MODE=canary
-    # Set OVERRIDE_CORDON=<incident or exception link> to deploy during an approved freeze exception
-    - node ./scripts/deploy/check-cordons.ts --datacenter us1.prod.dog --skip
-    - yarn build:bundle
-    - node ./scripts/deploy/mark-deployment.ts --env canary --datacenter root
-    - node ./scripts/deploy/deploy.ts prod canary root
-    - node ./scripts/deploy/upload-source-maps.ts canary root
   after_script:
     - node ./scripts/deploy/notify-canary.ts end || true
-
-deploy-prod-canary:
-  extends:
-    - .deploy-prod-canary
-    - .main
 
 # Deploys a fix to canary without the other changes on main, for example during a freeze:
 # create a `canary-hotfix/*` branch from the commit deployed on canary (the SHA in the canary
@@ -505,9 +507,8 @@ notify-staging-failure:
     - 'MESSAGE_TEXT=":host-red: $CI_PROJECT_NAME main pipeline for <$BUILD_URL|$COMMIT_MESSAGE> failed."'
     - postmessage "#browser-sdk-deploy" "$MESSAGE_TEXT"
 
-# deploy-prod-canary sends the canary deploy messages itself (scripts/deploy/notify-canary.ts).
-# This job also reports the failures of the earlier jobs on main (tests, build): keep it until a
-# catch-all job replaces it.
+# Reports the failures that prevent the canary deploy (tests, build). Its stage runs before
+# deploy:canary, because deploy-prod-canary reports its own failures (scripts/deploy/notify-canary.ts).
 notify-prod-canary-failure:
   stage: notify:canary
   extends:

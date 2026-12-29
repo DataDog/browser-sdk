@@ -4,7 +4,7 @@ import type { Cordon } from './checkCordons.ts'
 const REPOSITORY_URL = 'https://github.com/DataDog/browser-sdk'
 const MAX_LISTED_COMMITS = 20
 
-export type CanaryState = 'running' | 'deployed' | 'failed' | 'skipped'
+export type CanaryState = 'running' | 'deployed' | 'failed' | 'skipped' | 'canceled'
 
 export interface CanaryCommit {
   sha: string
@@ -30,6 +30,7 @@ const TITLES: Record<CanaryState, string> = {
   deployed: '🚀 Canary deployed',
   failed: '🔴 Canary deploy failed',
   skipped: '⏭️ Canary deploy skipped',
+  canceled: '⏹️ Canary deploy canceled',
 }
 
 export function renderCanaryMessage(params: CanaryMessageParams): CindyMessage {

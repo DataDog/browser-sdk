@@ -152,8 +152,18 @@ describe('notify-canary', () => {
       assert.equal(replyToNotificationMock.mock.callCount(), 0)
     })
 
-    it('should not notify when the job is canceled', async () => {
+    it('should update the message without tagging anybody when the job is canceled', async () => {
       process.env.CI_JOB_STATUS = 'canceled'
+
+      await main('end')
+
+      assert.match(updateNotificationMock.mock.calls[0].arguments[1].title, /^⏹️ Canary deploy canceled/)
+      assert.equal(replyToNotificationMock.mock.callCount(), 0)
+    })
+
+    it('should not send a new message when the job is canceled', async () => {
+      process.env.CI_JOB_STATUS = 'canceled'
+      fs.rmSync('canary-notification.json')
 
       await main('end')
 
