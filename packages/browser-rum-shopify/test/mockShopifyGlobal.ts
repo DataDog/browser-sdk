@@ -3,6 +3,11 @@ import type { ExtensionApi, ShopifyGlobal } from '@shopify/web-pixels-extension'
 import { registerCleanupTask } from '@datadog/browser-core/test'
 import { resetShopifyApi } from '../src/domain/shopifyApi'
 
+export const SHOPIFY_INIT_DATA = {
+  shop: { name: 'Shop', myshopifyDomain: 'shop.myshopify.com', countryCode: 'ES' },
+  customer: null,
+} as any
+
 /**
  * Fakes the `shopify` global of the Web Pixel sandbox: `extend` calls back with the given API.
  */

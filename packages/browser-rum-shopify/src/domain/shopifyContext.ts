@@ -32,7 +32,7 @@ export function startShopifyContext(
 }
 
 // Copies the value at each path of the Shopify data to the same path of the context, like the storefront embed
-export function buildShopifyContext(paths: string[], data: object): Context {
+function buildShopifyContext(paths: string[], data: object): Context {
   const context: Context = {}
   for (const path of paths) {
     const keys = path.split('.')

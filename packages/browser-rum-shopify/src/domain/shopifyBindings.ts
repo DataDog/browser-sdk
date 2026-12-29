@@ -102,7 +102,7 @@ export function initShopifyBindings(rumPublicApi: RumPublicApi, analytics: Shopi
   })
 }
 
-export interface AppPixelBindingsOptions {
+interface AppPixelBindingsOptions {
   trackedEvents?: string[]
   onCheckout?: (checkout?: Checkout) => void
 }

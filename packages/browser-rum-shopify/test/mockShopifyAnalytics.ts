@@ -1,6 +1,8 @@
 import { vi } from 'vitest'
 import type { ShopifyAnalyticsApi, ShopifyPixelEvent } from '../src/domain/shopifyAnalytics'
 
+export const CHECKOUT_URL = 'https://shop.example/checkouts/cn/abc'
+
 export function createFakeAnalytics() {
   const subscribers = new Map<string, (event: ShopifyPixelEvent) => void>()
   const analytics: ShopifyAnalyticsApi = {
@@ -21,4 +23,8 @@ export function pageViewedEvent(url: string | undefined): ShopifyPixelEvent {
     timestamp: '2026-07-06T00:00:00Z',
     context: { document: { location: { href: url } } },
   }
+}
+
+export function checkoutEvent(name: string, checkout: object, url = CHECKOUT_URL): ShopifyPixelEvent {
+  return { ...pageViewedEvent(url), name, data: { checkout } }
 }

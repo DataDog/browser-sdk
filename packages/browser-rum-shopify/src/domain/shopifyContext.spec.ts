@@ -1,30 +1,27 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Checkout, ExtensionApi } from '@shopify/web-pixels-extension'
-import { createHooks } from '@datadog/browser-rum-core'
-import type { RumPluginOnInitOptions } from '@datadog/browser-rum-core'
+import { createFakeAssembleEvent } from '../../test/mockRumApi'
+import { SHOPIFY_INIT_DATA } from '../../test/mockShopifyGlobal'
 import { startShopifyContext } from './shopifyContext'
 
-type AssembleHookParams = Parameters<Parameters<RumPluginOnInitOptions['registerAssembleEventHook']>[0]>[0]
-
-const INIT_DATA = {
-  shop: { name: 'Shop', myshopifyDomain: 'shop.myshopify.com', countryCode: 'ES' },
-  customer: null,
-} as unknown as ExtensionApi['init']['data']
+function setup(attachedContext?: string[]) {
+  const { registerAssembleEventHook, assembleEvent } = createFakeAssembleEvent()
+  const shopifyContext = startShopifyContext(registerAssembleEventHook, SHOPIFY_INIT_DATA, attachedContext)
+  return { shopifyContext, assembleEvent }
+}
 
 describe('startShopifyContext', () => {
   it('does not register an assemble hook when attachedContext is omitted or empty', () => {
     const registerAssembleEventHook = vi.fn()
 
-    expect(startShopifyContext(registerAssembleEventHook, INIT_DATA)).toBeUndefined()
-    expect(startShopifyContext(registerAssembleEventHook, INIT_DATA, [])).toBeUndefined()
+    expect(startShopifyContext(registerAssembleEventHook, SHOPIFY_INIT_DATA)).toBeUndefined()
+    expect(startShopifyContext(registerAssembleEventHook, SHOPIFY_INIT_DATA, [])).toBeUndefined()
     expect(registerAssembleEventHook).not.toHaveBeenCalled()
   })
 
   it('attaches the configured paths immediately to assembled events', () => {
-    const hooks = createHooks()
-    startShopifyContext(hooks.assembleEvent.register, INIT_DATA, ['shop.countryCode', 'shop.name'])
+    const { assembleEvent } = setup(['shop.countryCode', 'shop.name'])
 
-    expect(hooks.assembleEvent.trigger({ eventType: 'view' } as AssembleHookParams)).toEqual({
+    expect(assembleEvent('view')).toEqual({
       type: 'view',
       context: {
         shopify: {
@@ -35,8 +32,7 @@ describe('startShopifyContext', () => {
   })
 
   it('updates the assembled checkout context when updateCheckout is called', () => {
-    const hooks = createHooks()
-    const shopifyContext = startShopifyContext(hooks.assembleEvent.register, INIT_DATA, [
+    const { shopifyContext, assembleEvent } = setup([
       'shop.name',
       'checkout.token',
       'checkout.order.id',
@@ -49,9 +45,9 @@ describe('startShopifyContext', () => {
       order: { id: 'order-id' },
       totalPrice: { amount: 10 },
       currencyCode: 'EUR',
-    } as Checkout)
+    } as any)
 
-    expect(hooks.assembleEvent.trigger({ eventType: 'action' } as AssembleHookParams)).toEqual({
+    expect(assembleEvent('action')).toEqual({
       type: 'action',
       context: {
         shopify: {
@@ -68,9 +64,8 @@ describe('startShopifyContext', () => {
   })
 
   it('skips attaching shopify context when all configured paths are missing or empty', () => {
-    const hooks = createHooks()
-    startShopifyContext(hooks.assembleEvent.register, INIT_DATA, ['customer.email', 'shop.missing.value'])
+    const { assembleEvent } = setup(['customer.email', 'shop.missing.value'])
 
-    expect(hooks.assembleEvent.trigger({ eventType: 'view' } as AssembleHookParams)).toBeUndefined()
+    expect(assembleEvent('view')).toBeUndefined()
   })
 })
