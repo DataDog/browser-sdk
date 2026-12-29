@@ -223,6 +223,7 @@ export const MORE_DETAILS = "More details:";
 interface Navigator_2 {
     connection?: NetworkInformation;
     onLine: boolean;
+    webdriver?: boolean;
 }
 export { Navigator_2 as Navigator }
 

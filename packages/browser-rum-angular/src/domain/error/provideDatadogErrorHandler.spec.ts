@@ -15,7 +15,7 @@ function createErrorHandler(providers: EnvironmentProviders[] = []): ErrorHandle
 describe('provideDatadogErrorHandler', () => {
   it('provides an ErrorHandler that reports errors to Datadog', async () => {
     const addErrorSpy = vi.fn()
-    await initializeAngularPlugin({ addError: addErrorSpy })
+    await initializeAngularPlugin({ publicApi: { addError: addErrorSpy } })
 
     vi.spyOn(console, 'error').mockReturnValue(undefined) // Mute console.errors
     const handler = createErrorHandler()
@@ -25,7 +25,7 @@ describe('provideDatadogErrorHandler', () => {
   })
 
   it('still logs the error to the console via default ErrorHandler', async () => {
-    await initializeAngularPlugin()
+    await initializeAngularPlugin({ publicApi: { addError: vi.fn() } })
 
     const consoleErrorSpy = vi.spyOn(console, 'error').mockReturnValue(undefined)
     const handler = createErrorHandler()
@@ -36,7 +36,7 @@ describe('provideDatadogErrorHandler', () => {
 
   it('does not report errors with provideNoopDatadogErrorHandler(), but still logs them to the console', async () => {
     const addErrorSpy = vi.fn()
-    await initializeAngularPlugin({ addError: addErrorSpy })
+    await initializeAngularPlugin({ publicApi: { addError: addErrorSpy } })
 
     const consoleErrorSpy = vi.spyOn(console, 'error').mockReturnValue(undefined)
     const handler = createErrorHandler([provideNoopDatadogErrorHandler()])

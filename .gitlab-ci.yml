@@ -1,7 +1,7 @@
 variables:
-  CURRENT_STAGING: staging-50
+  CURRENT_STAGING: staging-52
   APP: 'browser-sdk'
-  CURRENT_CI_IMAGE: 137
+  CURRENT_CI_IMAGE: 139
   BUILD_STABLE_REGISTRY: 'registry.ddbuild.io'
   CI_IMAGE: '$BUILD_STABLE_REGISTRY/ci/$APP:$CURRENT_CI_IMAGE'
   GIT_REPOSITORY: 'git@github.com:DataDog/browser-sdk.git'
@@ -106,9 +106,9 @@ stages:
     refs:
       - schedules
     variables:
-      # Release commits: `vX.Y.Z` (legacy release script) or `chore(release): vX.Y.Z` (release-please)
+      # Release commits (`chore(release): vX.Y.Z`, created by release-please)
       # Quoted: the `: ` in the pattern would otherwise make YAML parse this item as a mapping.
-      - '$CI_COMMIT_TITLE =~ /^(v[0-9.]+|chore\(release\): v[0-9.]+)/'
+      - '$CI_COMMIT_TITLE =~ /^chore\(release\): v[0-9.]+/'
 
 .tags:
   only:
@@ -239,14 +239,9 @@ unit:
     - .base-configuration
     - .test-allowed-branches
   interruptible: true
-  artifacts:
-    reports:
-      junit: test-report/unit/*.xml
   script:
     - yarn
-    - yarn test:unit
-  after_script:
-    - node ./scripts/test/export-test-result.ts unit
+    - node ./scripts/test/run-with-test-optimization.ts yarn test:unit
 
 e2e:
   extends:
@@ -257,10 +252,6 @@ e2e:
   parallel:
     matrix:
       - BROWSER: [chromium, firefox, webkit, chromium-pinned, firefox-pinned, webkit-pinned]
-  artifacts:
-    when: always
-    reports:
-      junit: test-report/e2e/*.xml
   before_script:
     - |
       if [[ "$BROWSER" == firefox* ]]; then
@@ -273,10 +264,8 @@ e2e:
     - yarn build:apps
     # Browsers are pre-installed in the CI image. If playwright (current or pinned 1.40.1)
     # is upgraded without rebuilding the image, this job will crash — rebuild the image to fix it.
-    # Shopify is excluded here: it only runs on a schedule (see e2e-shopify-scheduled)
-    - FORCE_COLOR=1 PW_BROWSER=$BROWSER yarn test:e2e --project=$BROWSER --grep-invert "shopify"
-  after_script:
-    - node ./scripts/test/export-test-result.ts e2e
+    # Shopify is excluded here: the live-store test only runs on a schedule (see e2e-shopify-scheduled)
+    - FORCE_COLOR=1 PW_BROWSER=$BROWSER node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=$BROWSER --grep-invert "@shopify-live"
 
 rum-fit-tests:
   stage: test
@@ -313,6 +302,16 @@ check-node-version:
   script:
     - yarn
     - node scripts/check-node-version.ts
+
+check-npm-packages:
+  extends:
+    - .base-configuration
+    - .test-allowed-branches
+  interruptible: true
+  # No `yarn` install: the script only uses Node.js built-in modules, so skip the yarn cache
+  cache: []
+  script:
+    - node scripts/release/check-npm-packages.ts
 
 check-release:
   extends:
@@ -728,17 +727,11 @@ e2e-shopify-scheduled:
   only:
     variables:
       - $TARGET_TASK_NAME == "e2e-shopify-scheduled"
-  artifacts:
-    when: always
-    reports:
-      junit: test-report/e2e/*.xml
   script:
     - yarn
     - yarn build
     - yarn build:apps
-    - FORCE_COLOR=1 PW_BROWSER=chromium yarn test:e2e --project=chromium -g "shopify"
-  after_script:
-    - node ./scripts/test/export-test-result.ts e2e
+    - FORCE_COLOR=1 PW_BROWSER=chromium node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=chromium -g "@shopify-live"
 
 e2e-shopify-scheduled-failure:
   extends: .prepare_notification

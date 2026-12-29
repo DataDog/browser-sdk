@@ -270,6 +270,25 @@ describe('vitalCollection', () => {
       expect(rawRumEvents[0].domainContext).toEqual({})
     })
 
+    it('should use the provided start clocks when collecting the operation step vital', () => {
+      const startClocks = clocksNow()
+      clock.tick(100)
+
+      vitalCollection.addOperationStepVital('foo', 'end', undefined, undefined, startClocks)
+
+      expect(rawRumEvents[0].startClocks).toEqual(startClocks)
+      expect(rawRumEvents[0].rawRumEvent).toEqual(expect.objectContaining({ date: startClocks.timeStamp }))
+    })
+
+    it('should use the current clocks when no start clocks are provided', () => {
+      clock.tick(100)
+
+      vitalCollection.addOperationStepVital('foo', 'start')
+
+      expect(rawRumEvents[0].startClocks).toEqual(clocksNow())
+      expect(rawRumEvents[0].rawRumEvent).toEqual(expect.objectContaining({ date: clocksNow().timeStamp }))
+    })
+
     it('should create operation step vital with handling stack in domainContext', () => {
       vitalCollection.addOperationStepVital('foo', 'start', {
         handlingStack: 'Error\n    at foo\n    at bar',

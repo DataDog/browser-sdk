@@ -3,7 +3,6 @@ import { printLog, printWarning, runMain } from '../lib/executionUtils.ts'
 import { command } from '../lib/command.ts'
 import { getBuildEnvSdkVersion } from '../lib/buildEnv.ts'
 import { getOrg2ApiKey } from '../lib/secrets.ts'
-import { packages } from './lib/deploymentUtils.ts'
 
 /**
  * Mark the current CI job as a deployment in CD Visibility (org2).
@@ -13,7 +12,9 @@ import { packages } from './lib/deploymentUtils.ts'
  */
 
 // `datadog-ci deployment mark` tags the CI job, so a job can only be the deployment of one service. Each deployment
-// ships every package, so we use the main service and list the packages in tags.
+// ships every package, so we use the main service.
+// datadog-ci joins the `--tags` values in one `datadog_cd_visibility.custom_tags` tag, and the API rejects a tag
+// longer than 300 characters. Thus, do not list the packages: they are the same for each deployment.
 const SERVICE = 'browser-rum-sdk'
 
 if (!process.env.NODE_TEST_CONTEXT) {
@@ -36,11 +37,7 @@ export function main(...args: string[]): void {
   }
 
   const revision = getBuildEnvSdkVersion()
-  const tags = [
-    'team:rum-browser',
-    ...datacenters.map((datacenter) => `datacenter:${datacenter}`),
-    ...packages.map(({ packageName }) => `package:${packageName}`),
-  ]
+  const tags = ['team:rum-browser', ...datacenters.map((datacenter) => `datacenter:${datacenter}`)]
 
   printLog(`Marking the job as a ${SERVICE} deployment to ${env} (revision ${revision})...`)
 

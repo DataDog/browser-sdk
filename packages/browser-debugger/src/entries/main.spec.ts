@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Observable } from '@datadog/js-core/util'
 import { registerCleanupTask, replaceMockableWithSpy } from '@datadog/browser-core/test'
-import { initDebuggerTransport } from '../domain/api'
+import { initDebuggerTransport, resetDebuggerTransport } from '../domain/api'
 import { startDeliveryApiPolling } from '../domain/deliveryApi'
 import { display } from '../domain/display'
-import { onCatch, resetExceptionReplay } from '../domain/exceptionReplay'
+import { collectExceptionReplay, registerExceptionReplayPlugin, resetExceptionReplay } from '../domain/exceptionReplay'
 import { addExceptionReplayPluginToRum } from '../domain/exceptionReplayPlugin'
+import { addProbe, clearProbes, removeProbe, resetProbeRegistry } from '../domain/probes'
+import { createProbe } from '../domain/probe.specHelper'
 import { startDebuggerBatch } from '../transport/startDebuggerBatch'
 import type { BrowserWindow, DebuggerBuildMetadata, DebuggerInitConfiguration } from './main'
 import { datadogDebugger } from './main'
@@ -26,19 +28,18 @@ describe('datadogDebugger', () => {
 
   beforeEach(() => {
     delete browserWindow.__DD_LIVE_DEBUGGER_BUILD__
-    delete browserWindow.$dd_entry
-    delete browserWindow.$dd_return
-    delete browserWindow.$dd_throw
-    delete browserWindow.$dd_catch
-    delete browserWindow.$dd_probes
+    delete browserWindow.$dd
+    delete browserWindow.$dc
+    resetProbeRegistry()
+    clearProbes()
 
     registerCleanupTask(() => {
       delete browserWindow.__DD_LIVE_DEBUGGER_BUILD__
-      delete browserWindow.$dd_entry
-      delete browserWindow.$dd_return
-      delete browserWindow.$dd_throw
-      delete browserWindow.$dd_catch
-      delete browserWindow.$dd_probes
+      delete browserWindow.$dd
+      delete browserWindow.$dc
+      resetDebuggerTransport()
+      resetProbeRegistry()
+      clearProbes()
       resetExceptionReplay()
     })
   })
@@ -60,13 +61,14 @@ describe('datadogDebugger', () => {
     expect(addExceptionReplayPluginToRumSpy).toHaveBeenCalled()
   })
 
-  // Builds with Exception Replay report exceptions to probes through the catch hook
-  it('should define the catch hook on init, even without the Exception Replay plugin', () => {
+  // Builds with Exception Replay report exceptions to probes through the catch proxy
+  it('should define the catch proxy on init, even without the Exception Replay plugin', () => {
     mockInitDependencies()
 
     datadogDebugger.init(INIT_CONFIGURATION)
 
-    expect(browserWindow.$dd_catch).toBe(onCatch)
+    expect(browserWindow.$dc).toBeDefined()
+    expect(typeof browserWindow.$dc?.testFnId0001).toBe('function')
   })
 
   it('should pass the init version to the transport and the Delivery API polling', () => {
@@ -79,10 +81,17 @@ describe('datadogDebugger', () => {
       expect.anything()
     )
     expect(startDeliveryApiPollingSpy).toHaveBeenCalledWith(expect.objectContaining({ version: 'runtime-version' }))
-    expect(browserWindow.$dd_entry).toBeDefined()
-    expect(browserWindow.$dd_return).toBeDefined()
-    expect(browserWindow.$dd_throw).toBeDefined()
-    expect(browserWindow.$dd_probes).toBeDefined()
+    expect(browserWindow.$dc).toBeDefined()
+    // `$dd` stays `undefined` while no probes are active and toggles to an entry registry when probes are added
+    expect(browserWindow.$dd).toBeUndefined()
+    expect('$dd' in browserWindow).toBe(true)
+
+    const probe = createProbe({ where: { functionId: 'AaBbCcDdEeF1' } })
+    addProbe(probe)
+    expect(typeof browserWindow.$dd?.AaBbCcDdEeF1).toBe('function')
+
+    removeProbe(probe.id)
+    expect(browserWindow.$dd).toBeUndefined()
   })
 
   it('should ignore a version in the build-plugin metadata of older builds', () => {
@@ -118,7 +127,8 @@ describe('datadogDebugger', () => {
       expect(startDebuggerBatchSpy).not.toHaveBeenCalled()
       expect(initTransportSpy).not.toHaveBeenCalled()
       expect(startDeliveryApiPollingSpy).not.toHaveBeenCalled()
-      expect(browserWindow.$dd_entry).toBeUndefined()
+      expect(browserWindow.$dc).toBeUndefined()
+      expect(browserWindow.$dd).toBeUndefined()
     })
   })
 
@@ -186,7 +196,8 @@ describe('datadogDebugger', () => {
       expect(startDebuggerBatchSpy).not.toHaveBeenCalled()
       expect(initTransportSpy).not.toHaveBeenCalled()
       expect(startDeliveryApiPollingSpy).not.toHaveBeenCalled()
-      expect(browserWindow.$dd_entry).toBeUndefined()
+      expect(browserWindow.$dc).toBeUndefined()
+      expect(browserWindow.$dd).toBeUndefined()
     })
   })
 
@@ -214,6 +225,166 @@ describe('datadogDebugger', () => {
 
       expect(startDeliveryApiPollingSpy).toHaveBeenCalledTimes(1)
       expect(startDeliveryApiPollingSpy.mock.lastCall![0].debugId).toBeUndefined()
+    })
+  })
+
+  describe('compact build-plugins ABI contract', () => {
+    it('should execute ES2020 and ES2015 build-plugin-shaped instrumented functions against $dd and $dc', () => {
+      const addSpy = vi.fn()
+      replaceMockableWithSpy(startDebuggerBatch).mockImplementation(() => ({
+        flushObservable: new Observable(),
+        prepareUrgentFlushObservable: new Observable(),
+        isEmpty: false,
+        add: addSpy,
+        flush: () => undefined,
+        forceFlush: () => undefined,
+        stop: () => undefined,
+        upsert: () => undefined,
+      }))
+      replaceMockableWithSpy(startDeliveryApiPolling)
+
+      datadogDebugger.init(INIT_CONFIGURATION)
+      registerExceptionReplayPlugin(() => true)
+
+      // Matches ES2020 transform: reassigned param + local in combined exit frame
+      function es2020Compute(this: unknown, a: number, b: number) {
+        const ddP0 = browserWindow.$dd?.AaBbCcDdEeF1?.({ a, b }, this)
+        let ddRv0: number
+        try {
+          a = a + 1
+          const sum = a + b
+          return ((ddRv0 = sum * 2), ddP0 ? ddP0(ddRv0, { a, sum }) : ddRv0)
+        } catch (ddE) {
+          throw (ddP0?.$ddt(ddE, { a }), ddE)
+        }
+      }
+
+      // Matches ES2015 transform: unbound entry lookup `let p=$dd&&$dd.<id>;if(p)p=p(0,this);`
+      // and guarded Exception Replay catch call
+      function es2015Throw(this: unknown) {
+        // eslint-disable-next-line @typescript-eslint/prefer-optional-chain
+        const entry = browserWindow.$dd && browserWindow.$dd.BbCcDdEeFf22
+        const ddP0 = entry ? entry(0, this) : undefined
+        try {
+          throw new Error('es2015 boom')
+        } catch (ddE) {
+          throw (
+            // eslint-disable-next-line @typescript-eslint/prefer-optional-chain
+            browserWindow.$dc && browserWindow.$dc.BbCcDdEeFf22 && browserWindow.$dc.BbCcDdEeFf22(ddE, ddP0, 0, this),
+            ddE
+          )
+        }
+      }
+
+      // Matches transform for an arrow inside a derived constructor (constructors themselves
+      // are skipped; `$dd_t` aliases `this` after `super()` so nested arrows can read it safely)
+      class Base {
+        value: number
+        constructor(v: number) {
+          this.value = v
+        }
+      }
+      class Derived extends Base {
+        extra: number
+        constructor(v: number, fail: boolean) {
+          super(v)
+          // eslint-disable-next-line @typescript-eslint/no-this-alias
+          const ddT = this
+          this.extra = 0
+          const initDerived = (shouldFail: boolean) => {
+            const ddP0 = browserWindow.$dd?.CcDdEeFfGg33?.({ shouldFail }, ddT)
+            try {
+              this.extra = v * 10
+              if (shouldFail) {
+                throw new Error('ctor boom')
+              }
+              ddP0?.(void 0, 0, ddT)
+            } catch (ddE) {
+              throw (browserWindow.$dc?.CcDdEeFfGg33?.(ddE, ddP0, 0, ddT), ddE)
+            }
+          }
+          initDerived(fail)
+        }
+      }
+
+      // 1. Dormant: $dd is undefined, no snapshots emitted, original behavior preserved
+      expect(browserWindow.$dd).toBeUndefined()
+      expect(es2020Compute.call({ tag: 'dormant' }, 2, 3)).toBe(12)
+      expect(new Derived(4, false).extra).toBe(40)
+      expect(addSpy).not.toHaveBeenCalled()
+
+      // 2. Active probes: ES2020 combined frame partitioning (arg vs local) + falsy/this capture
+      const p1 = createProbe({ id: 'p-es2020', where: { functionId: 'AaBbCcDdEeF1' } })
+      const p2 = createProbe({ id: 'p-es2015', where: { functionId: 'BbCcDdEeFf22' } })
+      const p3 = createProbe({
+        id: 'p-ctor',
+        where: { functionId: 'CcDdEeFfGg33' },
+        sampling: { snapshotsPerSecond: Infinity },
+      })
+      addProbe(p1)
+      addProbe(p2)
+      addProbe(p3)
+
+      expect(es2020Compute.call({ tag: 'ctx' }, 2, 3)).toBe(12)
+      expect(addSpy).toHaveBeenCalledTimes(1)
+      const computeSnapshot = addSpy.mock.lastCall![0].debugger.snapshot
+      expect(computeSnapshot.captures.entry.arguments).toEqual({
+        a: { type: 'number', value: '2' },
+        b: { type: 'number', value: '3' },
+        this: { type: 'Object', fields: { tag: { type: 'string', value: 'ctx' } } },
+      })
+      expect(computeSnapshot.captures.return.arguments).toEqual({
+        a: { type: 'number', value: '3' },
+        b: { type: 'number', value: '3' },
+        this: { type: 'Object', fields: { tag: { type: 'string', value: 'ctx' } } },
+      })
+      expect(computeSnapshot.captures.return.locals).toEqual({
+        sum: { type: 'number', value: '6' },
+        '@return': { type: 'number', value: '12' },
+      })
+
+      // 3. ES2015 throw via guarded $dc records both probe snapshot and ER snapshot
+      let thrown: unknown
+      try {
+        es2015Throw.call({ name: 'throwCtx' })
+      } catch (e) {
+        thrown = e
+      }
+      expect(thrown).toBeInstanceOf(Error)
+      expect(addSpy).toHaveBeenCalledTimes(2)
+      expect(addSpy.mock.lastCall![0].debugger.snapshot.captures.return.throwable.message).toBe('es2015 boom')
+      const erAttrs = collectExceptionReplay(thrown)
+      expect(erAttrs).toBeDefined()
+      expect(erAttrs!.frames).toHaveLength(1)
+
+      // 4. Derived constructor captures $dd_t receiver on normal exit and throw
+      const instance = new Derived(5, false)
+      expect(instance.extra).toBe(50)
+      expect(addSpy).toHaveBeenCalledTimes(3)
+      expect(addSpy.mock.lastCall![0].debugger.snapshot.captures.return.arguments.this).toEqual({
+        type: 'Derived',
+        fields: {
+          value: { type: 'number', value: '5' },
+          extra: { type: 'number', value: '50' },
+        },
+      })
+
+      expect(() => new Derived(6, true)).toThrow('ctor boom')
+      expect(addSpy).toHaveBeenCalledTimes(4)
+      expect(addSpy.mock.lastCall![0].debugger.snapshot.captures.return.throwable.message).toBe('ctor boom')
+      expect(addSpy.mock.lastCall![0].debugger.snapshot.captures.return.arguments.this).toEqual({
+        type: 'Derived',
+        fields: {
+          value: { type: 'number', value: '6' },
+          extra: { type: 'number', value: '60' },
+        },
+      })
+
+      // 5. Removing all probes returns $dd to dormant undefined
+      removeProbe(p1.id)
+      removeProbe(p2.id)
+      removeProbe(p3.id)
+      expect(browserWindow.$dd).toBeUndefined()
     })
   })
 })

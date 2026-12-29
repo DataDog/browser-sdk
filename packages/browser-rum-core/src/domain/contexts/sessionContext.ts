@@ -1,5 +1,6 @@
 import type { SessionManager } from '@datadog/browser-core'
 import { DISCARDED } from '@datadog/js-core/assembly'
+import { globalObject } from '@datadog/js-core/util'
 import type { RumConfiguration } from '../configuration'
 import { SessionReplayState, computeSessionReplayState } from '../sessionReplayState'
 import { RumEventType } from '../../rawRumEvent.types'
@@ -31,10 +32,13 @@ export function startSessionContext(
     let hasReplay
     let sampledForReplay
     let isActive
+    let hasWebdriverAutomation
     if (eventType === RumEventType.VIEW) {
       hasReplay = recorderApi.getReplayStats(view.id) ? true : undefined
       sampledForReplay = computeSessionReplayState(session, configuration) === SessionReplayState.SAMPLED
       isActive = view.sessionIsActive ? undefined : false
+
+      hasWebdriverAutomation = globalObject.navigator?.webdriver || undefined
     } else {
       hasReplay = recorderApi.isRecording() ? true : undefined
     }
@@ -47,6 +51,7 @@ export function startSessionContext(
         has_replay: hasReplay,
         sampled_for_replay: sampledForReplay,
         is_active: isActive,
+        has_webdriver_automation: hasWebdriverAutomation,
       },
     }
   })

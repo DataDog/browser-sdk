@@ -4,7 +4,7 @@ import { RecordType } from '@datadog/browser-rum/src/types'
 import { test, expect } from '@playwright/test'
 import { setCookie } from '../../lib/helpers/browser'
 import { expireSession, findSessionCookie, renewSession } from '../../lib/helpers/session'
-import { createTest, createWorker, waitForRequests } from '../../lib/framework'
+import { createTest, waitForRequests } from '../../lib/framework'
 
 test.describe('rum sessions', () => {
   test.describe('session renewal', () => {
@@ -39,33 +39,6 @@ test.describe('rum sessions', () => {
         expect(segment.records[2].type).toBe(RecordType.FullSnapshot)
         expect(segment.records.slice(3).every((record) => record.type !== RecordType.FullSnapshot)).toBe(true)
       })
-
-    createTest('should keep the checkout url in the view created by a session renewal in the app pixel')
-      .withWorker(createWorker({ dedicated: true, importScripts: true }).withShopifyAppPixel())
-      .run(async ({ intakeRegistry, flushEvents, evaluateInWorker, page }) => {
-        await evaluateInWorker(() => {
-          // Mock the event Shopify sends when the buyer opens the checkout
-          self.shopifyPixelSandbox!.emit('page_viewed', {
-            context: { document: { location: { href: 'https://shop.example/checkouts/cn/abc' } } },
-          })
-          // SESSION_STORE_KEY, inlined because this function runs in the worker
-          self.shopifyPixelSandbox!.cookies._dd_s_v2 = 'isExpired=1'
-        })
-        // The app pixel polls the session cookie every second
-        await page.waitForTimeout(1100)
-
-        await evaluateInWorker(() => {
-          self.shopifyPixelSandbox!.emit('clicked', {
-            context: { document: { location: { href: 'https://shop.example/checkouts/cn/abc' } } },
-          })
-        })
-        await flushEvents()
-
-        // The renewed view must use the url given to startView(), not the worker location (the
-        // pixel script url), which doesn't tell which checkout page the buyer was on
-        const renewedView = intakeRegistry.rumViewEvents.find((event) => event.view.loading_type === 'session_renewal')
-        expect(renewedView?.view.url).toBe('https://shop.example/checkouts/cn/abc')
-      })
   })
 
   test.describe('session freeze/resume', () => {
@@ -83,13 +56,21 @@ test.describe('rum sessions', () => {
 
         await flushEvents()
 
-        // No requests were sent after the 24-hour freeze.
-        for (const request of intakeRegistry.rumRequests) {
-          expect(request.batchTime).toBeLessThan(initialDate + ONE_HOUR)
-        }
+        expect(intakeRegistry.rumViewEvents).not.toHaveLength(0)
+        const staleSessionId = intakeRegistry.rumViewEvents[0].session.id
+
+        // No RUM events and no events with the stale session were sent after the 24-hour freeze.
+        // Telemetry is not tied to the session and can still be sent: for example, when telemetry
+        // metrics are sampled in (1% of page loads), their periodic timer fires during the freeze and
+        // the metric is sent on page exit, without the stale session.
+        const eventsSentAfterFreeze = intakeRegistry.rumRequests
+          .filter((request) => request.batchTime === null || request.batchTime >= initialDate + ONE_HOUR)
+          .flatMap((request) => request.events)
+        expect(
+          eventsSentAfterFreeze.filter((event) => event.type !== 'telemetry' || event.session?.id === staleSessionId)
+        ).toEqual([])
 
         // View events should only contain data from before the freeze (< 11 minutes of time_spent)
-        expect(intakeRegistry.rumViewEvents).not.toHaveLength(0)
         for (const view of intakeRegistry.rumViewEvents) {
           expect(view.view.time_spent / 1e6 / ONE_MINUTE).toBeLessThan(11)
         }

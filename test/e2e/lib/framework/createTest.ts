@@ -3,7 +3,7 @@ import type { DebuggerInitConfiguration } from '@datadog/browser-debugger'
 import type { RumInitConfiguration, RemoteConfiguration } from '@datadog/browser-rum-core'
 import type { BrowserContext, Page } from '@playwright/test'
 import { test, expect } from '@playwright/test'
-import { addTag, addTestOptimizationTags } from '../helpers/tags'
+import { addTag } from '../helpers/tags'
 import { getRunId } from '../../../envUtils'
 import type { BrowserLog } from '../helpers/browser'
 import { BrowserLogsManager, deleteAllCookies, getBrowserName, sendXhr } from '../helpers/browser'
@@ -13,7 +13,6 @@ import {
   DEFAULT_RUM_CONFIGURATION,
 } from '../helpers/configuration'
 import { validateRumFormat } from '../helpers/validation'
-import type { BrowserConfiguration } from '../../../browsers.conf'
 import {
   NEXTJS_APP_ROUTER_PORT,
   NEXTJS_V15_APP_PORT,
@@ -24,7 +23,7 @@ import {
 } from '../helpers/playwright'
 import { buildSalesforceUrl } from './buildSalesforceUrl'
 import type { SalesforceApp } from './buildSalesforceUrl'
-import { SHOPIFY_STORE_URL, unlockShopifyStorePassword } from './shopify'
+import { unlockShopifyStorePassword } from './shopify'
 import { IntakeRegistry } from './intakeRegistry'
 import { flushEvents } from './flushEvents'
 import type { Servers } from './httpServers'
@@ -127,7 +126,7 @@ class TestBuilder {
   } = {}
   private worker: Worker | undefined
   private salesforceApp: SalesforceApp | undefined = undefined
-  private shopifyApp: { password?: string } | undefined = undefined
+  private shopifyApp = false
 
   constructor(
     private title: string,
@@ -309,8 +308,8 @@ class TestBuilder {
     return this
   }
 
-  withShopifyApp({ storeUrl = SHOPIFY_STORE_URL, password }: { storeUrl?: string; password?: string } = {}) {
-    this.shopifyApp = { password }
+  withShopifyApp({ storeUrl }: { storeUrl: string }) {
+    this.shopifyApp = true
     this.setups = [{ factory: shopifySetup }]
     this.baseUrlHooks.push((baseUrl) => {
       baseUrl.href = storeUrl
@@ -447,8 +446,6 @@ function declareTest(title: string, setupOptions: SetupOptions, factory: SetupFa
 
   testFixture(title, async ({ page, context }: { page: Page; context: BrowserContext }) => {
     const browserName = getBrowserName(test.info().project.name)
-    addTag('test.browserName', browserName)
-    addTestOptimizationTags(test.info().project.metadata as BrowserConfiguration)
 
     // The bug only reproduces on Playwright's macOS WebKit build; skip on every other platform
     // (notably Linux CI runners) to avoid installing the prototype override where it serves no purpose.
@@ -608,7 +605,7 @@ async function setUpTest(
   await page.goto(baseUrl)
 
   if (shopifyApp) {
-    await unlockShopifyStorePassword(page, shopifyApp.password)
+    await unlockShopifyStorePassword(page)
   }
 
   await waitForServersIdle()
@@ -627,10 +624,6 @@ async function tearDownTest({ page, flushEvents, deleteAllCookies }: TestContext
     await flushEvents()
   }
   await deleteAllCookies()
-
-  if (test.info().status === 'passed' && test.info().retry > 0) {
-    addTag('test.flaky', 'true')
-  }
 
   const skipReason = test.info().annotations.find((annotation) => annotation.type === 'skip')?.description
   if (skipReason) {

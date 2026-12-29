@@ -36,6 +36,7 @@ export type {
   FeatureOperationOptions,
   FailureReason,
   ActionOptions,
+  ErrorOptions,
   ResourceOptions,
   ResourceStopOptions,
   TracingOption,

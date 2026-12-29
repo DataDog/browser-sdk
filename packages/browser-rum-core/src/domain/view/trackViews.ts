@@ -121,10 +121,8 @@ export function trackViews(
 
   startViewLifeCycle()
 
-  // A view renewed by the session keeps the url given to startView(): the Shopify app pixel runs in
-  // a worker, where `location` is the pixel script and not the checkout page. Once the location
-  // changes, it is more up to date than that url (e.g. a router plugin started the view, then the
-  // query changed without a new view), so renewed views use the page url again.
+  // A renewed view keeps the url given to startView(): in a worker, `location` is the script url, not the page url.
+  // Clear it when the location changes: the location is then more up to date (e.g. a query change without a new view).
   const clearViewUrlSubscription = locationChangeObservable.subscribe(() => {
     currentView.url = undefined
   })

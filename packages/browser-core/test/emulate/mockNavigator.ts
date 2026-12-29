@@ -24,3 +24,15 @@ export function setNavigatorConnection(connection: Partial<NetworkInformation> |
     delete (navigator as any).connection
   })
 }
+
+export function setNavigatorWebdriver(webdriver: boolean) {
+  Object.defineProperty(navigator, 'webdriver', {
+    get() {
+      return webdriver
+    },
+    configurable: true,
+  })
+  registerCleanupTask(() => {
+    delete (navigator as any).webdriver
+  })
+}

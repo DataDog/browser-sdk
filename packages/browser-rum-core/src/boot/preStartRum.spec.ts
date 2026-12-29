@@ -13,6 +13,7 @@ import {
   startSessionManager,
   setCookie,
   deleteCookie,
+  addTelemetryDebug,
 } from '@datadog/browser-core'
 import type { Clock } from '@datadog/browser-core/test'
 import {
@@ -664,8 +665,47 @@ describe('preStartRum', () => {
             publicApi: PUBLIC_API,
             registerAssembleEventHook: expect.any(Function),
             registerEventCollectedHook: expect.any(Function),
+            addTelemetryDebug,
+            addTelemetryError: expect.any(Function),
           })
         )
+      })
+
+      it('buffers telemetry sent during onInit until telemetry starts', async () => {
+        const bridge = mockEventBridge()
+        const sendSpy = vi.spyOn(bridge, 'send')
+        const plugin: RumPlugin = {
+          name: 'a',
+          onInit: ({ addTelemetryDebug, addTelemetryError }) => {
+            addTelemetryDebug('plugin debug', { foo: 'bar' })
+            addTelemetryError(new Error('plugin error'), { foo: 'baz' })
+          },
+        }
+        const { strategy, doStartRumSpy, startTelemetrySpy } = createPreStartStrategyWithDefaults()
+        startTelemetrySpy.mockImplementation((...args) => {
+          const telemetry = startTelemetry(...args)
+          registerCleanupTask(() => telemetry.stop())
+          return telemetry
+        })
+
+        strategy.init(
+          {
+            ...DEFAULT_INIT_CONFIGURATION,
+            plugins: [plugin],
+            trackViewsManually: true,
+            telemetrySampleRate: 100,
+            telemetryConfigurationSampleRate: 0,
+          },
+          PUBLIC_API
+        )
+
+        expect(doStartRumSpy).not.toHaveBeenCalled()
+        expect(sendSpy).not.toHaveBeenCalled()
+
+        await collectAsyncCalls(sendSpy, 2)
+
+        expect(sendSpy).toHaveBeenCalledWith(expect.stringMatching('plugin debug'))
+        expect(sendSpy).toHaveBeenCalledWith(expect.stringMatching('plugin error'))
       })
 
       it('plugins can edit the init configuration prior to validation', async () => {
@@ -924,6 +964,7 @@ describe('preStartRum', () => {
       const startRumResult = {
         addEvent: noop,
         addError: noop,
+        startBatch: noop,
         sessionManager: createSessionManagerMock(),
       } as unknown as StartRumResult
       const { strategy, doStartRumSpy } = createPreStartStrategyWithDefaults()
@@ -938,6 +979,7 @@ describe('preStartRum', () => {
       expect(plugin.onRumStart).toHaveBeenCalledExactlyOnceWith({
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        startBatch: startRumResult.startBatch,
         sessionManager: {
           findSession: startRumResult.sessionManager.findSession,
           findTrackedSession: startRumResult.sessionManager.findTrackedSession,
@@ -1160,6 +1202,7 @@ describe('preStartRum', () => {
         error: new Error('foo'),
         handlingStack: '',
         context: {},
+        resource: { url: '/api/save', method: 'POST', statusCode: 503 },
         startClocks: clocksNow(),
       }
       strategy.addError(error)
@@ -1311,7 +1354,54 @@ describe('preStartRum', () => {
       strategy.addOperationStepVital('foo', 'start')
       strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledExactlyOnceWith('foo', 'start', undefined, undefined)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledExactlyOnceWith(
+        'foo',
+        'start',
+        undefined,
+        undefined,
+        expect.objectContaining({ relative: expect.any(Number), timeStamp: expect.any(Number) })
+      )
+    })
+
+    it('addOperationStepVital should preserve call timestamps of start and end steps', async () => {
+      const clock = mockClock()
+      const addOperationStepVitalSpy = vi.fn()
+      doStartRumSpy.mockReturnValue({
+        addOperationStepVital: addOperationStepVitalSpy,
+      } as unknown as StartRumResult)
+
+      clock.tick(10)
+      strategy.addOperationStepVital('foo', 'start')
+      clock.tick(10)
+      strategy.addOperationStepVital('foo', 'end')
+      clock.tick(10)
+      strategy.addOperationStepVital('bar', 'end', undefined, 'error')
+
+      clock.tick(20)
+      strategy.init(DEFAULT_INIT_CONFIGURATION, PUBLIC_API)
+      await collectAsyncCalls(addOperationStepVitalSpy, 3)
+
+      expect(addOperationStepVitalSpy.mock.calls[0]).toEqual([
+        'foo',
+        'start',
+        undefined,
+        undefined,
+        { relative: clock.relative(10), timeStamp: clock.timeStamp(10) },
+      ])
+      expect(addOperationStepVitalSpy.mock.calls[1]).toEqual([
+        'foo',
+        'end',
+        undefined,
+        undefined,
+        { relative: clock.relative(20), timeStamp: clock.timeStamp(20) },
+      ])
+      expect(addOperationStepVitalSpy.mock.calls[2]).toEqual([
+        'bar',
+        'end',
+        undefined,
+        'error',
+        { relative: clock.relative(30), timeStamp: clock.timeStamp(30) },
+      ])
     })
 
     it('startAction / stopAction', async () => {

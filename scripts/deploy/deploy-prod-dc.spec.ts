@@ -24,8 +24,10 @@ describe('deploy-prod-dc', () => {
   before(async () => {
     mockFetchHandlingError(fetchHandlingErrorMock)
     await mockModule(path.resolve(import.meta.dirname, '../lib/command.ts'), { command: commandMock })
-    await mockModule(path.resolve(import.meta.dirname, '../lib/executionUtils.ts'), {
+    await mockModule(path.resolve(import.meta.dirname, '../lib/fetchUtils.ts'), {
       fetchHandlingError: fetchHandlingErrorMock,
+    })
+    await mockModule(path.resolve(import.meta.dirname, '../lib/executionUtils.ts'), {
       printWarning: printWarningMock,
       timeout: (ms: number) => {
         mockTime += ms

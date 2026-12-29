@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { globalObject } from '@datadog/js-core/util'
-import type {
-  OnRumStartOptions,
-  RumInitConfiguration,
-  RumPublicApi,
-  RumPluginOnInitOptions,
-} from '@datadog/browser-rum-core'
+import type { RumInitConfiguration, RumPublicApi, RumPluginOnInitOptions } from '@datadog/browser-rum-core'
 import { registerCleanupTask } from '../../../browser-core/test'
 import { appendElement } from '../../../browser-rum-core/test'
 import {
@@ -13,7 +8,6 @@ import {
   startNextjsView,
   startAppRouterView,
   onRumInit,
-  onRumStart,
   onRouterTransitionStart,
   resetNextjsPlugin,
 } from './nextjsPlugin'
@@ -56,7 +50,6 @@ describe('nextjsPlugin', () => {
       expect.objectContaining({
         name: 'nextjs',
         onInit: expect.any(Function),
-        onRumStart: expect.any(Function),
         getConfigurationTelemetry: expect.any(Function),
       })
     )
@@ -205,28 +198,6 @@ describe('nextjsPlugin', () => {
 
       expect(callbackSpy).toHaveBeenCalledTimes(1)
       expect(callbackSpy.mock.lastCall![0]).toBe(publicApi)
-    })
-
-    it('calls onRumStart subscribers during onRumStart', () => {
-      const callbackSpy = vi.fn()
-      const mockAddError = vi.fn()
-      onRumStart(callbackSpy)
-
-      const { plugin } = initPlugin()
-      plugin.onRumStart({ addError: mockAddError } as unknown as OnRumStartOptions)
-
-      expect(callbackSpy).toHaveBeenCalledWith(mockAddError)
-    })
-
-    it('calls onRumStart subscriber immediately if already started', () => {
-      const mockAddError = vi.fn()
-      const { plugin } = initPlugin()
-      plugin.onRumStart({ addError: mockAddError } as unknown as OnRumStartOptions)
-
-      const callbackSpy = vi.fn()
-      onRumStart(callbackSpy)
-
-      expect(callbackSpy).toHaveBeenCalledWith(mockAddError)
     })
   })
 })

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { ONE_SECOND, timeStampToClocks, toTimeStamp } from '@datadog/js-core/time'
-import type { TimeStamp, RelativeTime } from '@datadog/js-core/time'
+import { ONE_SECOND, timeStampToClocks, toTimeStamp, toServerDuration } from '@datadog/js-core/time'
+import type { Duration, TimeStamp, RelativeTime } from '@datadog/js-core/time'
 import { BufferedObservable } from '@datadog/js-core/util'
 import type { DeflateWorker, WeakRefConstructor } from '@datadog/browser-core'
 import {
@@ -14,6 +14,7 @@ import {
   startTelemetry,
   startSessionManager,
   computeStackTrace,
+  ErrorSource,
   TrackingConsent,
 } from '@datadog/browser-core'
 import type { Clock } from '@datadog/browser-core/test'
@@ -32,7 +33,9 @@ import {
 } from '@datadog/browser-core/test'
 import type { RumPlugin } from '../domain/plugins'
 import { noopRecorderApi, noopProfilerApi } from '../../test'
-import { ActionType, VitalType } from '../rawRumEvent.types'
+import type { RawRumEvent } from '../rawRumEvent.types'
+import { ActionType, RumEventType, VitalType } from '../rawRumEvent.types'
+import { LifeCycleEventType } from '../domain/lifeCycle'
 import type { RumPublicApi, RecorderApi, ProfilerApi, RumPublicApiOptions } from './rumPublicApi'
 import { makeRumPublicApi } from './rumPublicApi'
 import type { StartRum } from './startRum'
@@ -45,6 +48,7 @@ const noopStartRum = (): ReturnType<StartRum> => ({
   addAction: () => undefined,
   addError: () => undefined,
   addEvent: () => undefined,
+  startBatch: () => ({ add: () => undefined }),
   addTiming: () => undefined,
   setLoadingTime: () => undefined,
   addFeatureFlagEvaluation: () => undefined,
@@ -260,6 +264,17 @@ describe('rum public api', () => {
   })
 
   describe('init', () => {
+    it('calls all plugin onInit callbacks synchronously even when one returns a promise', () => {
+      const { rumPublicApi } = makeRumPublicApiWithDefaults()
+      const asyncPlugin = { name: 'async', onInit: vi.fn().mockReturnValue(Promise.resolve()) }
+      const syncPlugin = { name: 'sync', onInit: vi.fn() }
+
+      rumPublicApi.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [asyncPlugin, syncPlugin] })
+
+      expect(asyncPlugin.onInit).toHaveBeenCalledTimes(1)
+      expect(syncPlugin.onInit).toHaveBeenCalledTimes(1)
+    })
+
     describe('deflate worker', () => {
       let rumPublicApi: RumPublicApi
       let recorderApiOnRumStartSpy: Mock<RecorderApi['onRumStart']>
@@ -314,6 +329,17 @@ describe('rum public api', () => {
         findSession: sessionManager.findSession,
         findTrackedSession: sessionManager.findTrackedSession,
       })
+    })
+
+    it('passes startBatch to plugins on rum start', async () => {
+      const plugin = { name: 'test-plugin', onRumStart: vi.fn<NonNullable<RumPlugin['onRumStart']>>() }
+      const startBatch = vi.fn(() => ({ add: () => undefined }))
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({ startRumResult: { startBatch } })
+
+      rumPublicApi.init({ ...DEFAULT_INIT_CONFIGURATION, plugins: [plugin] })
+      await collectAsyncCalls(plugin.onRumStart, 1)
+
+      expect(plugin.onRumStart.mock.lastCall![0].startBatch).toBe(startBatch)
     })
 
     it('sets the user and account provided as init context', () => {
@@ -498,21 +524,37 @@ describe('rum public api', () => {
     })
 
     it('allows capturing an error before init', async () => {
-      rumPublicApi.addError(new Error('foo'))
+      const startClocks = timeStampToClocks(clock.timeStamp(0))
+      clock.tick(ONE_SECOND)
+      const error = new Error('foo')
+      const options = {
+        startTime: startClocks.timeStamp,
+        handlingStack: 'HandlingStack: error handler',
+        componentStack: 'at Checkout',
+      }
+      rumPublicApi.addError(error, { bar: 'baz' }, options)
+      options.componentStack = 'at Cart'
 
       expect(addErrorSpy).not.toHaveBeenCalled()
+      clock.tick(ONE_SECOND)
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       await collectAsyncCalls(addErrorSpy, 1)
 
-      expect(addErrorSpy).toHaveBeenCalledTimes(1)
-      expect(addErrorSpy.mock.calls[0]).toEqual([
-        {
-          context: undefined,
-          error: new Error('foo'),
-          handlingStack: expect.any(String),
-          startClocks: expect.any(Object),
-        },
-      ])
+      expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith({
+        error,
+        context: { bar: 'baz' },
+        handlingStack: 'HandlingStack: error handler',
+        componentStack: 'at Checkout',
+        startClocks,
+      })
+    })
+
+    it('should accept an epoch start time of zero', async () => {
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      rumPublicApi.addError(new Error('Framework error'), undefined, { startTime: 0 })
+      await collectAsyncCalls(addErrorSpy, 1)
+
+      expect(addErrorSpy.mock.calls[0][0].startClocks.timeStamp).toBe(0)
     })
 
     it('should generate a handling stack', async () => {
@@ -1245,6 +1287,64 @@ describe('rum public api', () => {
   })
 
   describe('startResource / stopResource', () => {
+    it.each(['before', 'after'])('should preserve resource error details when stopped %s startup', async (timing) => {
+      const clock = mockClock()
+      const rawRumEvents: RawRumEvent[] = []
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults()
+      startRumSpy.mockImplementation((...args) => {
+        const result = startRum(...args)
+        registerCleanupTask(result.stop)
+        result.lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, ({ rawRumEvent }) => {
+          rawRumEvents.push(rawRumEvent)
+        })
+        return result
+      })
+
+      if (timing === 'after') {
+        rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+        await collectAsyncCalls(startRumSpy, 1)
+        await waitNextMicrotask()
+      }
+
+      const url = 'https://api.example.com/save'
+      const context = { attempt: 2 }
+      const duration = 100 as Duration
+      rumPublicApi.startResource(url, { method: 'POST' })
+      clock.tick(duration)
+      function triggerResourceError() {
+        rumPublicApi.stopResource(url, { statusCode: 503, error: new Error('Request failed'), context })
+      }
+      triggerResourceError()
+
+      clock.tick(ONE_SECOND)
+      if (timing === 'before') {
+        rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+        await collectAsyncCalls(startRumSpy, 1)
+        await waitNextMicrotask()
+      }
+
+      const errors = rawRumEvents.filter((event) => event.type === RumEventType.ERROR)
+      expect(errors).toHaveLength(1)
+      expect(errors[0]).toEqual(
+        expect.objectContaining({
+          date: clock.timeStamp(duration),
+          context,
+          error: expect.objectContaining({
+            message: 'Request failed',
+            source: ErrorSource.NETWORK,
+            resource: { url, method: 'POST', status_code: 503 },
+            handling_stack: expect.stringMatching(/^HandlingStack: error\s+at triggerResourceError (.|\n)*$/),
+          }),
+        })
+      )
+      expect(rawRumEvents).toContainEqual(
+        expect.objectContaining({
+          type: RumEventType.RESOURCE,
+          resource: expect.objectContaining({ url, duration: toServerDuration(duration), status_code: 503 }),
+        })
+      )
+    })
+
     it('should call startResource and stopResource on the strategy', async () => {
       const clock = mockClock()
 
@@ -1263,6 +1363,7 @@ describe('rum public api', () => {
         method: 'POST',
         context: { requestId: 'abc' },
         tracing: { traceId: '123', spanId: '456', rulePsr: 1 },
+        includeInActivity: true,
       })
       rumPublicApi.stopResource('https://api.example.com/data', {
         type: ResourceType.XHR,
@@ -1281,6 +1382,7 @@ describe('rum public api', () => {
           context: { requestId: 'abc' },
           resourceKey: undefined,
           tracing: { traceId: '123', spanId: '456', rulePsr: 1 },
+          includeInActivity: true,
         }),
         { relative: clock.relative(0), timeStamp: clock.timeStamp(0) }
       )
@@ -1293,8 +1395,56 @@ describe('rum public api', () => {
           context: { requestId: 'abc' },
           resourceKey: undefined,
           tracing: { traceId: '789', spanId: '012', rulePsr: 0.5 },
-        }),
-        { relative: clock.relative(0), timeStamp: clock.timeStamp(0) }
+          stopClocks: { relative: clock.relative(0), timeStamp: clock.timeStamp(0) },
+          handlingStack: undefined,
+        })
+      )
+    })
+
+    it('should pass the original error to stopResource when an error is provided', async () => {
+      const error = new Error('Request failed')
+      const url = '/api/save'
+      const context = { attempt: 2 }
+      const stopResourceSpy = vi.fn<ReturnType<StartRum>['stopResource']>()
+      const { rumPublicApi, startRumSpy } = makeRumPublicApiWithDefaults({
+        startRumResult: {
+          stopResource: stopResourceSpy,
+        },
+      })
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(startRumSpy, 1)
+      await waitNextMicrotask()
+
+      expect(rumPublicApi.stopResource(url, { statusCode: 503, error, context })).toBeUndefined()
+
+      expect(stopResourceSpy).toHaveBeenCalledExactlyOnceWith(
+        url,
+        expect.objectContaining({
+          statusCode: 503,
+          context,
+          stopClocks: expect.any(Object),
+          handlingStack: expect.any(String),
+        })
+      )
+      expect(stopResourceSpy.mock.calls[0][1].error).toBe(error)
+    })
+
+    it('should capture the resource error handling stack at the call site', async () => {
+      const stopResourceSpy = vi.fn<ReturnType<StartRum>['stopResource']>()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: { stopResource: stopResourceSpy },
+      })
+
+      function triggerResourceError() {
+        rumPublicApi.stopResource('/api/save', { error: new Error('Request failed') })
+      }
+
+      triggerResourceError()
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      await collectAsyncCalls(stopResourceSpy, 1)
+
+      expect(stopResourceSpy.mock.calls[0][1].handlingStack).toMatch(
+        /^HandlingStack: error\s+at triggerResourceError (.|\n)*$/
       )
     })
 
@@ -1321,6 +1471,7 @@ describe('rum public api', () => {
           method: 'GET',
           context: { count: 123, nested: { foo: 'bar' } },
           resourceKey: 'resource_key',
+          includeInActivity: undefined,
         })
       )
     })
@@ -1375,7 +1526,8 @@ describe('rum public api', () => {
           operationKey: '00000000-0000-0000-0000-000000000000',
           handlingStack: expect.any(String),
         },
-        undefined
+        undefined,
+        expect.any(Object)
       )
     })
   })
@@ -1397,7 +1549,8 @@ describe('rum public api', () => {
         {
           operationKey: '00000000-0000-0000-0000-000000000000',
         },
-        undefined
+        undefined,
+        expect.any(Object)
       )
     })
   })
@@ -1417,7 +1570,8 @@ describe('rum public api', () => {
         'foo',
         'end',
         { operationKey: '00000000-0000-0000-0000-000000000000' },
-        'error'
+        'error',
+        expect.any(Object)
       )
     })
   })
@@ -1435,7 +1589,8 @@ describe('rum public api', () => {
         'foo',
         'start',
         { handlingStack: expect.any(String) },
-        undefined
+        undefined,
+        expect.any(Object)
       )
     })
 
@@ -1447,7 +1602,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.succeedFeatureOperation('foo')
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, undefined)
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, undefined, expect.any(Object))
     })
 
     it('failFeatureOperation should forward with end status and failure reason', async () => {
@@ -1458,7 +1613,7 @@ describe('rum public api', () => {
       rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
       rumPublicApi.failFeatureOperation('foo', 'error')
       await collectAsyncCalls(addOperationStepVitalSpy, 1)
-      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, 'error')
+      expect(addOperationStepVitalSpy).toHaveBeenCalledWith('foo', 'end', undefined, 'error', expect.any(Object))
     })
   })
 

@@ -41,6 +41,7 @@ const APPS: AppConfig[] = [
   { name: 'vue-router-app' },
   { name: 'nuxt-app' },
   { name: 'instrumentation-overhead' },
+  { name: 'logs-plugin-app' },
 
   // React Router apps
   { name: 'react-router-app' },

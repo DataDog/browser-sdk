@@ -77,6 +77,51 @@ function getPackageSize(packageName: string): BundleSizes {
   return bundleSizes
 }
 
+// The Salesforce and Shopify Profiler and Recorder chunks are almost the same as the RUM chunks.
+// Do not show them in the PR comment unless they differ (see `getDisplayedChunkCopyNames`).
+const redundantBundleNameBaseNames = new Map<string, string>([
+  ['rum_salesforce_profiler', 'rum_profiler'],
+  ['rum_salesforce_recorder', 'rum_recorder'],
+  ['rum_shopify_profiler', 'rum_profiler'],
+  ['rum_shopify_recorder', 'rum_recorder'],
+])
+
+export function isReportedBundleName(name: string): boolean {
+  return !redundantBundleNameBaseNames.has(name)
+}
+
+export interface BundleSizeEntry {
+  name: string
+  value: number
+}
+
+// A chunk copy with a size difference larger than this is not a copy anymore: the derived bundle
+// kept the chunk code in its main bundle.
+const CHUNK_COPY_SIZE_DIFFERENCE_THRESHOLD = 0.01
+
+// Returns the names of the chunk copies to show in the PR comment: the copies whose size differs
+// by more than 1% from the RUM chunk (for example `rum_shopify_recorder` vs `rum_recorder`), in
+// the local build or in the base build. Including the base build shows a change that brings a copy
+// back to the size of the RUM chunk.
+export function getDisplayedChunkCopyNames(
+  localBundleSizes: BundleSizeEntry[],
+  baseBundleSizes: BundleSizeEntry[]
+): string[] {
+  return localBundleSizes
+    .map(({ name }) => name)
+    .filter((name) => hasSizeDifference(name, localBundleSizes) || hasSizeDifference(name, baseBundleSizes))
+}
+
+function hasSizeDifference(chunkCopyName: string, bundleSizes: BundleSizeEntry[]): boolean {
+  const rumChunkName = redundantBundleNameBaseNames.get(chunkCopyName)
+  const chunkCopy = bundleSizes.find(({ name }) => name === chunkCopyName)
+  const rumChunk = bundleSizes.find(({ name }) => name === rumChunkName)
+  if (!chunkCopy || !rumChunk) {
+    return false
+  }
+  return Math.abs((chunkCopy.value - rumChunk.value) / rumChunk.value) > CHUNK_COPY_SIZE_DIFFERENCE_THRESHOLD
+}
+
 export function calculateBundleSizes(): BundleSizes {
   const bundleSizes: BundleSizes = {}
 
