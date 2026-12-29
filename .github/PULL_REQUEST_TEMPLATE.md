@@ -12,7 +12,7 @@ Refs: <!-- RUM-123 -->
 
 ## Test instructions
 
-<!-- How can the reviewer test this change? Include relevant steps to reproduce the issue, if any. -->
+<!-- What shows that this change solves the problem? Name the e2e test that covers it (preferred), or give manual steps with the expected result. Include the steps to reproduce the issue, if any. Do not only list unit tests: the CI runs them. If there is no behavior to validate, say why and what shows that the change is safe. -->
 
 ## Checklist
 
