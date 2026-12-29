@@ -67,6 +67,20 @@ test.describe('plugin: angular', () => {
           expect(lastView.view.url).toContain('/unknown/page')
         })
 
+      createTest('should define a view name with the route pattern for matcher routes')
+        .withRum()
+        .withApp(angularAppName)
+        .run(async ({ page, flushEvents, intakeRegistry }) => {
+          await page.click('text=Go to Matcher Route')
+          await flushEvents()
+
+          const viewEvents = intakeRegistry.rumViewEvents
+          expect(viewEvents.length).toBeGreaterThan(0)
+          const lastView = viewEvents[viewEvents.length - 1]
+          expect(lastView.view.name).toBe('/:name/p/:code')
+          expect(lastView.view.url).toContain('/foo/p/42')
+        })
+
       createTest('should report errors caught by provideDatadogErrorHandler')
         .withRum()
         .withApp(angularAppName)
