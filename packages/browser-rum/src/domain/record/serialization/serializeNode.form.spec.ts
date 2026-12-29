@@ -12,7 +12,7 @@ import { ChangeType } from '../../../types'
 
 import { serializeHtml } from '../test/serializeHtml.specHelper'
 
-describe('serializeNode for form elements', { timeout: 10000 }, () => {
+describe('serializeNode for form elements', () => {
   describe('<input type="button">', () => {
     it('serializes the element', async () => {
       const record = await serializeHtml('<input type="button" value="Click here"></input>')

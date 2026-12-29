@@ -13,7 +13,7 @@ import { ChangeType, PlaybackState } from '../../../types'
 
 import { serializeHtml } from '../test/serializeHtml.specHelper'
 
-describe('serializeNode for snapshotted documents', { timeout: 10000 }, () => {
+describe('serializeNode for snapshotted documents', () => {
   describe('for a simple document', () => {
     const GREEN_PNG =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQAQMAAAAlPW0iAAAAA1BMVEUA/wA0XsCoAAAADElEQVR4nGNgIA0AAAAwAAEWiZrRAAAAAElFTkSuQmCC'

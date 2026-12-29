@@ -5,7 +5,7 @@ import type { RecordingScope } from '../recordingScope'
 import { serializeHtml } from '../test/serializeHtml.specHelper'
 import type { SerializationStats } from './serializationStats'
 
-describe('serializeNode for stylesheets', { timeout: 10000 }, () => {
+describe('serializeNode for stylesheets', () => {
   const css = 'div { color: green; }'
   const dynamicCss = 'span { color: red; }'
 
