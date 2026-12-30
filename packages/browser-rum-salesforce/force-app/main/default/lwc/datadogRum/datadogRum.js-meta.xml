@@ -137,14 +137,14 @@
                 name="enablePrivacyForActionName"
                 type="Boolean"
                 label="Enable Privacy for Action Names"
-                description="Privacy. Applies the Default Privacy Level to user action names. Note: mask-user-input masks form inputs only, not link or button text."
+                description="Privacy. Applies the Default Privacy Level to automatic user action names. Explicit names from data-dd-action-name or Action Name Attribute are not masked. Note: mask-user-input masks form inputs only, not link or button text."
                 default="true"
             />
             <property
                 name="actionNameAttribute"
                 type="String"
                 label="Action Name Attribute"
-                description="Event Tracking. HTML attribute that names user actions. In Lightning Web Components, automatic action names can be too broad: add this attribute to the elements to name them. See https://docs.datadoghq.com/real_user_monitoring/browser/tracking_user_actions/#declare-a-name-for-click-actions"
+                description="Event Tracking. HTML attribute that names user actions. Explicit action names bypass masking (even under mask), so use a dedicated attribute with only safe values rather than aria-label or title. In Lightning Web Components, automatic action names can be too broad: add this attribute to the elements to name them. See https://docs.datadoghq.com/real_user_monitoring/browser/tracking_user_actions/#declare-a-name-for-click-actions"
             />
         </targetConfig>
         <targetConfig targets="lightningCommunity__Default">
@@ -260,14 +260,14 @@
                 name="enablePrivacyForActionName"
                 type="Boolean"
                 label="Enable Privacy for Action Names"
-                description="Privacy. Applies the Default Privacy Level to user action names. Note: mask-user-input masks form inputs only, not link or button text."
+                description="Privacy. Applies the Default Privacy Level to automatic user action names. Explicit names from data-dd-action-name or Action Name Attribute are not masked. Note: mask-user-input masks form inputs only, not link or button text."
                 default="true"
             />
             <property
                 name="actionNameAttribute"
                 type="String"
                 label="Action Name Attribute"
-                description="Event Tracking. HTML attribute that names user actions. In Lightning Web Components, automatic action names can be too broad: add this attribute to the elements to name them. See https://docs.datadoghq.com/real_user_monitoring/browser/tracking_user_actions/#declare-a-name-for-click-actions"
+                description="Event Tracking. HTML attribute that names user actions. Explicit action names bypass masking (even under mask), so use a dedicated attribute with only safe values rather than aria-label or title. In Lightning Web Components, automatic action names can be too broad: add this attribute to the elements to name them. See https://docs.datadoghq.com/real_user_monitoring/browser/tracking_user_actions/#declare-a-name-for-click-actions"
             />
         </targetConfig>
     </targetConfigs>
