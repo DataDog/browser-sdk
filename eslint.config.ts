@@ -493,6 +493,21 @@ export default defineConfig(
   },
 
   {
+    files: ['packages/browser-rum-salesforce/force-app/main/default/lwc/**/__tests__/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.jest,
+        ...globals.node,
+      },
+    },
+    rules: {
+      // LWC Jest tests use `jest.resetModules()` + `require()` to isolate module-level state.
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+
+  {
     files: ['**/webpack.*.{ts,mts}', 'eslint-local-rules/**/*.ts'],
     rules: {
       // Webpack configuration files and eslint rules files are expected to use a default export.

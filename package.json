@@ -30,6 +30,7 @@
     "dev-server": "node scripts/dev-server/index.ts",
     "test": "yarn test:unit:watch",
     "test:unit": "vitest run --config test/unit/vite.config.ts",
+    "test:unit:salesforce": "yarn workspace @datadog/browser-rum-salesforce test:unit",
     "test:script": "node --test --experimental-test-module-mocks './scripts/**/*.spec.*'",
     "test:unit:watch": "vitest --config test/unit/vite.config.ts",
     "test:unit:bs": "node --env-file-if-exists=.env ./scripts/test/bs-wrapper.ts vitest run --config test/unit/vite.bs.config.ts",

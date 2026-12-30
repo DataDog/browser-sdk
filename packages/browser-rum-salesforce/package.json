@@ -6,7 +6,13 @@
     "force-app",
     "sfdx-project.json*"
   ],
+  "scripts": {
+    "test:unit": "sfdx-lwc-jest"
+  },
   "volta": {
     "extends": "../../package.json"
+  },
+  "devDependencies": {
+    "@salesforce/sfdx-lwc-jest": "8.0.2"
   }
 }
