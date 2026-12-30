@@ -144,7 +144,7 @@ export function renderStepCordonedReply(label: string, skip: CordonSkip, pipelin
       ]
         .filter(Boolean)
         .join('\n'),
-      `After the freeze, run the same step from the deploy-manual pipeline of this release: ${slackLink(pipelinesUrl, 'release pipelines')}. The release message does not show the manual runs.`,
+      `After the freeze, run the same step from the deploy-manual pipeline of this release: ${slackLink(pipelinesUrl, 'release pipelines')}, unless a newer release was already deployed there. The release message does not show the manual runs.`,
     ],
   }
 }
