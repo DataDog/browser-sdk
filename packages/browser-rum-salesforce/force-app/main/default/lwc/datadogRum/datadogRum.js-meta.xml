@@ -52,7 +52,7 @@
                 name="site"
                 type="String"
                 label="Datadog Site"
-                description="App Attributes. Datadog site of your organization, for example datadoghq.com, datadoghq.eu, us3.datadoghq.com, or ap1.datadoghq.com. See https://docs.datadoghq.com/getting_started/site/"
+                description="App Attributes. Datadog site parameter of your organization, for example datadoghq.com. Use the Site Parameter column at https://docs.datadoghq.com/getting_started/site/#access-the-datadog-site"
                 default="datadoghq.com"
                 required="true"
             />
@@ -174,7 +174,7 @@
                 name="site"
                 type="String"
                 label="Datadog Site"
-                description="App Attributes. Datadog site of your organization, for example datadoghq.com, datadoghq.eu, us3.datadoghq.com, or ap1.datadoghq.com. See https://docs.datadoghq.com/getting_started/site/"
+                description="App Attributes. Datadog site parameter of your organization, for example datadoghq.com. Use the Site Parameter column at https://docs.datadoghq.com/getting_started/site/#access-the-datadog-site"
                 default="datadoghq.com"
                 required="true"
             />
