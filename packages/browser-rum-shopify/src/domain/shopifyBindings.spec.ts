@@ -193,7 +193,7 @@ describe('initAppPixelBindings', () => {
   })
 
   describe('alert, form and input events', () => {
-    it('collects alert_displayed with alert metadata', () => {
+    it('collects alert_displayed without the field value', () => {
       const { rumPublicApi, addAction } = createFakeRumPublicApi()
       const { analytics, emit } = createFakeAnalytics()
 
@@ -201,7 +201,7 @@ describe('initAppPixelBindings', () => {
       emit('alert_displayed', {
         ...pageViewedEvent(CHECKOUT_URL),
         name: 'alert_displayed',
-        data: { alert: { type: 'error', target: 'email', message: 'Invalid email' } },
+        data: { alert: { type: 'error', target: 'email', message: 'Invalid email', value: 'not-an-email' } },
       })
 
       expect(addAction).toHaveBeenCalledExactlyOnceWith('alert_displayed', {
