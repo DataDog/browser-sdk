@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, before, beforeEach, describe, it, mock } from 'node:test'
+import { browserSdkVersion } from '../lib/browserSdkVersion.ts'
 import type { CindyMessage } from '../lib/cindy.ts'
 import { createMockResponse, mockCommandImplementation, mockModule } from './lib/testHelpers.ts'
 import type { Cordon } from './lib/checkCordons.ts'
@@ -85,7 +86,7 @@ describe('notify-canary', () => {
       await main('start')
 
       const [message, options] = sendNotificationMock.mock.calls[0].arguments
-      assert.equal(message.title, '⏳ Canary deploying — 7.22.0-bbbbbbb')
+      assert.equal(message.title, `⏳ Canary deploying — ${browserSdkVersion}-bbbbbbb`)
       assert.match(message.descriptions[0], /second .*#2.*\n.*first .*#1/)
       assert.deepEqual(options, { channels: ['browser-sdk-deploy', 'rum-browser-sdk-ops'], type: 'browser-sdk-canary' })
       const saved = JSON.parse(fs.readFileSync('canary-notification.json', 'utf-8'))

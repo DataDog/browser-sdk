@@ -55,6 +55,7 @@ interface GetNotificationResponse {
 
 const DELIVERY_TIMEOUT = 30_000
 const DELIVERY_POLL_INTERVAL = 1_000
+const REQUEST_TIMEOUT = 30_000
 
 let authToken: string | undefined
 
@@ -71,6 +72,7 @@ async function callCindy<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body
       'Content-Type': 'application/json',
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
   })
   return (await response.json()) as T
 }
