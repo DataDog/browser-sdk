@@ -1,4 +1,3 @@
-import { type RequestInit } from 'undici'
 import { fetchHandlingError } from './fetchUtils.ts'
 
 interface BrowserStackRequestOptions extends RequestInit {
