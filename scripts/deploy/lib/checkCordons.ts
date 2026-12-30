@@ -111,7 +111,7 @@ export function formatSkippedDatacenters(cordonedDatacenters: Map<string, Cordon
 ${formatCordons(cordonedDatacenters)}
 
 The skipped datacenters keep their previous version. After the freeze, run the same step from the
-deploy-manual pipeline of this release tag, unless a newer release was already deployed there.
+deploy-manual pipeline of the latest release tag.
 
 ${HOW_TO_OVERRIDE}`
 }

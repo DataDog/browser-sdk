@@ -28,7 +28,7 @@ stages:
 # A step that skipped a datacenter exits with code 75 (CORDON_SKIP_EXIT_CODE in
 # scripts/deploy/lib/checkCordons.ts): the job is allowed to fail with this code only, so it shows
 # orange and the release goes on. Any other failure (e.g. the telemetry errors gate) stops the release.
-# After the freeze, run the skipped step from the deploy-manual pipeline of the release tag.
+# After the freeze, run the skipped step from the deploy-manual pipeline of the latest release tag.
 # For an approved freeze exception, start the job manually with the variable
 # OVERRIDE_CORDON=<incident or exception link>. Retries can't set variables, so for a deploy-auto
 # step, run the same step from the deploy-manual pipeline instead.

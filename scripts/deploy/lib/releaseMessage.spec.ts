@@ -15,7 +15,7 @@ import {
 } from './releaseMessage.ts'
 
 const JOB_URL = 'https://gitlab.example/jobs/1'
-const PIPELINES_URL = 'https://gitlab.example/pipelines?ref=v7.23.0'
+const PIPELINES_URL = 'https://gitlab.example/pipelines?scope=tags'
 const CORDON: Cordon = {
   name: 'eu1-freeze',
   resourceType: 'datacenter',

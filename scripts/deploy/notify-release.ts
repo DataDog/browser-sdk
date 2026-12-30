@@ -93,8 +93,8 @@ function getJobName(): string {
 }
 
 /**
- * The pipelines of the release tag: the deploy-manual child pipeline is there.
+ * The pipelines of all the release tags, latest first: each has its deploy-manual child pipeline.
  */
 function getReleasePipelinesUrl(): string {
-  return `${process.env.CI_PROJECT_URL}/-/pipelines?ref=v${browserSdkVersion}`
+  return `${process.env.CI_PROJECT_URL}/-/pipelines?scope=tags`
 }
