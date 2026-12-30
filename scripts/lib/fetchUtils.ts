@@ -1,4 +1,5 @@
-import { fetch, type RequestInit, type Response } from 'undici'
+// Only import types: the notifications must work when `yarn` failed, so use the `fetch` of Node.js.
+import type { RequestInit, Response } from 'undici'
 
 export class FetchError extends Error {
   public readonly response: Response
