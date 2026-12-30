@@ -80,7 +80,7 @@
     "html-webpack-plugin": "5.6.8",
     "http-server": "14.1.1",
     "json-schema-to-typescript": "bcaudan/json-schema-to-typescript#bcaudan/add-readonly-support",
-    "minimatch": "11.0.20",
+    "minimatch": "11.0.25",
     "node-forge": "1.4.5",
     "prettier": "3.10.3",
     "puppeteer": "26.3.0",
