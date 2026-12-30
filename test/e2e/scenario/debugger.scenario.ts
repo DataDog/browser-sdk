@@ -616,8 +616,11 @@ test.describe('debugger', () => {
       await page.reload()
       await injectInstrumentedFunction(page)
 
-      await page.evaluate(() => {
+      await page.evaluate(async () => {
         ;(window as any).testFunction('hello', ' world')
+        // Space the hits apart so the probe sampler doesn't drop the second one (see the overlapping
+        // async invocations test: Firefox clamps `performance.now()` to 1ms)
+        await new Promise((resolve) => setTimeout(resolve, 10))
         ;(window as any).testFunction('hello', ' again')
       })
 
@@ -645,8 +648,11 @@ test.describe('debugger', () => {
       await page.reload()
       await injectInstrumentedFunction(page)
 
-      await page.evaluate(() => {
+      await page.evaluate(async () => {
         ;(window as any).testFunction('hello', ' world')
+        // Space the hits apart so the probe sampler doesn't drop the second one (see the overlapping
+        // async invocations test: Firefox clamps `performance.now()` to 1ms)
+        await new Promise((resolve) => setTimeout(resolve, 10))
         ;(window as any).testFunction('hello', ' again')
       })
 

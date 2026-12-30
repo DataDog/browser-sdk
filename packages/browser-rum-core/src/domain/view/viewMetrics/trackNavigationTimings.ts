@@ -1,5 +1,6 @@
 import type { TimeoutId } from '@datadog/js-core/util'
 import type { Duration } from '@datadog/js-core/time'
+import { elapsed } from '@datadog/js-core/time'
 import { runOnReadyState } from '@datadog/browser-core'
 import { mockable, setTimeout, clearTimeout } from '@datadog/js-core/util'
 import type { RumPerformanceNavigationTiming } from '../../../browser/performanceObservable'
@@ -17,7 +18,7 @@ export interface NavigationTimings {
 // computing navigation timings. This is useful to mock the navigation entry in tests.
 export type RelevantNavigationTiming = Pick<
   RumPerformanceNavigationTiming,
-  'domComplete' | 'domContentLoadedEventEnd' | 'domInteractive' | 'loadEventEnd' | 'responseStart'
+  'domComplete' | 'domContentLoadedEventEnd' | 'domInteractive' | 'loadEventEnd' | 'fetchStart' | 'responseStart'
 >
 
 export function trackNavigationTimings(callback: (timings: NavigationTimings) => void) {
@@ -36,8 +37,21 @@ function processNavigationEntry(entry: RelevantNavigationTiming): NavigationTimi
     domContentLoaded: entry.domContentLoadedEventEnd,
     domInteractive: entry.domInteractive,
     loadEvent: entry.loadEventEnd,
-    firstByte: sanitizeFirstByte(entry),
+    firstByte: computeFirstByte(entry),
   }
+}
+
+function computeFirstByte(entry: RelevantNavigationTiming): Duration | undefined {
+  const { fetchStart, responseStart } = entry
+  // Firefox can report navigation timings before the time origin (ex: fetchStart: -9,
+  // responseStart: -5). Start from fetchStart in this case, so the first byte is not dismissed.
+  // When responseStart is not negative, keep it relative to the time origin, like the LCP
+  // sub-parts, so first byte + LCP sub-parts still equals LCP.
+  if (responseStart < 0) {
+    const firstByte = elapsed(fetchStart, responseStart)
+    return firstByte >= 0 ? firstByte : undefined
+  }
+  return sanitizeFirstByte(entry)
 }
 
 function isIncompleteNavigation(entry: RelevantNavigationTiming) {
