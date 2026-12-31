@@ -98,10 +98,4 @@ describe('cindy', () => {
       )
     })
   })
-
-  describe('slackLink', () => {
-    it('should escape the label', () => {
-      assert.equal(cindy.slackLink('https://example.com', 'a <b> & c'), '<https://example.com|a &lt;b&gt; &amp; c>')
-    })
-  })
 })

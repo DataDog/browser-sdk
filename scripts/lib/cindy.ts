@@ -12,7 +12,7 @@ const CINDY_API_URL = 'https://notifications-api.us1.ddbuild.io'
 const ORIGIN_SERVICE = 'browser-sdk-ci'
 
 export interface CindyMessage {
-  /** Slack-flavored Markdown. Use `<url|label>` for links. */
+  /** Standard Markdown (`[label](url)`, `**bold**`): CINDY converts it for Slack. */
   title: string
   descriptions: string[]
 }
@@ -93,15 +93,4 @@ function slackDestination({ channels, ccUserEmails }: { channels: string[]; ccUs
       ...(ccUserEmails?.length && { cc_user_emails: { values: ccUserEmails } }),
     },
   }
-}
-
-/**
- * Escape the characters that Slack reads as markup in user content, such as commit subjects.
- */
-export function escapeSlackText(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-export function slackLink(url: string, label: string): string {
-  return `<${url}|${escapeSlackText(label)}>`
 }

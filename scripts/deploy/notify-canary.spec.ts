@@ -110,7 +110,7 @@ describe('notify-canary', () => {
     const { message, options } = await runJob('failed')
 
     assert.match(message.title, /^⏭️ Canary deploy skipped/)
-    assert.match(message.descriptions[1], /\*Freeze\*/)
+    assert.match(message.descriptions[1], /\*\*Freeze\*\*/)
     assert.equal(options.ccUserEmails, undefined)
   })
 

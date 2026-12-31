@@ -1,4 +1,4 @@
-import { escapeSlackText, slackLink, type CindyMessage } from '../../lib/cindy.ts'
+import type { CindyMessage } from '../../lib/cindy.ts'
 import type { Cordon } from './checkCordons.ts'
 
 const REPOSITORY_URL = 'https://github.com/DataDog/browser-sdk'
@@ -36,15 +36,15 @@ export function renderCanaryMessage(params: CanaryMessageParams): CindyMessage {
 
   if (params.state === 'failed') {
     descriptions.push(
-      `${pluralize(params.commits.length, 'This PR is', 'These PRs are')} merged, but the canary deploy failed. Failed job: ${slackLink(params.jobUrl, params.jobName)}`
+      `${pluralize(params.commits.length, 'This PR is', 'These PRs are')} merged, but the canary deploy failed. Failed job: [${params.jobName}](${params.jobUrl})`
     )
   }
 
   if (params.state === 'skipped') {
-    descriptions.push(formatSkip(params.cordons ?? [], params.commits.length))
+    descriptions.push(...formatSkip(params.cordons ?? [], params.commits.length))
   }
 
-  descriptions.push(slackLink(params.pipelineUrl, 'Pipeline'))
+  descriptions.push(`[Pipeline](${params.pipelineUrl})`)
 
   return { title: `${TITLES[params.state]} — ${params.version}`, descriptions }
 }
@@ -59,9 +59,9 @@ export function getAuthorEmails(commits: CanaryCommit[]): string[] {
 }
 
 function formatCommits(commits: CanaryCommit[]): string {
-  const lines = commits.slice(0, MAX_LISTED_COMMITS).map((commit) => `• ${formatCommit(commit)}`)
+  const lines = commits.slice(0, MAX_LISTED_COMMITS).map((commit) => `- ${formatCommit(commit)}`)
   if (commits.length > MAX_LISTED_COMMITS) {
-    lines.push(`• … and ${commits.length - MAX_LISTED_COMMITS} more`)
+    lines.push(`- … and ${commits.length - MAX_LISTED_COMMITS} more`)
   }
   return lines.join('\n')
 }
@@ -74,12 +74,12 @@ function formatCommit({ sha, subject }: CanaryCommit): string {
   const match = /^(.*?)\s*\(#(\d+)\)$/.exec(subject)
   if (match) {
     const [, title, prNumber] = match
-    return `${escapeSlackText(title)} ${slackLink(`${REPOSITORY_URL}/pull/${prNumber}`, `#${prNumber}`)}`
+    return `${title} [#${prNumber}](${REPOSITORY_URL}/pull/${prNumber})`
   }
-  return `${escapeSlackText(subject)} ${slackLink(`${REPOSITORY_URL}/commit/${sha}`, sha.slice(0, 7))}`
+  return `${subject} [${sha.slice(0, 7)}](${REPOSITORY_URL}/commit/${sha})`
 }
 
-function formatSkip(cordons: Cordon[], commitCount: number): string {
+function formatSkip(cordons: Cordon[], commitCount: number): string[] {
   const cordonLines = cordons.map((cordon) => {
     const details = [
       `cordon \`${cordon.name}\``,
@@ -88,14 +88,13 @@ function formatSkip(cordons: Cordon[], commitCount: number): string {
     ]
       .filter(Boolean)
       .join(', ')
-    return `• *${escapeSlackText(cordon.description || cordon.name)}* (${escapeSlackText(details)})`
+    return `- **${cordon.description || cordon.name}** (${details})`
   })
 
   return [
-    'An active cordon blocks canary deploys:',
-    ...cordonLines,
+    ['An active cordon blocks canary deploys:', ...cordonLines].join('\n'),
     `${pluralize(commitCount, 'This PR is', 'These PRs are')} merged but not on canary. The first canary deploy after the freeze includes ${pluralize(commitCount, 'it', 'them')}.`,
-  ].join('\n')
+  ]
 }
 
 function pluralize(count: number, singular: string, plural: string): string {

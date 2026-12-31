@@ -10,7 +10,7 @@ const COMMIT_WITH_PR: CanaryCommit = {
 
 const COMMIT_WITHOUT_PR: CanaryCommit = {
   sha: '69bc27f81a5e2c6d7f8a9b0c1d2e3f4a5b6c7d8e',
-  subject: 'fix: <script> & co',
+  subject: 'fix: this & that',
   authorEmail: 'bot@users.noreply.github.com',
 }
 
@@ -28,18 +28,18 @@ describe('renderCanaryMessage', () => {
     assert.deepEqual(renderCanaryMessage(BASE_PARAMS), {
       title: '🚀 Canary deployed — 7.22.0-fbf9741',
       descriptions: [
-        "• refactor(logs): Use Logs' sample rate in the session context <https://github.com/DataDog/browser-sdk/pull/5338|#5338>",
-        '<https://gitlab.example/pipelines/1|Pipeline>',
+        "- refactor(logs): Use Logs' sample rate in the session context [#5338](https://github.com/DataDog/browser-sdk/pull/5338)",
+        '[Pipeline](https://gitlab.example/pipelines/1)',
       ],
     })
   })
 
-  it('should link the commit when the subject has no PR number, and escape the subject', () => {
+  it('should link the commit when the subject has no PR number', () => {
     const { descriptions } = renderCanaryMessage({ ...BASE_PARAMS, commits: [COMMIT_WITHOUT_PR] })
 
     assert.equal(
       descriptions[0],
-      '• fix: &lt;script&gt; &amp; co <https://github.com/DataDog/browser-sdk/commit/69bc27f81a5e2c6d7f8a9b0c1d2e3f4a5b6c7d8e|69bc27f>'
+      '- fix: this & that [69bc27f](https://github.com/DataDog/browser-sdk/commit/69bc27f81a5e2c6d7f8a9b0c1d2e3f4a5b6c7d8e)'
     )
   })
 
@@ -53,7 +53,7 @@ describe('renderCanaryMessage', () => {
     assert.equal(message.title, '🔴 Canary deploy failed — 7.22.0-fbf9741')
     assert.equal(
       message.descriptions[1],
-      'These PRs are merged, but the canary deploy failed. Failed job: <https://gitlab.example/jobs/1|deploy-prod-canary>'
+      'These PRs are merged, but the canary deploy failed. Failed job: [deploy-prod-canary](https://gitlab.example/jobs/1)'
     )
   })
 
@@ -74,14 +74,10 @@ describe('renderCanaryMessage', () => {
     })
 
     assert.equal(message.title, '⏭️ Canary deploy skipped — 7.22.0-fbf9741')
-    assert.equal(
-      message.descriptions[1],
-      [
-        'An active cordon blocks canary deploys:',
-        '• *End-of-year code freeze* (cordon `prod-freeze`, created by ic@datadoghq.com, incident-42)',
-        'This PR is merged but not on canary. The first canary deploy after the freeze includes it.',
-      ].join('\n')
-    )
+    assert.deepEqual(message.descriptions.slice(1, 3), [
+      'An active cordon blocks canary deploys:\n- **End-of-year code freeze** (cordon `prod-freeze`, created by ic@datadoghq.com, incident-42)',
+      'This PR is merged but not on canary. The first canary deploy after the freeze includes it.',
+    ])
   })
 
   it('should cap the PR list', () => {
@@ -93,7 +89,7 @@ describe('renderCanaryMessage', () => {
     const lines = renderCanaryMessage({ ...BASE_PARAMS, commits }).descriptions[0].split('\n')
 
     assert.equal(lines.length, 21)
-    assert.equal(lines[20], '• … and 5 more')
+    assert.equal(lines[20], '- … and 5 more')
   })
 })
 
