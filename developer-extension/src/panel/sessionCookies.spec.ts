@@ -68,10 +68,18 @@ describe('findActiveSessionCookie', () => {
 })
 
 describe('formatSessionCookieLabel', () => {
-  it('should show the name, the options and the status of the cookie', () => {
-    const [v2, expired, v1] = parseSessionCookies('_dd_s_v2=id=a&c=0; _dd_s_v2=isExpired=1&c=2; _dd_s=id=b')
-    expect(formatSessionCookieLabel(v2, true)).toBe('_dd_s_v2 · c=0 (active)')
-    expect(formatSessionCookieLabel(expired, false)).toBe('_dd_s_v2 · c=2 (expired)')
-    expect(formatSessionCookieLabel(v1, false)).toBe('_dd_s')
+  const [v2, expired, v1] = parseSessionCookies('_dd_s_v2=id=a&c=0; _dd_s_v2=isExpired=1&c=2; _dd_s=id=b')
+
+  it('should show the SDKs that use the session', () => {
+    expect(formatSessionCookieLabel(v2, { rumSessionId: 'a', logsSessionId: 'a' })).toBe('_dd_s_v2 · c=0 (RUM, LOGS)')
+    expect(formatSessionCookieLabel(v2, { rumSessionId: 'a', logsSessionId: 'b' })).toBe('_dd_s_v2 · c=0 (RUM)')
+    expect(formatSessionCookieLabel(v1, { rumSessionId: 'a', logsSessionId: 'b' })).toBe('_dd_s (LOGS)')
+  })
+
+  it('should not show any SDK when the session is not used', () => {
+    expect(formatSessionCookieLabel(v1, { rumSessionId: 'a', logsSessionId: undefined })).toBe('_dd_s')
+    expect(formatSessionCookieLabel(expired, { rumSessionId: undefined, logsSessionId: undefined })).toBe(
+      '_dd_s_v2 · c=2'
+    )
   })
 })

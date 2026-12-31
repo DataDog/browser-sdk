@@ -24,6 +24,7 @@ export interface SdkInfos {
   logs?: {
     version?: string
     config?: LogsInitConfiguration
+    internalContext?: { session_id?: string }
     globalContext?: Context
     user: Context
   }
@@ -52,7 +53,7 @@ export function useSdkInfos() {
 }
 
 async function getInfos(): Promise<SdkInfos> {
-  let raw: Pick<SdkInfos, 'rum' | 'logs'> & { documentCookie: string; logsSessionId?: string }
+  let raw: Pick<SdkInfos, 'rum' | 'logs'> & { documentCookie: string }
   try {
     raw = (await evalInWindow(
       `
@@ -85,16 +86,12 @@ async function getInfos(): Promise<SdkInfos> {
         const logs = window.DD_LOGS && {
           version: window.DD_LOGS?.version,
           config: serializeWithFunctions(window.DD_LOGS?.getInitConfiguration?.()),
+          internalContext: window.DD_LOGS?.getInternalContext?.(),
           globalContext: window.DD_LOGS?.getGlobalContext?.(),
           user: window.DD_LOGS?.getUser?.(),
         }
 
-        return {
-          rum,
-          logs,
-          documentCookie: document.cookie,
-          logsSessionId: window.DD_LOGS?.getInternalContext?.()?.session_id,
-        }
+        return { rum, logs, documentCookie: document.cookie }
       `
     )) as typeof raw
   } catch (error) {
@@ -102,9 +99,12 @@ async function getInfos(): Promise<SdkInfos> {
     return {}
   }
 
-  const { rum, logs, documentCookie, logsSessionId } = raw
+  const { rum, logs, documentCookie } = raw
   const cookies = parseSessionCookies(documentCookie)
-  const activeCookie = findActiveSessionCookie(cookies, rum?.internalContext?.session_id ?? logsSessionId)
+  const activeCookie = findActiveSessionCookie(
+    cookies,
+    rum?.internalContext?.session_id ?? logs?.internalContext?.session_id
+  )
   return {
     rum,
     logs,

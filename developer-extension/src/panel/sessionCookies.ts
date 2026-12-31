@@ -67,10 +67,16 @@ export function findActiveSessionCookie(
   return latestCookie ?? cookies[0]
 }
 
-export function formatSessionCookieLabel(cookie: SessionCookie, isActive: boolean) {
-  const name = cookie.state.c ? `${cookie.name} · c=${cookie.state.c}` : cookie.name
-  if (cookie.isExpired) {
-    return `${name} (expired)`
-  }
-  return isActive ? `${name} (active)` : name
+/**
+ * Labels the cookie with the SDKs that use its session, for example `_dd_s_v2 · c=0 (RUM, LOGS)`
+ */
+export function formatSessionCookieLabel(
+  { name, state }: SessionCookie,
+  { rumSessionId, logsSessionId }: { rumSessionId: string | undefined; logsSessionId: string | undefined }
+) {
+  const sdks = [
+    state.id && state.id === rumSessionId && 'RUM',
+    state.id && state.id === logsSessionId && 'LOGS',
+  ].filter(Boolean)
+  return `${name}${state.c ? ` · c=${state.c}` : ''}${sdks.length ? ` (${sdks.join(', ')})` : ''}`
 }

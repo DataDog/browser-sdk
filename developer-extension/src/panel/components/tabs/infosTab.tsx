@@ -100,7 +100,10 @@ export function InfosTab() {
                   allowDeselect={false}
                   data={cookies.map((item) => ({
                     value: item.key,
-                    label: formatSessionCookieLabel(item, item.key === activeCookieKey),
+                    label: formatSessionCookieLabel(item, {
+                      rumSessionId: infos.rum?.internalContext?.session_id,
+                      logsSessionId: infos.logs?.internalContext?.session_id,
+                    }),
                   }))}
                   value={displayedCookie.key}
                   onChange={(key) => setSelectedCookieKey(key && key !== activeCookieKey ? key : undefined)}
