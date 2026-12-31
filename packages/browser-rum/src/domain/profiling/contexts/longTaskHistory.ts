@@ -18,7 +18,7 @@ export function createLongTaskHistory(lifeCycle: LifeCycle) {
     expireDelay: LONG_TASK_ID_HISTORY_EXPIRE_DELAY,
   })
 
-  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, ({ rawRumEvent, startClocks, duration }) => {
+  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, ({ rawRumEvent, startClocks, duration }) => {
     if (rawRumEvent.type === 'long_task') {
       history
         .add(

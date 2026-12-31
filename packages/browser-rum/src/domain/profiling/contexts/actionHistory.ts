@@ -33,7 +33,7 @@ export function createActionHistory(lifeCycle: LifeCycle) {
     )
   })
 
-  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, ({ rawRumEvent, startClocks, duration }) => {
+  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, ({ rawRumEvent, startClocks, duration }) => {
     if (rawRumEvent.type === 'action') {
       const historyEntry = history
         .getEntries(startClocks.relative)
@@ -61,6 +61,15 @@ export function createActionHistory(lifeCycle: LifeCycle) {
           )
           .close(addDuration(startClocks.relative, durationForEntry))
       }
+    }
+  })
+
+  lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, ({ rawRumEvent, startClocks }) => {
+    if (rawRumEvent.type === 'action') {
+      history
+        .getEntries(startClocks.relative)
+        .find((entry) => entry.value.id === rawRumEvent.action.id)
+        ?.remove()
     }
   })
 

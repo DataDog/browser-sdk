@@ -39,6 +39,8 @@ export const enum LifeCycleEventType {
   SESSION_RENEWED,
   PREPARE_URGENT_FLUSH,
   RAW_RUM_EVENT_COLLECTED,
+  RAW_RUM_EVENT_ASSEMBLED,
+  RAW_RUM_EVENT_DISCARDED,
   RUM_EVENT_COLLECTED,
   RAW_ERROR_COLLECTED,
   ACTION_STARTED,
@@ -75,6 +77,8 @@ declare const LifeCycleEventTypeAsConst: {
   SESSION_RENEWED: LifeCycleEventType.SESSION_RENEWED
   PREPARE_URGENT_FLUSH: LifeCycleEventType.PREPARE_URGENT_FLUSH
   RAW_RUM_EVENT_COLLECTED: LifeCycleEventType.RAW_RUM_EVENT_COLLECTED
+  RAW_RUM_EVENT_ASSEMBLED: LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED
+  RAW_RUM_EVENT_DISCARDED: LifeCycleEventType.RAW_RUM_EVENT_DISCARDED
   RUM_EVENT_COLLECTED: LifeCycleEventType.RUM_EVENT_COLLECTED
   RAW_ERROR_COLLECTED: LifeCycleEventType.RAW_ERROR_COLLECTED
   DURATION_VITAL_STARTED: LifeCycleEventType.DURATION_VITAL_STARTED
@@ -99,6 +103,8 @@ export interface LifeCycleEventMap {
   [LifeCycleEventTypeAsConst.SESSION_RENEWED]: void
   [LifeCycleEventTypeAsConst.PREPARE_URGENT_FLUSH]: UrgentFlushReason
   [LifeCycleEventTypeAsConst.RAW_RUM_EVENT_COLLECTED]: RawRumEventCollectedData
+  [LifeCycleEventTypeAsConst.RAW_RUM_EVENT_ASSEMBLED]: RawRumEventCollectedData
+  [LifeCycleEventTypeAsConst.RAW_RUM_EVENT_DISCARDED]: RawRumEventCollectedData
   [LifeCycleEventTypeAsConst.RUM_EVENT_COLLECTED]: AssembledRumEvent
   [LifeCycleEventTypeAsConst.RAW_ERROR_COLLECTED]: {
     error: RawError

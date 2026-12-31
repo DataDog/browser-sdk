@@ -21,11 +21,11 @@ describe('vitalHistory', () => {
       expect(history).toBeDefined()
     })
 
-    it('should add vital information to history when RAW_RUM_EVENT_COLLECTED is triggered with vital event', () => {
+    it('should add vital information to history when RAW_RUM_EVENT_ASSEMBLED is triggered with vital event', () => {
       const history = createVitalHistory(lifeCycle)
       const startClocks = relativeToClocks(10 as RelativeTime)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
           vital: {
             id: 'vital-123',
@@ -53,7 +53,7 @@ describe('vitalHistory', () => {
     it('should not add events to history for non-vital events', () => {
       const history = createVitalHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VIEW, {
           view: {
             id: 'view-123',
@@ -70,7 +70,7 @@ describe('vitalHistory', () => {
     it('should store multiple vital IDs with their time ranges', () => {
       const history = createVitalHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
           vital: {
             id: 'vital-1',
@@ -83,7 +83,7 @@ describe('vitalHistory', () => {
         domainContext: fakeDomainContext,
       })
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
           vital: {
             id: 'vital-2',
@@ -107,7 +107,7 @@ describe('vitalHistory', () => {
     it('should handle overlapping vital time ranges', () => {
       const history = createVitalHistory(lifeCycle)
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
           vital: {
             id: 'vital-1',
@@ -120,7 +120,7 @@ describe('vitalHistory', () => {
         domainContext: fakeDomainContext,
       })
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
           vital: {
             id: 'vital-2',
@@ -154,7 +154,7 @@ describe('vitalHistory', () => {
       expect(matchingVitals[0].duration).toBeUndefined()
     })
 
-    it('should add a vital to the history when DURATION_VITAL_STARTED is triggered, and close it when RAW_RUM_EVENT_COLLECTED is triggered', () => {
+    it('should add a vital to the history when DURATION_VITAL_STARTED is triggered, and close it when RAW_RUM_EVENT_ASSEMBLED is triggered', () => {
       const history = createVitalHistory(lifeCycle)
 
       lifeCycle.notify(LifeCycleEventType.DURATION_VITAL_STARTED, {
@@ -165,7 +165,7 @@ describe('vitalHistory', () => {
 
       expect(history.findAll(10 as RelativeTime, 10 as RelativeTime).map((vital) => vital.id)).toEqual(['vital-1'])
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
           vital: {
             id: 'vital-1',
@@ -199,7 +199,7 @@ describe('vitalHistory', () => {
         startClocks: relativeToClocks(10 as RelativeTime),
       })
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
           vital: {
             id: 'vital-2',
@@ -218,7 +218,7 @@ describe('vitalHistory', () => {
 
       expect(matchingVitals.map((vital) => vital.duration)).toEqual([20 as Duration, undefined])
 
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
           vital: {
             id: 'vital-1',
@@ -244,7 +244,7 @@ describe('vitalHistory', () => {
       relativeTime: RelativeTime,
       operationKey?: string
     ) {
-      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, {
         rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
           vital: {
             id: `${name}-${stepType}`,
@@ -336,6 +336,54 @@ describe('vitalHistory', () => {
 
       expect(key1?.duration).toBe(40 as Duration)
       expect(key2?.duration).toBe(60 as Duration)
+    })
+
+    it('should remove an open duration vital when RAW_RUM_EVENT_DISCARDED is triggered', () => {
+      const history = createVitalHistory(lifeCycle)
+      const startClocks = relativeToClocks(10 as RelativeTime)
+
+      lifeCycle.notify(LifeCycleEventType.DURATION_VITAL_STARTED, {
+        id: 'vital-1',
+        name: 'vital-name-1',
+        startClocks,
+      })
+
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, {
+        rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
+          vital: { id: 'vital-1', name: 'vital-name-1' },
+        }),
+        startClocks,
+        duration: 20 as Duration,
+        domainContext: fakeDomainContext,
+      })
+
+      expect(history.findAll(0 as RelativeTime, 100 as Duration)).toEqual([])
+    })
+
+    it('should close a kept operation start step when its end step is discarded', () => {
+      const history = createVitalHistory(lifeCycle)
+
+      notifyOperationStep('op-name', 'start', 10 as RelativeTime, 'key1')
+
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, {
+        rawRumEvent: createRawRumEvent(RumEventType.VITAL, {
+          vital: {
+            id: 'op-name-end',
+            type: VitalType.OPERATION_STEP,
+            name: 'op-name',
+            step_type: 'end',
+            operation_key: 'key1',
+          },
+        }),
+        startClocks: relativeToClocks(50 as RelativeTime),
+        duration: undefined,
+        domainContext: fakeDomainContext,
+      })
+
+      const inWindow = history.findAll(0 as RelativeTime, 60 as Duration)
+      expect(inWindow).toHaveLength(1)
+      expect(inWindow[0].duration).toBe(40 as Duration)
+      expect(history.findAll(100 as RelativeTime, 60 as Duration)).toEqual([])
     })
   })
 })
