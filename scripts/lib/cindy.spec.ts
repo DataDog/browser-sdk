@@ -39,41 +39,8 @@ describe('cindy', () => {
   })
 
   describe('sendNotification', () => {
-    /**
-     * Mock the send call, then one delivery check per item of `deliveredChannelsPerCheck`: the
-     * number of channels that have the Slack message at each check.
-     */
-    function mockSend(sendResponse: object, deliveredChannelsPerCheck: number[] = [2]): void {
-      let check = 0
-      fetchMock.mock.mockImplementation((url: string) => {
-        if (url.endsWith('/notifications/send')) {
-          return Promise.resolve(createMockResponse({ json: sendResponse }))
-        }
-        const delivered = deliveredChannelsPerCheck[Math.min(check++, deliveredChannelsPerCheck.length - 1)]
-        const channelRecipients = Array.from({ length: delivered }, (_, index) => ({ externalId: `ts-${index}` }))
-        return Promise.resolve(
-          createMockResponse({
-            json: { notifications: [{ destinationAnnotations: { slack: { channelRecipients } } }] },
-          })
-        )
-      })
-    }
-
-    function sendRequest() {
-      const call = fetchMock.mock.calls.find(({ arguments: [url] }) => url.endsWith('/notifications/send'))!
-      const [url, options] = call.arguments
-      return {
-        url,
-        method: options?.method,
-        headers: options?.headers as Record<string, string>,
-        body: JSON.parse(options?.body as string),
-      }
-    }
-
-    function deliveryChecks(): string[] {
-      return fetchMock.mock.calls
-        .map(({ arguments: [url] }) => url)
-        .filter((url) => url.includes('/notifications?notificationUuid='))
+    function mockSend(response: object): void {
+      fetchMock.mock.mockImplementation(() => Promise.resolve(createMockResponse({ json: response })))
     }
 
     it('should send a Markdown message to Slack channels and return its UUID', async () => {
@@ -85,7 +52,7 @@ describe('cindy', () => {
       )
 
       assert.equal(uuid, 'uuid-1')
-      const request = sendRequest()
+      const request = lastRequest()
       assert.equal(request.url, 'https://notifications-api.us1.ddbuild.io/notifications/send')
       assert.equal(request.method, 'POST')
       assert.equal(request.headers.Authorization, 'Bearer FAKE_TOKEN')
@@ -105,52 +72,19 @@ describe('cindy', () => {
     })
 
     it('should tag the given users', async () => {
-      mockSend({ notificationUuid: 'uuid-1' }, [1])
+      mockSend({ notificationUuid: 'uuid-1' })
 
       await cindy.sendNotification(
         { title: 'T', descriptions: [] },
         { channels: ['c'], type: 't', ccUserEmails: ['a@datadoghq.com'] }
       )
 
-      assert.deepEqual(sendRequest().body.destinations, [
+      assert.deepEqual(lastRequest().body.destinations, [
         {
           name: 'slack',
           annotations: { channel_names: { values: ['c'] }, cc_user_emails: { values: ['a@datadoghq.com'] } },
         },
       ])
-    })
-
-    it('should wait until every channel has the Slack message', async () => {
-      mockSend({ notificationUuid: 'uuid-1' }, [0, 1, 2])
-
-      await cindy.sendNotification({ title: 'T', descriptions: [] }, { channels: ['chan-a', 'chan-b'], type: 't' })
-
-      assert.deepEqual(deliveryChecks(), [
-        'https://notifications-api.us1.ddbuild.io/notifications?notificationUuid=uuid-1',
-        'https://notifications-api.us1.ddbuild.io/notifications?notificationUuid=uuid-1',
-        'https://notifications-api.us1.ddbuild.io/notifications?notificationUuid=uuid-1',
-      ])
-      assert.equal(printWarningMock.mock.callCount(), 0)
-    })
-
-    it('should warn and return the UUID when the message is not delivered in time', async () => {
-      mockSend({ notificationUuid: 'uuid-1' }, [0])
-      mock.timers.enable({ apis: ['Date'] })
-      timeoutMock.mock.mockImplementation((ms: number) => {
-        mock.timers.tick(ms)
-        return Promise.resolve()
-      })
-
-      try {
-        assert.equal(
-          await cindy.sendNotification({ title: 'T', descriptions: [] }, { channels: ['c'], type: 't' }),
-          'uuid-1'
-        )
-      } finally {
-        mock.timers.reset()
-        timeoutMock.mock.mockImplementation(() => Promise.resolve())
-      }
-      assert.match(String(printWarningMock.mock.calls[0].arguments[0]), /not delivered to Slack after 30s/)
     })
 
     it('should accept a snake_case UUID', async () => {
@@ -169,6 +103,53 @@ describe('cindy', () => {
         cindy.sendNotification({ title: 'T', descriptions: [] }, { channels: ['c'], type: 't' }),
         /no notification UUID/
       )
+    })
+  })
+
+  describe('waitForDelivery', () => {
+    /**
+     * Mock one delivery check per item: the number of channels that have the Slack message.
+     */
+    function mockDeliveryChecks(...deliveredChannels: number[]): void {
+      let check = 0
+      fetchMock.mock.mockImplementation(() => {
+        const delivered = deliveredChannels[Math.min(check++, deliveredChannels.length - 1)]
+        const channelRecipients = Array.from({ length: delivered }, (_, index) => ({ externalId: `ts-${index}` }))
+        return Promise.resolve(
+          createMockResponse({
+            json: { notifications: [{ destinationAnnotations: { slack: { channelRecipients } } }] },
+          })
+        )
+      })
+    }
+
+    it('should wait until every channel has the Slack message', async () => {
+      mockDeliveryChecks(0, 1, 2)
+
+      await cindy.waitForDelivery('uuid-1', 2)
+
+      assert.deepEqual(
+        fetchMock.mock.calls.map(({ arguments: [url] }) => url),
+        Array(3).fill('https://notifications-api.us1.ddbuild.io/notifications?notificationUuid=uuid-1')
+      )
+      assert.equal(printWarningMock.mock.callCount(), 0)
+    })
+
+    it('should warn when the message is not delivered in time', async () => {
+      mockDeliveryChecks(0)
+      mock.timers.enable({ apis: ['Date'] })
+      timeoutMock.mock.mockImplementation((ms: number) => {
+        mock.timers.tick(ms)
+        return Promise.resolve()
+      })
+
+      try {
+        await cindy.waitForDelivery('uuid-1', 1)
+      } finally {
+        mock.timers.reset()
+        timeoutMock.mock.mockImplementation(() => Promise.resolve())
+      }
+      assert.match(String(printWarningMock.mock.calls[0].arguments[0]), /not delivered to Slack after 30s/)
     })
   })
 

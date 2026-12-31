@@ -81,13 +81,9 @@ async function callCindy<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body
 }
 
 /**
- * Send a message to Slack channels, and wait until Slack has it.
+ * Send a message to Slack channels.
  *
- * CINDY delivers the message asynchronously, and it can't update or reply to a Slack message that
- * is not delivered yet: an update sent too early changes the stored notification but not the Slack
- * message.
- *
- * @returns the UUID of the notification, to update it or reply to it later.
+ * @returns the UUID of the notification. Call `waitForDelivery` before you update it or reply to it.
  */
 export async function sendNotification(
   message: CindyMessage,
@@ -106,15 +102,18 @@ export async function sendNotification(
     throw new Error(`CINDY returned no notification UUID: ${JSON.stringify(response)}`)
   }
 
-  await waitForDelivery(uuid, channels.length)
   return uuid
 }
 
 /**
  * Wait until every channel has the Slack message (the channel recipient has a Slack message
  * timestamp), or give up after DELIVERY_TIMEOUT.
+ *
+ * CINDY delivers the message asynchronously, and it can't update or reply to a Slack message that
+ * is not delivered yet: an update sent too early changes the stored notification but not the Slack
+ * message.
  */
-async function waitForDelivery(uuid: string, channelCount: number): Promise<void> {
+export async function waitForDelivery(uuid: string, channelCount: number): Promise<void> {
   const deadline = Date.now() + DELIVERY_TIMEOUT
   while (Date.now() < deadline) {
     const { notifications } = await callCindy<GetNotificationResponse>(

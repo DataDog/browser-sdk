@@ -16,6 +16,7 @@ describe('notify-release', () => {
     Promise.resolve([{ uuid: 'uuid-1', title: '', descriptions: [] }])
   )
   const sendNotificationMock = mock.fn((_message: CindyMessage, _options: unknown) => Promise.resolve('uuid-new'))
+  const waitForDeliveryMock = mock.fn((_uuid: string, _channelCount: number) => Promise.resolve())
   const updateNotificationMock = mock.fn((_uuid: string, _message: CindyMessage) => Promise.resolve())
   const replyToNotificationMock = mock.fn((_uuid: string, _message: CindyMessage) => Promise.resolve())
   const readCordonSkipMock = mock.fn((): CordonSkip | undefined => undefined)
@@ -28,6 +29,7 @@ describe('notify-release', () => {
     await mockModule(path.resolve(import.meta.dirname, '../lib/cindy.ts'), {
       findNotifications: findNotificationsMock,
       sendNotification: sendNotificationMock,
+      waitForDelivery: waitForDeliveryMock,
       updateNotification: updateNotificationMock,
       replyToNotification: replyToNotificationMock,
     })
@@ -49,6 +51,7 @@ describe('notify-release', () => {
     for (const mockFn of [
       findNotificationsMock,
       sendNotificationMock,
+      waitForDeliveryMock,
       updateNotificationMock,
       replyToNotificationMock,
     ]) {
@@ -84,6 +87,7 @@ describe('notify-release', () => {
         channels: ['browser-sdk-deploy', 'rum-browser-sdk-ops'],
         type: NOTIFICATION_TYPE,
       })
+      assert.deepEqual(waitForDeliveryMock.mock.calls[0].arguments, ['uuid-new', 2])
       assert.equal(updateNotificationMock.mock.callCount(), 0)
     })
 

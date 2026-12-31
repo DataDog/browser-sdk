@@ -1,5 +1,11 @@
 import { browserSdkVersion } from '../lib/browserSdkVersion.ts'
-import { findNotifications, replyToNotification, sendNotification, updateNotification } from '../lib/cindy.ts'
+import {
+  findNotifications,
+  replyToNotification,
+  sendNotification,
+  updateNotification,
+  waitForDelivery,
+} from '../lib/cindy.ts'
 import { printLog, runMain } from '../lib/executionUtils.ts'
 import { fetchPipelineJobs } from '../lib/gitlabJobs.ts'
 import { getJobResult, ignoreNotificationErrors } from '../lib/notifyJob.ts'
@@ -82,6 +88,7 @@ async function refreshReleaseMessage(status: StepStatus): Promise<{ uuid: string
     await updateNotification(uuid, message)
   } else {
     uuid = await sendNotification(message, { channels: CHANNELS, type: NOTIFICATION_TYPE })
+    await waitForDelivery(uuid, CHANNELS.length)
   }
   printLog(`Release notification ${uuid}: ${jobName} ${status}`)
 
