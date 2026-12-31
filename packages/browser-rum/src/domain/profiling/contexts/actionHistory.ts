@@ -1,10 +1,12 @@
 import type { ClocksState, Duration } from '@datadog/js-core/time'
-import { addDuration } from '@datadog/js-core/time'
-import { createValueHistory, SESSION_TIME_OUT_DELAY } from '@datadog/browser-core'
+import { ONE_MINUTE, addDuration } from '@datadog/js-core/time'
+import { createValueHistory } from '@datadog/browser-core'
 import type { LifeCycle } from '@datadog/browser-rum-core'
 import { LifeCycleEventType } from '@datadog/browser-rum-core'
 
-export const ACTION_ID_HISTORY_TIME_OUT_DELAY = SESSION_TIME_OUT_DELAY
+// Profiles are collected every 60 s (or up to ~3.5 min with early collection), so closed entries
+// only need to be retained for a few minutes rather than the full 4-hour session timeout.
+export const ACTION_ID_HISTORY_TIME_OUT_DELAY = 10 * ONE_MINUTE
 
 export interface ActionContext {
   id: string

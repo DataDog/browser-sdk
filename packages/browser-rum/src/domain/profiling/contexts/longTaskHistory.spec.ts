@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
+import { clocksNow, type Duration, relativeToClocks, type RelativeTime } from '@datadog/js-core/time'
+import { CLEAR_OLD_VALUES_INTERVAL } from '@datadog/browser-core'
+import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import { LifeCycle, LifeCycleEventType, RumEventType, RumPerformanceEntryType } from '@datadog/browser-rum-core'
 import { createRawRumEvent } from '@datadog/browser-rum-core/test'
-import { createLongTaskHistory } from './longTaskHistory'
+import { LONG_TASK_ID_HISTORY_EXPIRE_DELAY, createLongTaskHistory } from './longTaskHistory'
 
 describe('longTaskHistory', () => {
   let lifeCycle: LifeCycle
@@ -130,6 +132,28 @@ describe('longTaskHistory', () => {
         'long-task-2',
         'long-task-1',
       ])
+    })
+
+    it('should expire closed long tasks after LONG_TASK_ID_HISTORY_EXPIRE_DELAY', () => {
+      const clock = mockClock()
+      const history = createLongTaskHistory(lifeCycle)
+      registerCleanupTask(() => history.stop())
+      const startClocks = clocksNow()
+
+      lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, {
+        rawRumEvent: createRawRumEvent(RumEventType.LONG_TASK, {
+          long_task: { id: 'long-task-1' },
+        }),
+        startClocks,
+        duration: 20 as Duration,
+        domainContext: fakeDomainContext,
+      })
+
+      expect(history.findAll(startClocks.relative, 20 as Duration)).toHaveLength(1)
+
+      clock.tick(20 + LONG_TASK_ID_HISTORY_EXPIRE_DELAY + CLEAR_OLD_VALUES_INTERVAL)
+
+      expect(history.findAll(startClocks.relative, 20 as Duration)).toEqual([])
     })
   })
 })
