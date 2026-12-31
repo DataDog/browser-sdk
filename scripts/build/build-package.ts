@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import ts from 'typescript'
+import { API, formatDiagnosticsWithColorAndContext } from '@typescript/native/sync'
 import webpack from 'webpack'
 import { build as tsdownBuild } from 'tsdown'
 import webpackBase from '../../webpack.base.ts'
@@ -177,7 +177,8 @@ async function buildModules({
 // `node16`/`nodenext` they would resolve the dependency's CJS types while the app resolves its ESM
 // types, and the two copies are not assignable to each other.
 function emitDeclarations({ esmDeclarations }: { esmDeclarations: boolean }) {
-  const { options, fileNames } = ts.parseJsonConfigFileContent(
+  const api = new API()
+  const { options, fileNames } = api.parseJsonConfigFileContent(
     {
       extends: '../../tsconfig.base.json',
       compilerOptions: {
@@ -191,30 +192,38 @@ function emitDeclarations({ esmDeclarations }: { esmDeclarations: boolean }) {
       include: ['./src'],
       exclude: ['./src/**/*.spec.*', './src/**/*.specHelper.*'],
     },
-    ts.sys,
-    process.cwd(),
-    undefined,
-    'tsconfig.json' // just used in messages
+    { configDirectory: process.cwd() }
   )
 
-  const program = ts.createProgram({ rootNames: fileNames, options })
-  const emitResult = program.emit(undefined, (fileName, text, writeByteOrderMark) => {
-    ts.sys.writeFile(fileName, text, writeByteOrderMark)
+  const program = api.createProgram(fileNames, options)
+  const emitResult = program.emitToString()
+  for (const [fileName, { text }] of emitResult.outputFiles) {
+    writeFile(fileName, text)
     if (esmDeclarations && fileName.endsWith('.d.ts')) {
       const relativeFileName = path.relative(path.resolve('./cjs'), fileName)
-      ts.sys.writeFile(
+      writeFile(
         path.resolve('./esm', relativeFileName.replace(/\.d\.ts$/, '.d.mts')),
-        toEsmDeclaration(text, path.dirname(path.resolve('./src', relativeFileName))),
-        writeByteOrderMark
+        toEsmDeclaration(text, path.dirname(path.resolve('./src', relativeFileName)))
       )
     }
-  })
-  const diagnostics = [...ts.getPreEmitDiagnostics(program), ...emitResult.diagnostics]
-
+  }
+  const diagnostics = [
+    ...program.getProgramDiagnostics(),
+    ...program.getSyntacticDiagnostics(),
+    ...program.getGlobalDiagnostics(),
+    ...program.getSemanticDiagnostics(),
+    ...emitResult.diagnostics,
+  ]
   if (diagnostics.length) {
-    printTypeScriptDiagnostics(diagnostics)
+    console.error(formatDiagnosticsWithColorAndContext(diagnostics, api))
     throw new Error('Failed to build package due to TypeScript errors')
   }
+  api.close()
+}
+
+function writeFile(fileName: string, text: string) {
+  mkdirSync(path.dirname(fileName), { recursive: true })
+  writeFileSync(fileName, text)
 }
 
 // ESM resolution requires explicit extensions, so rewrite relative specifiers to point at the
@@ -236,13 +245,3 @@ function toEsmDeclaration(text: string, sourceDirectory: string) {
 }
 
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js']
-
-function printTypeScriptDiagnostics(diagnostics: ts.Diagnostic[]) {
-  const formatHost: ts.FormatDiagnosticsHost = {
-    getCanonicalFileName: (f) => f,
-    // eslint-disable-next-line @typescript-eslint/unbound-method
-    getCurrentDirectory: ts.sys.getCurrentDirectory,
-    getNewLine: () => ts.sys.newLine,
-  }
-  console.error(ts.formatDiagnosticsWithColorAndContext(diagnostics, formatHost))
-}

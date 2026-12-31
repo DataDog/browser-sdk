@@ -52,11 +52,11 @@ export function concatBuffers(buffers: Uint8ArrayBuffer[]): Uint8ArrayBuffer;
 
 // @public
 export const ConsoleApiName: {
-    readonly log: "log";
-    readonly debug: "debug";
-    readonly info: "info";
-    readonly warn: "warn";
-    readonly error: "error";
+    readonly log: 'log';
+    readonly debug: 'debug';
+    readonly info: 'info';
+    readonly warn: 'warn';
+    readonly error: 'error';
 };
 
 // @public
@@ -169,7 +169,7 @@ export function getPathName(url: string): string;
 export function getPristineWindow(): Pick<Window & typeof globalThis, "URL">;
 
 // @public
-export function getType(value: unknown): "string" | "number" | "bigint" | "boolean" | "symbol" | "undefined" | "object" | "function" | "null" | "array";
+export function getType(value: unknown): "array" | "bigint" | "boolean" | "function" | "null" | "number" | "object" | "string" | "symbol" | "undefined";
 
 // @public
 export const globalConsole: Console;

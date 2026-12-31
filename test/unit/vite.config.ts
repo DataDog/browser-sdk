@@ -1,6 +1,6 @@
 /// <reference path="./providedContext.d.ts" />
+import { readFileSync } from 'fs'
 import { resolve } from 'path'
-import ts from 'typescript'
 import { defineConfig, type ViteUserConfig } from 'vitest/config'
 import { playwright } from '@vitest/browser-playwright'
 import { getBuildEnvDefines } from '../../scripts/lib/buildEnv.ts'
@@ -10,9 +10,10 @@ const ROOT = resolve(import.meta.dirname, '../..')
 
 // Resolve package entry points the same way as TypeScript (tsconfig.base.json `paths`)
 function getTsconfigPathsAliases() {
-  const { config } = ts.readConfigFile(resolve(ROOT, 'tsconfig.base.json'), (path) => ts.sys.readFile(path))
-  const paths = (config as { compilerOptions: { paths: Record<string, string[]> } }).compilerOptions.paths
-  return Object.entries(paths).map(([name, [target]]) => ({
+  const config = JSON.parse(readFileSync(resolve(ROOT, 'tsconfig.base.json'), 'utf8')) as {
+    compilerOptions: { paths: Record<string, string[]> }
+  }
+  return Object.entries(config.compilerOptions.paths).map(([name, [target]]) => ({
     find: new RegExp(`^${name.replace(/[/.]/g, '\\$&')}$`),
     replacement: resolve(ROOT, target),
   }))
