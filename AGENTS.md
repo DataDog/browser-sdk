@@ -1,99 +1,42 @@
 # Datadog Browser SDK
 
-Browser SDK for collecting Real User Monitoring (RUM) and logging data from web applications.
+Browser SDK for collecting Real User Monitoring (RUM) and logging data from web applications. This repository is public: never add org IDs, customer details or other internal data to code, commits or PRs.
 
-## Package Manager
+## Commands
 
-This project uses Yarn workspaces (latest version). Never use `npm` or `npx`.
-
-## Key Commands
+This is a Yarn workspaces monorepo. Never use `npm` or `npx`.
 
 ```bash
-# Development server
-yarn dev
-
-# Build all packages
-yarn build
-
-# build test apps (for E2E and performance testing)
-yarn build:apps
-
-# Run unit tests
-yarn test:unit
-
-# Run specific test files (paths or filename filters)
-yarn test:unit packages/browser-core/src/path/to/feature.spec.ts
-
-# Run tests on a specific seed (printed as "Running tests with seed ...")
-yarn test:unit --sequence.seed=123
-
-# setup E2E tests (installs Playwright and builds test apps)
-yarn test:e2e:setup
-
-# Run E2E tests
-yarn test:e2e
-
-# Run specific E2E test which names match “unhandled rejections”
-yarn test:e2e -g "unhandled rejections"
-
-# Type checking
+yarn dev             # dev server and sandbox, http://localhost:8080 (next free port if busy)
+yarn build           # build all packages
+yarn build:apps      # build the test apps, for E2E and performance tests
+yarn test:unit       # all unit tests, or: yarn test:unit <path or filename filter>
+yarn test:e2e        # E2E tests, or: yarn test:e2e -g "<pattern>" (once before: yarn test:e2e:setup)
 yarn typecheck
-
-# Linting
 yarn lint
-
-# Format code
 yarn format
 ```
 
-Before running E2E or performance tests, or when a test passes locally but fails in CI, read the `running-tests` skill (`.agents/skills/running-tests/SKILL.md`). It also covers compatibility checks, BrowserStack, and pinned browsers.
+Before running E2E or performance tests, or when a test passes locally but fails in CI, read the `running-tests` skill.
 
-## Monorepo Structure
+## Structure
 
-```
-packages/
-├── browser-core/           # Shared utilities (Observable, configuration, transport)
-├── browser-rum-core/       # Core RUM functionality
-├── browser-rum/            # Full RUM package
-├── browser-rum-slim/       # Lightweight RUM
-├── browser-rum-react/      # React integration
-├── browser-rum-angular/    # Angular integration
-├── browser-rum-vue/        # Vue integration
-├── browser-rum-nextjs/     # Next.js integration
-├── browser-rum-nuxt/       # Nuxt integration
-├── browser-logs/           # Browser logging
-├── browser-worker/         # Web Worker support
-├── browser-debugger/       # Live Debugger (capture function snapshots without code changes)
-└── js-core/                # Runtime-agnostic core utilities shared across Datadog JS SDKs
-
-developer-extension/  # Chrome DevTools extension
-
-remote-configuration/ # Remote configuration schema (mirrors internal repo)
-
-sandbox/              # Local dev sandbox (served by `yarn dev` at localhost:8080)
-
-docs/                 # Repository documentation
-
-test/
-├── apps/            # Test apps for E2E and performance testing
-├── e2e/             # Playwright E2E test scenarios
-├── performance/     # Performance benchmarking tests
-└── unit/            # Vitest unit test configuration
-
-scripts/             # Build, deploy, release automation
-```
+- `packages/`: the SDK packages. `browser-core` has the shared utilities, `browser-rum-core` the RUM features, `js-core` the runtime-agnostic code shared with other Datadog JS SDKs. The framework integrations are `browser-rum-<framework>`. `browser-core` and `js-core` have their own `AGENTS.md`.
+- `developer-extension/`: Chrome DevTools extension
+- `remote-configuration/`: remote configuration schema (mirrors an internal repo)
+- `sandbox/`: page served by `yarn dev`
+- `test/`: test apps, E2E scenarios, performance benchmarks, unit test configuration
+- `scripts/`: build, deploy and release automation
 
 ## Documentation
 
-For deeper context, see:
-
-- `docs/REVIEW.md` — what to look for (and what to skip) when reviewing a PR
-- `docs/DEVELOPMENT.md` — commit conventions, dependency management, schema generation, TS compatibility
-- `docs/CONVENTIONS.md` — coding style, file organization, size control
-- `docs/ARCHITECTURE.md` — package dependencies, data pipeline
-- `docs/TESTING.md` — local testing strategies, debugging flaky tests
-- `scripts/AGENTS.md` — writing and organizing scripts in this codebase
-- `test/e2e/AGENTS.md` — E2E test writing guide (createTest builder, IntakeRegistry, patterns)
+- `docs/ARCHITECTURE.md`: package dependencies, data pipeline
+- `docs/CONVENTIONS.md`: coding style, file organization, size control, public APIs
+- `docs/DEVELOPMENT.md`: commit types and scopes, dependency management, schema generation, TypeScript compatibility
+- `docs/TESTING.md`: local testing strategies
+- `docs/REVIEW.md`: what to look for, and what to skip, when reviewing a PR
+- `scripts/AGENTS.md`: writing scripts
+- `test/e2e/AGENTS.md`: writing E2E tests
 
 ## Skills
 
@@ -101,42 +44,30 @@ Task-specific instructions live in `.agents/skills/<name>/SKILL.md` (`.claude/sk
 
 ## Critical Patterns
 
-### Validation Criteria
+### Validation criteria
 
-- Before you change behavior, define how to validate the change end to end: an e2e test (preferred), or manual steps with the expected result. Check your work against these criteria before you say it is done
-- Put these criteria in the "Test instructions" section of the PR (see the `writing-commits-and-prs` skill)
+Before you change behavior, define how to validate the change end to end: an e2e test (preferred), or manual steps with the expected result. Check your work against these criteria before you say it is done, and put them in the "Test instructions" section of the PR (see the `writing-commits-and-prs` skill).
 
-### Naming Conventions
+### Naming
 
-- Use **camelCase** for all internal variables and object properties
-- Conversion to snake_case/pascal_case happens at the serialization boundary (just before sending events)
-- Never use snake_case in internal code, even if the final event format requires it
+Use **camelCase** for all internal variables and properties, even if the final event format uses snake_case. The conversion happens at the serialization boundary, just before sending events.
 
-### TypeScript Patterns
+### TypeScript
 
-- Prefer **TypeScript type narrowing** over runtime type assertions (e.g., don't use `typeof x === 'object'` when proper return types can express the shape)
-- Use discriminated unions and return types to make invalid states unrepresentable at compile time
+- Prefer type narrowing over runtime checks: don't write `typeof x === 'object'` when a return type can express the shape.
+- Use discriminated unions and return types to make invalid states unrepresentable.
 
-### Telemetry Usage
+### Telemetry usage
 
-- `addTelemetryUsage` tracks **which public API the customer calls and which options they pass** (static call-site information)
-- Do NOT include runtime state analysis (e.g., whether a view was active, whether a value was overwritten) in telemetry usage — that belongs elsewhere
-- In serialized telemetry configuration, the `use_` prefix is reserved for boolean fields that track the usage of a configuration option that might contain customer data (e.g. `use_allowed_tracing_urls`)
+- `addTelemetryUsage` tracks **which public API the customer calls and with which options**. Don't add runtime state to it, such as whether a view was active or a value was overwritten.
+- In the telemetry configuration, the `use_` prefix is reserved for booleans that track the usage of an option that might contain customer data (e.g. `use_allowed_tracing_urls`).
 
-### Auto-Generated Files
+### Generated files
 
-- **NEVER manually edit auto-generated files.** They have a `DO NOT MODIFY IT BY HAND` comment at the top — respect it
-- Example: `telemetryEvent.types.ts` is generated from the `rum-events-format` schema repository
-- Any changes to these files require a **corresponding PR in the upstream source repo first**, then regeneration
-
-## Manual Testing with Chrome MCP
-
-`yarn dev` serves the sandbox at `http://localhost:8080` (increments port if busy). The sandbox page (`sandbox/index.html`) loads the SDK bundles and calls `DD_LOGS.init()` / `DD_RUM.init()`.
-
-To test with specific config options (e.g. `forwardErrorsToLogs: true`), just edit `sandbox/index.html` temporarily. The dev server reloads on change, so navigate to `http://localhost:8080` after saving and use `evaluate_script` to run test code.
+**Never edit a file that has a `DO NOT MODIFY IT BY HAND` comment.** For example, `telemetryEvent.types.ts` comes from the `rum-events-format` repository: open a PR there first, then regenerate (see `docs/DEVELOPMENT.md`).
 
 ## Git Workflow
 
-- Branch naming: `<username>/<JIRA-KEY>-<feature>` (e.g., `john.doe/RUM-123-fix-session-bug`), or `<username>/<feature>` without a ticket
-- Always branch from `main` unless explicitly decided otherwise
-- Commit messages and PR titles follow Conventional Commits with a mandatory scope, e.g. `feat(rum): Add view name API` (CI checks PR titles). Never put a Jira key in the title: add a `Refs: RUM-123` line to the PR description instead. Before committing or opening a PR, read the `writing-commits-and-prs` skill (`.agents/skills/writing-commits-and-prs/SKILL.md`): type and scope choice, signing, PR template, PR description style.
+- Branch from `main`, unless decided otherwise: `<username>/<JIRA-KEY>-<feature>`, or `<username>/<feature>` without a ticket.
+- Commit messages and PR titles follow Conventional Commits with a mandatory scope, e.g. `feat(rum): Add view name API`. Never put a Jira key in the title: add a `Refs: RUM-123` line to the PR description.
+- Before committing or opening a PR, read the `writing-commits-and-prs` skill.

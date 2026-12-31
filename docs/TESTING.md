@@ -24,7 +24,7 @@ Unit tests run in Playwright's Chromium: install it once with `yarn playwright i
 
 1. Write a unit test.
 2. Run `yarn test <path/to/your.spec.ts>` in the project root. It launches the tests in watch mode in a headless Chromium.
-3. To narrow down further, temporarily replace `describe(...)` with `fdescribe(...)` or `it(...)` with `fit(...)` (this only applies within the selected files).
+3. To narrow down further, temporarily replace `describe(...)` with `describe.only(...)` or `it(...)` with `it.only(...)` (this only applies within the selected files).
 4. Look at your terminal to see your test results.
 5. For deeper investigation, run `yarn test:unit:watch --browser.headless=false <path>` to open the browser and inspect test execution via the devtools.
 

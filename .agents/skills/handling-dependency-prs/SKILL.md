@@ -18,7 +18,7 @@ List the PRs, then read the CI state and the commit authors of each one with `gh
 - **Green** means: it has checks, none is failing or pending, and `mergeable` is `MERGEABLE`. Update a `CONFLICTING` PR from main first.
 - Classify from the diff, never from the title. A change to the `Dockerfile`, `CHROME_PACKAGE_VERSION` or the root `@playwright/test` needs a **rebuild** (section 2). Anything else is a **code** PR (section 3).
 
-Show the user a table (PR, CI status, category, planned action). **Get their approval before you push, retry, comment on or close anything.**
+Then do the work without asking for approval. Only stop for the decisions that this skill leaves to the user, and continue with the other PRs meanwhile. Never close a PR yourself.
 
 ## 2. Rebuild PRs
 
@@ -76,8 +76,7 @@ Read `getJobErrorSummary`, then `getJobLogs` if needed. Ignore `shadow` and `all
 - Push a single PR without `--force`: if a bot pushed meanwhile, fetch and redo the change on top. Only `gh stack` may rewrite a branch.
 - Every commit must be signed, also the bot commits that a rebase rewrites (`writing-commits-and-prs` skill).
 - **Never tick Renovate's rebase checkbox on a PR with fix commits**: Renovate recreates the branch and drops them. On a PR without any, it is the easiest way to update from main, but it also drops an image bump.
-- Show the user each code fix before you push it.
 
 ## Report
 
-Repeat the survey until every PR is green or blocked, then end with a table: **ready for review**, **blocked** (why, and what unblocks it), **needs a human** (skipped, or needs a migration).
+Repeat the survey until every PR is green or blocked, then end with a table: **ready for review**, **blocked** (why, and what unblocks it), **needs a human** (skipped, or needs a migration). For each PR, say what you changed and why.
