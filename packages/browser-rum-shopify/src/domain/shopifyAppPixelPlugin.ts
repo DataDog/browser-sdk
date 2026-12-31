@@ -1,12 +1,13 @@
 import { display } from '@datadog/browser-core'
 import type { RumInitConfiguration, RumPlugin } from '@datadog/browser-rum-core'
-import { initShopifyBindings, isCheckoutUrl } from './shopifyBindings'
+import { initAppPixelBindings, isCheckoutUrl } from './shopifyBindings'
+import { startShopifyContext } from './shopifyContext'
 import { getShopifyApi } from './shopifyApi'
 
 export function shopifyAppPixelPlugin(): RumPlugin {
   return {
     name: 'shopify-app-pixel',
-    onInit({ initConfiguration, publicApi }) {
+    onInit({ initConfiguration, publicApi, registerAssembleEventHook }) {
       return getShopifyApi().then((api) => {
         // The pixel also runs on storefront pages, where the storefront SDK collects the data and
         // owns the session cookie
@@ -22,7 +23,17 @@ export function shopifyAppPixelPlugin(): RumPlugin {
         Object.assign(initConfiguration, rumConfig, { plugins: initConfiguration.plugins })
         forceShopifyAppPixelConfiguration(initConfiguration)
 
-        initShopifyBindings(publicApi, api.analytics)
+        // Register the context hook before RUM starts. This adds the Shopify context to the first checkout view.
+        const shopifyContext = startShopifyContext(
+          registerAssembleEventHook,
+          api.init.data,
+          splitSetting(api.settings.attachedContext)
+        )
+        // Subscribe to the selected Shopify events. Update the checkout context before each checkout action.
+        initAppPixelBindings(publicApi, api.analytics, {
+          trackedEvents: splitSetting(api.settings.trackedEvents),
+          onCheckout: shopifyContext?.updateCheckout,
+        })
       })
     },
   }
@@ -50,4 +61,9 @@ function forceShopifyAppPixelConfiguration(initConfiguration: RumInitConfigurati
   initConfiguration.trackViewMetricsManually = true // The worker has no page to measure
   initConfiguration.sessionReplaySampleRate = 0 // Session Replay needs a DOM
   initConfiguration.profilingSampleRate = 0 // Profiling does not see the checkout main thread
+}
+
+// Pixel settings are strings: the app saves the selected values comma-separated, or `none` when empty
+function splitSetting(setting: string | undefined): string[] {
+  return setting && setting !== 'none' ? setting.split(',') : []
 }
