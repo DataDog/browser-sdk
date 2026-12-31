@@ -5,6 +5,9 @@ import { canUseEventBridge, createBatch, DeflateEncoderStreamId, getEventBridge 
 import { createEndpointBuilder, createReplicaEndpointBuilder } from '@datadog/js-core/transport'
 import type { RumConfiguration } from '../domain/configuration'
 
+// replaced at build time
+declare const __BUILD_ENV__SDK_VERSION__: string
+
 export type PluginTrackType = 'logs'
 
 export interface PluginBatch {
@@ -31,8 +34,8 @@ export function startPluginBatches(
       return { batch: { add: (event: Context) => bridge.send(bridgeEventType, event) }, stop: noop }
     }
 
-    const endpoints = [createEndpointBuilder(configuration, trackType)]
-    const replicaEndpoint = createReplicaEndpointBuilder(configuration, trackType)
+    const endpoints = [createEndpointBuilder(configuration, trackType, __BUILD_ENV__SDK_VERSION__)]
+    const replicaEndpoint = createReplicaEndpointBuilder(configuration, trackType, __BUILD_ENV__SDK_VERSION__)
     if (replicaEndpoint) {
       endpoints.push(replicaEndpoint)
     }

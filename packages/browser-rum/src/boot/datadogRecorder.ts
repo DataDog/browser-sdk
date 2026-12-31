@@ -25,6 +25,9 @@ import {
 import type { BrowserRecord } from '../types'
 import { startRecordBridge } from '../domain/startRecordBridge'
 
+// replaced at build time
+declare const __BUILD_ENV__SDK_VERSION__: string
+
 export function startRecording(
   lifeCycle: LifeCycle,
   configuration: RumConfiguration,
@@ -51,7 +54,7 @@ export function startRecording(
   const replayRequest =
     segmentHttpRequest ||
     createHttpRequest(
-      [createEndpointBuilder(configuration, 'replay')],
+      [createEndpointBuilder(configuration, 'replay', __BUILD_ENV__SDK_VERSION__)],
       reportError,
       SEGMENT_BYTES_LIMIT,
       RetryPolicy.MINIMIZE_DATA_LOSS
@@ -59,7 +62,7 @@ export function startRecording(
   const resourceRequest =
     resourceHttpRequest ||
     createHttpRequest<ResourcePayload>(
-      [createEndpointBuilder(configuration, 'replay')],
+      [createEndpointBuilder(configuration, 'replay', __BUILD_ENV__SDK_VERSION__)],
       reportError,
       0,
       RetryPolicy.MINIMIZE_DATA_LOSS
