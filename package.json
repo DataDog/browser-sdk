@@ -17,6 +17,7 @@
     "build:apps": "node scripts/build/build-test-apps.ts",
     "salesforce:deploy-apps": "node --env-file-if-exists=.env scripts/salesforce-apps.ts deploy-apps",
     "salesforce:get-urls": "node --env-file-if-exists=.env scripts/salesforce-apps.ts get-urls",
+    "salesforce:prepare-package": "node scripts/prepare-salesforce-package.ts",
     "build:docs:json": "typedoc --logLevel Verbose --json ./generated-docs.json",
     "build:docs:html": "typedoc --out ./generated-docs",
     "serve:docs": "yarn build:docs:html && npx http-server ./generated-docs -p 8080 -o",

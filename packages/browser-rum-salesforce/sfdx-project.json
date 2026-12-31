@@ -1,0 +1,18 @@
+{
+  "packageDirectories": [
+    {
+      "versionName": "ver 0.1",
+      "versionNumber": "0.1.0.NEXT",
+      "path": "force-app",
+      "default": true,
+      "package": "Datadog RUM",
+      "versionDescription": "Datadog Real User Monitoring for Lightning apps and Experience Cloud sites."
+    }
+  ],
+  "namespace": "datadog",
+  "sourceApiVersion": "65.0",
+  "packageAliases": {
+    "Datadog RUM": "0HojV0000001tX7SAI",
+    "Datadog RUM@0.1.0-1": "04tjV000000EkXdQAK"
+  }
+}
