@@ -68,6 +68,8 @@ export interface Navigator {
   onLine: boolean
   /** Network connection info; may be absent in some browsers. */
   connection?: NetworkInformation
+  /** Whether the user agent is controlled by automation, not available in WorkerNavigator */
+  webdriver?: boolean
 }
 
 // CookieStore API

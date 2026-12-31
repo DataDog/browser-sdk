@@ -1,22 +1,4 @@
 import util from 'node:util'
-import { spawn } from 'node:child_process'
-import { fetch, type RequestInit, type Response } from 'undici'
-
-/**
- * Helper to run executables asynchronously, in a shell. This function does not prevent Shell
- * injections[0], so please use carefully. Only use it to run commands with trusted arguments.
- * Prefer the `command` helper for most use cases.
- *
- * [0]: https://matklad.github.io/2021/07/30/shell-injection.html
- */
-export function spawnCommand(command: string, args: string[]): Promise<number | null> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args || [], { stdio: 'inherit', shell: true })
-    child.on('error', reject)
-    child.on('close', resolve)
-    child.on('exit', resolve)
-  })
-}
 
 export function runMain(mainFunction: () => void | Promise<void>): void {
   Promise.resolve()
@@ -90,35 +72,6 @@ export function findError<T>(error: unknown, type: new (...args: any[]) => T): T
       break
     }
   }
-}
-
-export class FetchError extends Error {
-  public readonly response: Response
-
-  constructor(response: Response, options?: ErrorOptions) {
-    super(`HTTP Error Response: ${response.status} ${response.statusText}`, options)
-    this.response = response
-  }
-}
-
-export async function createFetchError(response: Response): Promise<FetchError> {
-  let cause: unknown
-  const body = await response.text()
-  try {
-    cause = JSON.parse(body)
-  } catch {
-    cause = body
-  }
-  return new FetchError(response, { cause })
-}
-
-export async function fetchHandlingError(url: string, options?: RequestInit): Promise<Response> {
-  const response = await fetch(url, options)
-  if (!response.ok) {
-    throw await createFetchError(response)
-  }
-
-  return response
 }
 
 export function timeout(ms: number): Promise<void> {

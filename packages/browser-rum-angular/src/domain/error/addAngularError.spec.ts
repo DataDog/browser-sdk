@@ -6,26 +6,23 @@ describe('addAngularError', () => {
   it('delegates the error to addError', async () => {
     const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
 
     addAngularError(originalError)
 
-    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith({
-      error: originalError,
-      handlingStack: expect.any(String),
-      startClocks: expect.any(Object),
-      context: {
-        framework: 'angular',
-      },
-    })
+    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      originalError,
+      { framework: 'angular' },
+      { handlingStack: expect.any(String), startTime: expect.any(Number) }
+    )
   })
 
   it('should merge dd_context from the original error with angular error context', async () => {
     const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
     ;(originalError as any).dd_context = { component: 'UserList', param: 42 }
@@ -33,39 +30,31 @@ describe('addAngularError', () => {
     addAngularError(originalError)
 
     expect(addErrorSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        error: originalError,
-        context: {
-          framework: 'angular',
-          component: 'UserList',
-          param: 42,
-        },
-      })
+      originalError,
+      { framework: 'angular', component: 'UserList', param: 42 },
+      expect.any(Object)
     )
   })
 
   it('handles non-Error values', async () => {
     const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
 
     addAngularError('string error')
 
     expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        error: 'string error',
-        handlingStack: expect.any(String),
-        startClocks: expect.any(Object),
-        context: { framework: 'angular' },
-      })
+      'string error',
+      { framework: 'angular' },
+      { handlingStack: expect.any(String), startTime: expect.any(Number) }
     )
   })
 
   it('does not throw when reading dd_context throws', async () => {
     const addErrorSpy = vi.fn()
     await initializeAngularPlugin({
-      addError: addErrorSpy,
+      publicApi: { addError: addErrorSpy },
     })
     const originalError = new Error('error message')
     Object.defineProperty(originalError, 'dd_context', {

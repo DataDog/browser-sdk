@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RelativeTime } from '@datadog/js-core/time'
 import { clocksNow } from '@datadog/js-core/time'
 import { DISCARDED, createHook } from '@datadog/js-core/assembly'
-import { createSessionManagerMock } from '@datadog/browser-core/test'
+import { createSessionManagerMock, setNavigatorWebdriver } from '@datadog/browser-core/test'
 import { mockRumConfiguration, noopRecorderApi } from '../../../test'
 import type { AssembleHookParams, DefaultRumEventAttributes } from '../hooks'
 import { SessionType, startSessionContext } from './sessionContext'
@@ -132,6 +132,42 @@ describe('session context', () => {
 
     expect(eventSampleForReplay.session!.sampled_for_replay).toBe(true)
     expect(eventSampledOutForReplay.session!.sampled_for_replay).toBe(false)
+  })
+
+  it('should set has_webdriver_automation to true on view events when navigator.webdriver is true', () => {
+    setNavigatorWebdriver(true)
+    const { hook } = setup()
+
+    const event = hook.trigger({
+      eventType: 'view',
+      startTime: 0 as RelativeTime,
+    } as AssembleHookParams) as DefaultRumEventAttributes
+
+    expect(event.session!.has_webdriver_automation).toBe(true)
+  })
+
+  it('should not set has_webdriver_automation on view events when navigator.webdriver is false', () => {
+    setNavigatorWebdriver(false)
+    const { hook } = setup()
+
+    const event = hook.trigger({
+      eventType: 'view',
+      startTime: 0 as RelativeTime,
+    } as AssembleHookParams) as DefaultRumEventAttributes
+
+    expect(event.session!.has_webdriver_automation).toBeUndefined()
+  })
+
+  it('should not set has_webdriver_automation on non-view events when navigator.webdriver is true', () => {
+    setNavigatorWebdriver(true)
+    const { hook } = setup()
+
+    const event = hook.trigger({
+      eventType: 'action',
+      startTime: 0 as RelativeTime,
+    } as AssembleHookParams) as DefaultRumEventAttributes
+
+    expect(event.session!.has_webdriver_automation).toBeUndefined()
   })
 
   it('should discard the event if no session', () => {

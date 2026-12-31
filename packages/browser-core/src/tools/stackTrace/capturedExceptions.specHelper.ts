@@ -153,6 +153,25 @@ dispatchEvent@resource://path/data/content/vendor.bundle.js:18:23028
 wrapped@resource://path/data/content/bundle.js:7270:25`,
 }
 
+export const FIREFOX_EXTENSION_URL = {
+  stack: `injected@moz-extension://<id>/content/index.js:85:37379
+@https://example.com/js/app.js:12:5`,
+}
+
+export const SAFARI_EXTENSION_URL = {
+  stack: `injected@safari-web-extension://<id>/content/index.js:85:37379
+@https://example.com/js/app.js:12:5`,
+}
+
+export const FIREFOX_SOURCE_URL = {
+  stack: `eval@file.js:2:7
+@https://example.com/js/app.js:12:5`,
+}
+
+export const FIREFOX_FUNCTION_NAME_LOOKS_LIKE_EXTENSION = {
+  stack: 'moz-extensionFooBar@https://example.com/js/app.js:10:5',
+}
+
 export const SAFARI_6 = {
   line: 48,
   message: "'null' is not an object (evaluating 'x.undef')",

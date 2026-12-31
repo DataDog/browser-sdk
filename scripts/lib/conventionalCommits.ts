@@ -46,6 +46,7 @@ export const PACKAGE_SCOPES: readonly CommitScope[] = [
   { scope: 'nuxt', description: '@datadog/browser-rum-nuxt' },
   { scope: 'shopify', description: '@datadog/browser-rum-shopify' },
   { scope: 'debugger', description: '@datadog/browser-debugger' },
+  { scope: 'logs-plugin', description: '@datadog/browser-plugin-logs' },
   { scope: 'wasm', description: '@datadog/browser-plugin-wasm' },
   { scope: 'js-core', description: '@datadog/js-core' },
   { scope: 'extension', description: 'Browser SDK developer extension' },

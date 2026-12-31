@@ -334,6 +334,27 @@ describe('view lifecycle', () => {
         })
       )
     })
+
+    it('should use the current view url for the new view', () => {
+      const { getViewCreateCount, getViewCreate, startView } = viewTest
+      startView({ url: 'https://shop.example/checkouts/cn/abc' })
+
+      expireSession(lifeCycle)
+      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+
+      expect(getViewCreate(getViewCreateCount() - 1).url).toBe('https://shop.example/checkouts/cn/abc')
+    })
+
+    it('should not use the current view url for the new view once the location changed', () => {
+      const { getViewCreateCount, getViewCreate, startView } = viewTest
+      startView({ url: '/foo?q=a' })
+      changeLocation('/foo?q=b')
+
+      expireSession(lifeCycle)
+      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+
+      expect(getViewCreate(getViewCreateCount() - 1).url).toBeUndefined()
+    })
   })
 
   describe('session keep alive', () => {
@@ -1345,9 +1366,10 @@ describe('view event count', () => {
     viewTest = setupViewTest({ lifeCycle, initialLocation: 'http://foo.com' })
     const { getViewUpdate, getViewUpdateCount } = viewTest
 
-    lifeCycle.subscribe(LifeCycleEventType.VIEW_ENDED, () => {
+    const subscription = lifeCycle.subscribe(LifeCycleEventType.VIEW_ENDED, () => {
       lifeCycle.notify(LifeCycleEventType.RUM_EVENT_COLLECTED, createFakeActionEvent())
     })
+    registerCleanupTask(() => subscription.unsubscribe())
 
     viewTest.changeLocation('/bar')
 

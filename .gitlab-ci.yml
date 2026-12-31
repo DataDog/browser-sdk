@@ -1,7 +1,7 @@
 variables:
-  CURRENT_STAGING: staging-51
+  CURRENT_STAGING: staging-53
   APP: 'browser-sdk'
-  CURRENT_CI_IMAGE: 137
+  CURRENT_CI_IMAGE: 140
   BUILD_STABLE_REGISTRY: 'registry.ddbuild.io'
   CI_IMAGE: '$BUILD_STABLE_REGISTRY/ci/$APP:$CURRENT_CI_IMAGE'
   GIT_REPOSITORY: 'git@github.com:DataDog/browser-sdk.git'
@@ -106,9 +106,9 @@ stages:
     refs:
       - schedules
     variables:
-      # Release commits: `vX.Y.Z` (legacy release script) or `chore(release): vX.Y.Z` (release-please)
+      # Release commits (`chore(release): vX.Y.Z`, created by release-please)
       # Quoted: the `: ` in the pattern would otherwise make YAML parse this item as a mapping.
-      - '$CI_COMMIT_TITLE =~ /^(v[0-9.]+|chore\(release\): v[0-9.]+)/'
+      - '$CI_COMMIT_TITLE =~ /^chore\(release\): v[0-9.]+/'
 
 .tags:
   only:
@@ -264,8 +264,8 @@ e2e:
     - yarn build:apps
     # Browsers are pre-installed in the CI image. If playwright (current or pinned 1.40.1)
     # is upgraded without rebuilding the image, this job will crash — rebuild the image to fix it.
-    # Shopify is excluded here: it only runs on a schedule (see e2e-shopify-scheduled)
-    - FORCE_COLOR=1 PW_BROWSER=$BROWSER node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=$BROWSER --grep-invert "shopify"
+    # Shopify is excluded here: the live-store test only runs on a schedule (see e2e-shopify-scheduled)
+    - FORCE_COLOR=1 PW_BROWSER=$BROWSER node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=$BROWSER --grep-invert "@shopify-live"
 
 rum-fit-tests:
   stage: test
@@ -302,6 +302,16 @@ check-node-version:
   script:
     - yarn
     - node scripts/check-node-version.ts
+
+check-npm-packages:
+  extends:
+    - .base-configuration
+    - .test-allowed-branches
+  interruptible: true
+  # No `yarn` install: the script only uses Node.js built-in modules, so skip the yarn cache
+  cache: []
+  script:
+    - node scripts/release/check-npm-packages.ts
 
 check-release:
   extends:
@@ -721,7 +731,7 @@ e2e-shopify-scheduled:
     - yarn
     - yarn build
     - yarn build:apps
-    - FORCE_COLOR=1 PW_BROWSER=chromium node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=chromium -g "shopify"
+    - FORCE_COLOR=1 PW_BROWSER=chromium node ./scripts/test/run-with-test-optimization.ts yarn test:e2e --project=chromium -g "@shopify-live"
 
 e2e-shopify-scheduled-failure:
   extends: .prepare_notification

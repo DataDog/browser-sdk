@@ -8,6 +8,35 @@ Releases up to v7.19.0 used [gitmoji](https://gitmoji.dev/) prefixes instead: ðŸ
 
 ---
 
+## [7.22.0](https://github.com/DataDog/browser-sdk/compare/v7.21.0...v7.22.0) (2026-12-14)
+
+
+### Features
+
+* **rum:** Remove experimental flag from setViewLoadingTime ([#5410](https://github.com/DataDog/browser-sdk/issues/5410)) ([2405501](https://github.com/DataDog/browser-sdk/commit/240550160707698cfea03f1535f8452abdc91d4a))
+* **shopify:** Share the storefront session in the app pixel ([#5328](https://github.com/DataDog/browser-sdk/issues/5328)) ([65443b0](https://github.com/DataDog/browser-sdk/commit/65443b0520debec445ced3656601ea4651dff2d5))
+
+
+### Performance Improvements
+
+* **worker:** Replace inlined pako with fflate ([#5413](https://github.com/DataDog/browser-sdk/issues/5413)) ([a8f1404](https://github.com/DataDog/browser-sdk/commit/a8f14042e419dabacb288f738c373831a93129eb))
+
+
+### Documentation
+
+* **rum:** add early collection bundle to the CDN bundles table ([#5402](https://github.com/DataDog/browser-sdk/issues/5402)) ([cc9d2a4](https://github.com/DataDog/browser-sdk/commit/cc9d2a40eeff89f9cf3cd4398b227bfd3e24cabf))
+
+
+### Internal Changes
+
+* **deps:** update all non-major dependencies ([#5384](https://github.com/DataDog/browser-sdk/issues/5384)) ([7f6809c](https://github.com/DataDog/browser-sdk/commit/7f6809c13a5ff19fa0b063552a3546f3cd1b2d6c))
+* **deps:** update dependency puppeteer to v26 ([#5414](https://github.com/DataDog/browser-sdk/issues/5414)) ([d13259a](https://github.com/DataDog/browser-sdk/commit/d13259a6539e403747c3ed6b832a0c992ffe9bcf))
+* **logs:** Split the event collection out of startLogs ([#5320](https://github.com/DataDog/browser-sdk/issues/5320)) ([ab515c4](https://github.com/DataDog/browser-sdk/commit/ab515c40ed6152960d0ab0546429e51e6fbd2ac1))
+* **release:** Replace the npm token script with a trusted publisher setup ([#5399](https://github.com/DataDog/browser-sdk/issues/5399)) ([b685515](https://github.com/DataDog/browser-sdk/commit/b6855156f639346e331015942ba737b44270574d))
+* **scripts:** Move the fetch helpers out of executionUtils ([#5398](https://github.com/DataDog/browser-sdk/issues/5398)) ([7991f83](https://github.com/DataDog/browser-sdk/commit/7991f8354d78c5d0210ecc30967aba56b2e18da8))
+* **scripts:** Report unit and e2e tests to Datadog with dd-trace ([#5411](https://github.com/DataDog/browser-sdk/issues/5411)) ([62b6c58](https://github.com/DataDog/browser-sdk/commit/62b6c58f3b06616ae50792d7f1eccfa65f8be442))
+* **test:** Remove the Jasmine compatibility shim and dependencies ([#5302](https://github.com/DataDog/browser-sdk/issues/5302)) ([72d728b](https://github.com/DataDog/browser-sdk/commit/72d728b6d42a4cfc0fa1dee4a752ef2836ecf0ff))
+
 ## [7.21.0](https://github.com/DataDog/browser-sdk/compare/v7.20.0...v7.21.0) (2026-12-11)
 
 

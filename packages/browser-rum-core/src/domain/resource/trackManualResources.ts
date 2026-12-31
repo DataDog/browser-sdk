@@ -44,9 +44,28 @@ export interface ResourceOptions extends ResourceOptionsBase {
    * HTTP method
    */
   method?: string
+
+  /**
+   * Include the resource in the page activity until it stops, like a fetch or XHR request.
+   *
+   * A click action that is in progress when the resource starts lasts until the resource stops, up to 10 seconds, and
+   * is not reported as a dead click. To get this, start the resource in the click handler, before any asynchronous
+   * step.
+   *
+   * A view loading time that is being computed when the resource starts includes the resource. If the resource does
+   * not stop before that view ends, the SDK computes no loading time for that view.
+   *
+   * See [How page activity is calculated](https://docs.datadoghq.com/real_user_monitoring/browser/monitoring_page_performance/#how-page-activity-is-calculated) for further information.
+   *
+   * @default false
+   */
+  includeInActivity?: boolean
 }
 
 export interface ResourceStopOptions extends ResourceOptionsBase {
+  /** Error to report alongside the stopped resource. */
+  error?: unknown
+
   /**
    * Resource type
    */
@@ -63,7 +82,14 @@ export interface ResourceStopOptions extends ResourceOptionsBase {
   size?: number
 }
 
-export interface ManualResourceData extends ResourceOptionsBase {
+/** Details returned when a manually tracked resource is stopped. */
+export interface ResourceStopResult {
+  url: string
+  method?: string
+  statusCode?: number
+}
+
+export interface ManualResourceData extends Pick<ResourceOptionsBase, 'context' | 'tracing'> {
   url: string
   type?: ResourceType
   method?: string
@@ -73,13 +99,28 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
   function startManualResource(url: string, options: ResourceOptions = {}, startClocks = clocksNow()) {
     const lookupKey = options.resourceKey ?? url
 
-    resourceTracker.start(lookupKey, startClocks, {
-      url,
-      ...options,
+    const { id } = resourceTracker.start(
+      lookupKey,
+      startClocks,
+      { url, type: options.type, method: options.method, context: options.context, tracing: options.tracing },
+      { onEnd: notifyManualResourceEnded }
+    )
+
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, {
+      id,
+      includeInActivity: !!options.includeInActivity,
     })
   }
 
-  function stopManualResource(url: string, options: ResourceStopOptions = {}, stopClocks = clocksNow()) {
+  function notifyManualResourceEnded(id: string) {
+    lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id })
+  }
+
+  function stopManualResource(
+    url: string,
+    options: ResourceStopOptions = {},
+    stopClocks = clocksNow()
+  ): ResourceStopResult | undefined {
     const lookupKey = options.resourceKey ?? url
 
     const stopped = resourceTracker.stop(lookupKey, stopClocks, {
@@ -96,13 +137,14 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
 
     const { tracing } = stopped
 
+    const sanitizedUrl = sanitizeIfLongDataUrl(stopped.url)
     const rawRumEvent: RawRumResourceEvent = {
       date: stopped.startClocks.timeStamp,
       type: RumEventType.RESOURCE,
       resource: {
         id: stopped.id,
         type: stopped.type || ResourceTypeEnum.OTHER,
-        url: sanitizeIfLongDataUrl(stopped.url),
+        url: sanitizedUrl,
         duration: toServerDuration(duration),
         method: stopped.method,
         status_code: options.statusCode,
@@ -122,6 +164,12 @@ export function trackManualResources(lifeCycle: LifeCycle, resourceTracker: Even
       duration,
       domainContext: { isManual: true },
     })
+
+    return {
+      url: sanitizedUrl,
+      method: stopped.method,
+      statusCode: options.statusCode,
+    }
   }
 
   return {

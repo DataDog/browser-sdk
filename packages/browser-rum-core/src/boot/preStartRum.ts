@@ -33,6 +33,7 @@ import {
   TelemetryService,
   startTelemetrySessionContext,
   addTelemetryDebug,
+  addTelemetryError,
   isAllowedTrackingOrigins,
   isThenable,
 } from '@datadog/browser-core'
@@ -67,7 +68,13 @@ export type DoStartRum = (
 ) => StartRumResult
 
 export function createPreStartStrategy(
-  { ignoreInitIfSyntheticsWillInjectRum = true, startDeflateWorker, sdkName, createSessionStore }: RumPublicApiOptions,
+  {
+    ignoreInitIfSyntheticsWillInjectRum = true,
+    startDeflateWorker,
+    sdkName,
+    createSessionStore,
+    trackSessionActivity,
+  }: RumPublicApiOptions,
   trackingConsentState: TrackingConsentState,
   doStartRum: DoStartRum
 ): Strategy {
@@ -275,7 +282,12 @@ export function createPreStartStrategy(
         // untraced, and the sampling decision could not be propagated to the backend.
         onSessionManagerReady(startSessionManagerStub())
       } else {
-        void mockable(startSessionManager)(configuration, trackingConsentState, createSessionStore)
+        void mockable(startSessionManager)(
+          configuration,
+          trackingConsentState,
+          createSessionStore,
+          trackSessionActivity
+        )
           .then((newSessionManager) => {
             if (newSessionManager) {
               onSessionManagerReady(newSessionManager)
@@ -353,6 +365,7 @@ export function createPreStartStrategy(
       callPluginsOnRumStart([plugin], {
         addEvent: startRumResult.addEvent,
         addError: startRumResult.addError,
+        startBatch: startRumResult.startBatch,
         sessionManager: startRumResult.sessionManager,
       })
     )
@@ -362,14 +375,16 @@ export function createPreStartStrategy(
     name: string,
     stepType: 'start' | 'end',
     options?: OperationOptions,
-    failureReason?: FailureReason
+    failureReason?: FailureReason,
+    startClocks = clocksNow()
   ) => {
     bufferApiCalls.notify((startRumResult) =>
       startRumResult.addOperationStepVital(
         sanitize(name)!,
         stepType,
         sanitize(options) as OperationOptions,
-        sanitize(failureReason) as FailureReason | undefined
+        sanitize(failureReason) as FailureReason | undefined,
+        startClocks
       )
     )
   }
@@ -402,6 +417,8 @@ export function createPreStartStrategy(
         registerEventCollectedHook: hooks.eventCollected.register,
         isTrackingConsentGranted: trackingConsentState.isGranted,
         registerCallQueue,
+        addTelemetryDebug,
+        addTelemetryError: (error, context) => addTelemetryError(error, context, { skipScrubbing: true }),
       }
       const shouldContinue = callPluginsOnInit(initConfiguration.plugins, onInitOptions)
 
@@ -549,8 +566,7 @@ export function createPreStartStrategy(
     },
 
     stopResource(url, options) {
-      const stopClocks = clocksNow()
-      bufferApiCalls.notify((startRumResult) => startRumResult.stopResource(url, options, stopClocks))
+      bufferApiCalls.notify((startRumResult) => startRumResult.stopResource(url, options))
     },
 
     addError(providedError) {

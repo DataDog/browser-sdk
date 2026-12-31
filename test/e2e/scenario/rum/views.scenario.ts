@@ -51,6 +51,20 @@ test.describe('rum views', () => {
       }
     })
 
+  createTest('reports webdriver automation on view events when the browser is automated')
+    .withRum()
+    .run(async ({ flushEvents, intakeRegistry }) => {
+      test.skip(
+        test.info().project.name === 'firefox-pinned',
+        'Firefox driven by Playwright 1.40 does not set navigator.webdriver'
+      )
+
+      await flushEvents()
+      const viewEvent = intakeRegistry.rumViewEvents[0]
+      expect(viewEvent).toBeDefined()
+      expect(viewEvent.session.has_webdriver_automation).toBe(true)
+    })
+
   test.describe('loading time', () => {
     // Simple spinner to test dom mutations.
     const SPINNER = html`

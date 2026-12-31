@@ -9,7 +9,7 @@ import { serializeHtml } from '../test/serializeHtml.specHelper'
 import { createRecordingScopeForTesting } from '../test/recordingScope.specHelper'
 import { SerializationKind } from './serializationTransaction'
 
-describe('serializeNode for DOM nodes', { timeout: 10000 }, () => {
+describe('serializeNode for DOM nodes', () => {
   describe('for #cdata-section nodes', () => {
     it('serializes the node', async () => {
       const record = await serializeHtml('<div></div>', {

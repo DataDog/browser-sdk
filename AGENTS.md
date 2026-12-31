@@ -46,7 +46,7 @@ yarn lint
 yarn format
 ```
 
-Before running E2E or performance tests, or when a test passes locally but fails in CI, read the `running-tests` skill (`.claude/skills/running-tests/SKILL.md`). It also covers compatibility checks, BrowserStack, and pinned browsers.
+Before running E2E or performance tests, or when a test passes locally but fails in CI, read the `running-tests` skill (`.agents/skills/running-tests/SKILL.md`). It also covers compatibility checks, BrowserStack, and pinned browsers.
 
 ## Monorepo Structure
 
@@ -78,8 +78,7 @@ test/
 ├── apps/            # Test apps for E2E and performance testing
 ├── e2e/             # Playwright E2E test scenarios
 ├── performance/     # Performance benchmarking tests
-├── unit/            # Karma configuration for BrowserStack unit tests
-└── unit-vitest/     # Vitest unit test configuration (Jasmine compatibility shim)
+└── unit/            # Vitest unit test configuration
 
 scripts/             # Build, deploy, release automation
 ```
@@ -95,6 +94,10 @@ For deeper context, see:
 - `docs/TESTING.md` — local testing strategies, debugging flaky tests
 - `scripts/AGENTS.md` — writing and organizing scripts in this codebase
 - `test/e2e/AGENTS.md` — E2E test writing guide (createTest builder, IntakeRegistry, patterns)
+
+## Skills
+
+Task-specific instructions live in `.agents/skills/<name>/SKILL.md` (`.claude/skills` is a symlink to that directory, for Claude Code). If your agent does not load them automatically, list that directory at the start of a task, and read each skill whose `description` matches the task.
 
 ## Critical Patterns
 
@@ -131,4 +134,4 @@ To test with specific config options (e.g. `forwardErrorsToLogs: true`), just ed
 
 - Branch naming: `<username>/<JIRA-KEY>-<feature>` (e.g., `john.doe/RUM-123-fix-session-bug`), or `<username>/<feature>` without a ticket
 - Always branch from `main` unless explicitly decided otherwise
-- Commit messages and PR titles follow Conventional Commits with a mandatory scope, e.g. `feat(rum): Add view name API` (CI checks PR titles). Never put a Jira key in the title: add a `Refs: RUM-123` line to the PR description instead. Before committing or opening a PR, read the `writing-commits-and-prs` skill (`.claude/skills/writing-commits-and-prs/SKILL.md`): type and scope choice, signing, PR template, PR description style.
+- Commit messages and PR titles follow Conventional Commits with a mandatory scope, e.g. `feat(rum): Add view name API` (CI checks PR titles). Never put a Jira key in the title: add a `Refs: RUM-123` line to the PR description instead. Before committing or opening a PR, read the `writing-commits-and-prs` skill (`.agents/skills/writing-commits-and-prs/SKILL.md`): type and scope choice, signing, PR template, PR description style.

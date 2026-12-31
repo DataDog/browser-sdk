@@ -20,11 +20,13 @@
       "@datadog/browser-core": ["./packages/browser-core/src"],
 
       "@datadog/browser-logs": ["./packages/browser-logs/src/entries/main"],
+      "@datadog/browser-logs/internal": ["./packages/browser-logs/src/entries/internal"],
 
       "@datadog/browser-rum-core": ["./packages/browser-rum-core/src"],
 
       "@datadog/browser-rum": ["./packages/browser-rum/src/entries/main"],
       "@datadog/browser-rum/internal": ["./packages/browser-rum/src/entries/internal"],
+      "@datadog/browser-rum/internal-boot": ["./packages/browser-rum/src/entries/internalBoot"],
       "@datadog/browser-rum/internal-synthetics": ["./packages/browser-rum/src/entries/internalSynthetics"],
 
       "@datadog/browser-rum-slim": ["./packages/browser-rum-slim/src/entries/main"],
@@ -51,6 +53,7 @@
 
       "@datadog/browser-debugger": ["./packages/browser-debugger/src/entries/main"],
 
+      "@datadog/browser-plugin-logs": ["./packages/browser-plugin-logs/src/entries/main"],
       "@datadog/browser-plugin-wasm": ["./packages/browser-plugin-wasm/src"],
 
       "@datadog/js-core/assembly": ["./packages/js-core/src/entries/assembly"],

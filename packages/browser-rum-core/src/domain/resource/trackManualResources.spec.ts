@@ -1,12 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
 import type { Duration, ServerDuration } from '@datadog/js-core/time'
 import { ResourceType } from '@datadog/browser-core'
 import type { Clock } from '@datadog/browser-core/test'
-import { mockClock } from '@datadog/browser-core/test'
+import { mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import { collectAndValidateRawRumEvents } from '../../../test'
 import type { RawRumResourceEvent, RawRumEvent } from '../../rawRumEvent.types'
 import { RumEventType } from '../../rawRumEvent.types'
-import { type RawRumEventCollectedData, LifeCycle } from '../lifeCycle'
+import { type RawRumEventCollectedData, LifeCycle, LifeCycleEventType } from '../lifeCycle'
 import { startEventTracker } from '../eventTracker'
 import type { ManualResourceData } from './trackManualResources'
 import { trackManualResources } from './trackManualResources'
@@ -26,6 +27,9 @@ describe('trackManualResources', () => {
     const manualResources = trackManualResources(lifeCycle, resourceTracker)
     startResource = manualResources.startResource
     stopResource = manualResources.stopResource
+    registerCleanupTask(() => {
+      resourceTracker.stopAll()
+    })
 
     rawRumEvents = collectAndValidateRawRumEvents(lifeCycle)
   })
@@ -213,6 +217,48 @@ describe('trackManualResources', () => {
     })
   })
 
+  describe('start and end notifications', () => {
+    const URL = 'https://api.example.com/data'
+    let startedSpy: Mock
+    let endedSpy: Mock
+
+    beforeEach(() => {
+      startedSpy = vi.fn()
+      endedSpy = vi.fn()
+      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_STARTED, startedSpy)
+      lifeCycle.subscribe(LifeCycleEventType.MANUAL_RESOURCE_ENDED, endedSpy)
+    })
+
+    it('should notify the start and end of the resource when it is included in the activity', () => {
+      startResource(URL, { includeInActivity: true })
+      stopResource(URL)
+
+      const resourceId = (rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.id
+      expect(startedSpy).toHaveBeenCalledExactlyOnceWith({ id: resourceId, includeInActivity: true })
+      expect(endedSpy).toHaveBeenCalledExactlyOnceWith({ id: resourceId })
+    })
+
+    it('should notify the end of the replaced resource when a resource starts with the same key', () => {
+      startResource(URL)
+      const replacedId = startedSpy.mock.lastCall![0].id
+
+      startResource(URL)
+
+      expect(endedSpy).toHaveBeenCalledExactlyOnceWith({ id: replacedId })
+    })
+
+    ;[undefined, false].forEach((includeInActivity) => {
+      it(`should notify the start and end of the resource when includeInActivity is ${String(includeInActivity)}`, () => {
+        startResource(URL, { includeInActivity })
+        stopResource(URL)
+
+        const resourceId = (rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.id
+        expect(startedSpy).toHaveBeenCalledExactlyOnceWith({ id: resourceId, includeInActivity: false })
+        expect(endedSpy).toHaveBeenCalledExactlyOnceWith({ id: resourceId })
+      })
+    })
+  })
+
   describe('invalid URL handling', () => {
     it('should handle stopping with undefined URL but valid resourceKey', () => {
       startResource('https://api.example.com/data', { resourceKey: 'key1' })
@@ -221,5 +267,14 @@ describe('trackManualResources', () => {
       expect(rawRumEvents).toHaveLength(1)
       expect((rawRumEvents[0].rawRumEvent as RawRumResourceEvent).resource.url).toBe('https://api.example.com/data')
     })
+  })
+
+  it('should return the stopped resource URL, method, and status', () => {
+    const url = 'https://api.example.com/data'
+    startResource(url, { resourceKey: 'save-42', method: 'POST' })
+
+    const resource = stopResource('https://different.example.com', { resourceKey: 'save-42', statusCode: 503 })
+
+    expect(resource).toEqual({ url, method: 'POST', statusCode: 503 })
   })
 })

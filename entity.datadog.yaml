@@ -26,6 +26,7 @@ datadog:
         - 'packages/browser-core/**'
         - 'packages/browser-debugger/**'
         - 'packages/browser-early-collection/**'
+        - 'packages/browser-plugin-logs/**'
         - 'packages/browser-plugin-wasm/**'
         - 'packages/browser-rum*/**'
         - 'packages/browser-worker/**'

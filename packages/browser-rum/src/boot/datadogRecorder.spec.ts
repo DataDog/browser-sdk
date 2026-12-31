@@ -14,18 +14,29 @@ import {
   mockRequestIdleCallback,
   mockEventBridge,
   registerCleanupTask,
+  replaceMockable,
   createSessionManagerMock,
   MOCK_SESSION_ID,
 } from '@datadog/browser-core/test'
 import type { ViewEndedEvent } from '../../../browser-rum-core/src/domain/view/trackViews'
 import { appendElement, mockRumConfiguration } from '../../../browser-rum-core/test'
 
-import { recordsPerFullSnapshot, readReplayPayload, skipIfOffscreenCanvasIsNotSupported } from '../../test'
+import {
+  createInPageWorker,
+  recordsPerFullSnapshot,
+  readReplayPayload,
+  skipIfOffscreenCanvasIsNotSupported,
+} from '../../test'
 import type { ReplayPayload, ResourcePayload } from '../domain/segmentCollection'
 import { setSegmentBytesLimit } from '../domain/segmentCollection'
 
 import { RecordType } from '../types'
-import { createDeflateEncoder, resetDeflateWorkerState, startDeflateWorker } from '../domain/deflate'
+import {
+  createDeflateEncoder,
+  createDeflateWorker,
+  resetDeflateWorkerState,
+  startDeflateWorker,
+} from '../domain/deflate'
 import { startRecording } from './datadogRecorder'
 
 const VIEW_TIMESTAMP = 1 as TimeStamp
@@ -43,6 +54,8 @@ describe('startRecording', () => {
     resourceHttpRequest?: HttpRequest<ResourcePayload>
   ) {
     const configuration = mockRumConfiguration({ defaultPrivacyLevel: DefaultPrivacyLevel.ALLOW, ...configOverrides })
+    // Used for both the deflate and the canvas workers
+    replaceMockable(createDeflateWorker, createInPageWorker)
     const worker = startDeflateWorker(configuration, 'Session Replay', noop)
 
     requestSendSpy = vi.fn()

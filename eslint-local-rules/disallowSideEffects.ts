@@ -43,6 +43,8 @@ const pathsWithSideEffect = new Set([
   `${packagesRoot}/browser-rum-slim/src/entries/main.ts`,
   `${packagesRoot}/browser-rum-shopify/src/entries/main.ts`,
   `${packagesRoot}/browser-debugger/src/entries/main.ts`,
+  `${packagesRoot}/browser-plugin-logs/src/entries/main.ts`,
+  `${packagesRoot}/browser-plugin-logs/src/logsPlugin.ts`,
 ])
 
 // Those packages are known to have no side effects when evaluated
@@ -57,6 +59,7 @@ const packagesWithoutSideEffect = new Set([
   '@datadog/js-core/dom',
   '@datadog/browser-core',
   '@datadog/browser-rum-core',
+  '@datadog/browser-logs/internal',
   '@datadog/browser-rum-react/internal',
   'react',
   'react-router-dom',
