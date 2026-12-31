@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { createNewEvent, registerCleanupTask } from '@datadog/browser-core/test'
+import { createNewEvent, mockClock, registerCleanupTask } from '@datadog/browser-core/test'
 import { RecordType } from '../../../types'
+import type { VisualViewportRecord } from '../../../types'
 import type { EmitRecordCallback } from '../record.types'
 import { takeFullSnapshotForTesting } from '../test/serialization.specHelper'
 import { createRecordingScopeForTesting } from '../test/recordingScope.specHelper'
-import { trackVisualViewportResize } from './trackViewportResize'
+import { trackVisualViewportResize, VISUAL_VIEWPORT_OBSERVER_THRESHOLD } from './trackViewportResize'
 import type { Tracker } from './tracker.types'
 
 describe('trackViewportResize', () => {
@@ -61,6 +62,22 @@ describe('trackViewportResize', () => {
         width: expect.any(Number),
       },
     })
+  })
+
+  it('should collect the latest visual viewport when it changes during the throttle window', () => {
+    const clock = mockClock()
+    const pageTopSpy = vi.spyOn(visualViewport!, 'pageTop', 'get')
+
+    pageTopSpy.mockReturnValue(10)
+    visualViewport!.dispatchEvent(createNewEvent('scroll'))
+    pageTopSpy.mockReturnValue(20)
+    visualViewport!.dispatchEvent(createNewEvent('scroll'))
+    pageTopSpy.mockReturnValue(30)
+    visualViewport!.dispatchEvent(createNewEvent('scroll'))
+    clock.tick(VISUAL_VIEWPORT_OBSERVER_THRESHOLD)
+
+    const pageTops = emitRecordCallback.mock.calls.map(([record]) => (record as VisualViewportRecord).data.pageTop)
+    expect(pageTops).toEqual([10, 30])
   })
 })
 

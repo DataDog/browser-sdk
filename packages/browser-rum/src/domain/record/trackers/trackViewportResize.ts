@@ -10,7 +10,7 @@ import { assembleIncrementalSnapshot } from '../assembly'
 import type { EmitRecordCallback } from '../record.types'
 import type { Tracker } from './tracker.types'
 
-const VISUAL_VIEWPORT_OBSERVER_THRESHOLD = 200
+export const VISUAL_VIEWPORT_OBSERVER_THRESHOLD = 200
 
 export function trackViewportResize(emitRecord: EmitRecordCallback<BrowserIncrementalSnapshotRecord>): Tracker {
   const viewportResizeSubscription = initViewportObservable().subscribe((data: ViewportDimension) => {
@@ -30,19 +30,13 @@ export function trackVisualViewportResize(emitRecord: EmitRecordCallback<VisualV
   if (!visualViewport || !('addEventListener' in visualViewport)) {
     return { stop: noop }
   }
-  const { throttled: updateDimension, cancel: cancelThrottle } = throttle(
-    () => {
-      emitRecord({
-        data: getVisualViewport(visualViewport),
-        type: RecordType.VisualViewport,
-        timestamp: timeStampNow(),
-      })
-    },
-    VISUAL_VIEWPORT_OBSERVER_THRESHOLD,
-    {
-      trailing: false,
-    }
-  )
+  const { throttled: updateDimension, cancel: cancelThrottle } = throttle(() => {
+    emitRecord({
+      data: getVisualViewport(visualViewport),
+      type: RecordType.VisualViewport,
+      timestamp: timeStampNow(),
+    })
+  }, VISUAL_VIEWPORT_OBSERVER_THRESHOLD)
   const { stop: removeListener } = addEventListeners(
     visualViewport,
     [DOM_EVENT.RESIZE, DOM_EVENT.SCROLL],
