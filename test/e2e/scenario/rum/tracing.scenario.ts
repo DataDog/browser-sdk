@@ -77,8 +77,8 @@ test.describe('tracing', () => {
     })
     .run(async ({ intakeRegistry, flushEvents, page }) => {
       await page.evaluate(() => {
-        window.DD_RUM!.setUser({ id: 'p1745' })
-        window.DD_RUM!.setAccount({ id: 'c9wpq8xrvd9t' })
+        window.DD_RUM!.setUserInfo({ id: 'p1745' })
+        window.DD_RUM!.setAccountInfo({ id: 'c9wpq8xrvd9t' })
       })
       const rawHeaders = await page.evaluate(() =>
         window

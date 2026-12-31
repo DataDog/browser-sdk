@@ -203,7 +203,7 @@ test.describe('remote configuration', () => {
       `)
       .run(async ({ page }) => {
         await waitForRemoteConfigurationToBeAppliedSync(page)
-        const user = await page.evaluate(() => window.DD_RUM!.getUser())
+        const user = await page.evaluate(() => window.DD_RUM!.getUserInfo())
         expect(user.id).toBe('my-user-id')
       })
 
@@ -459,7 +459,7 @@ test.describe('remote configuration', () => {
         </script>
       `)
       .run(async ({ page }) => {
-        const user = await page.evaluate(() => window.DD_RUM!.getUser())
+        const user = await page.evaluate(() => window.DD_RUM!.getUserInfo())
         expect(user.id).toBe('my-user-id')
       })
 
