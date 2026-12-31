@@ -79,10 +79,10 @@ export function InfosTab() {
     return null
   }
 
-  const sessionId = infos.cookie?.id
-  const { cookies = [], activeCookieKey } = infos
-  const displayedCookie =
-    cookies.find(({ key }) => key === selectedCookieKey) ?? cookies.find(({ key }) => key === activeCookieKey)
+  const { cookies = [] } = infos
+  const activeCookie = cookies.at(0)
+  const sessionId = activeCookie?.state.id
+  const displayedCookie = cookies.find(({ key }) => key === selectedCookieKey) ?? activeCookie
   const cookie = displayedCookie?.state
   const { rumTrackingType, logsTrackingType } = computeTrackingTypes(cookie, infos)
 
@@ -103,7 +103,7 @@ export function InfosTab() {
                     label: formatSessionCookieLabel(item, cookies, getSdkSessionIds(infos)),
                   }))}
                   value={displayedCookie.key}
-                  onChange={(key) => setSelectedCookieKey(key && key !== activeCookieKey ? key : undefined)}
+                  onChange={(key) => setSelectedCookieKey(key && key !== activeCookie?.key ? key : undefined)}
                 />
               )}
               <Entry name="Id" value={cookie.id} />

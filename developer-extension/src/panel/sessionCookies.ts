@@ -1,19 +1,10 @@
-export interface SessionCookieState {
-  id?: string
-  created?: string
-  expire?: string
-  isExpired?: '1'
-  logs?: string
-  rum?: string
-  forcedReplay?: '1'
-  c?: string
-}
+import type { SessionState } from '@datadog/browser-core'
 
 export interface SessionCookie {
   /** Identifies the cookie across refreshes, even if several cookies have the same name */
   key: string
   name: string
-  state: SessionCookieState
+  state: SessionState
   isExpired: boolean
 }
 
@@ -33,7 +24,7 @@ export function parseSessionCookies(documentCookie: string): SessionCookie[] {
     cookies
       .filter(({ name, value }) => name === sessionCookieName && value)
       .map(({ name, value }) => {
-        const state = Object.fromEntries(value.split('&').map((entry) => entry.split('='))) as SessionCookieState
+        const state = Object.fromEntries(value.split('&').map((entry) => entry.split('='))) as SessionState
         const nameAndOptions = `${name}:${state.c ?? ''}`
         const index = seenCookies.get(nameAndOptions) ?? 0
         seenCookies.set(nameAndOptions, index + 1)
@@ -47,25 +38,21 @@ export function parseSessionCookies(documentCookie: string): SessionCookie[] {
   )
 }
 
-export interface SdkSessionIds {
-  rum: string | undefined
-  logs: string | undefined
+interface SdkSessionIds {
+  rum?: string
+  logs?: string
 }
 
 /**
- * Returns the cookie of the session used by the SDK. If the SDK has no session (not started, expired
- * or sampled out), returns the most recently extended cookie that is not expired.
+ * Puts the active cookie first: the cookie of the session used by the SDK. If the SDK has no session
+ * (not started, expired or sampled out), it is the most recently extended cookie that is not expired.
  */
-export function findActiveSessionCookie(
-  cookies: SessionCookie[],
-  sdkSessionIds: SdkSessionIds
-): SessionCookie | undefined {
-  return (
+export function sortSessionCookies(cookies: SessionCookie[], sdkSessionIds: SdkSessionIds): SessionCookie[] {
+  const activeCookie =
     findCookieBySessionId(cookies, sdkSessionIds.rum) ??
     findCookieBySessionId(cookies, sdkSessionIds.logs) ??
-    sortByLatestExpire(cookies).find(({ isExpired }) => !isExpired) ??
-    cookies[0]
-  )
+    sortByLatestExpire(cookies).find(({ isExpired }) => !isExpired)
+  return activeCookie ? [activeCookie, ...cookies.filter((cookie) => cookie !== activeCookie)] : cookies
 }
 
 /**

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { RumInternalContext } from '@datadog/browser-core'
+import type { RumInternalContext, SessionState } from '@datadog/browser-core'
 import type { Context } from '@datadog/js-core/util'
-import type { LogsInitConfiguration } from '@datadog/browser-logs'
+import type { InternalContext as LogsInternalContext, LogsInitConfiguration } from '@datadog/browser-logs'
 import type { RumInitConfiguration } from '@datadog/browser-rum'
 import { createLogger } from '../../common/logger'
 import { evalInWindow } from '../evalInWindow'
-import type { SdkSessionIds, SessionCookie, SessionCookieState } from '../sessionCookies'
-import { findActiveSessionCookie, parseSessionCookies } from '../sessionCookies'
+import type { SessionCookie } from '../sessionCookies'
+import { parseSessionCookies, sortSessionCookies } from '../sessionCookies'
 import { computeLogsTrackingType, computeRumTrackingType } from '../sampler'
 
 const logger = createLogger('useSdkInfos')
@@ -24,13 +24,12 @@ export interface SdkInfos {
   logs?: {
     version?: string
     config?: LogsInitConfiguration
-    internalContext?: { session_id?: string }
+    internalContext?: LogsInternalContext
     globalContext?: Context
     user: Context
   }
+  /** The first one is the active cookie */
   cookies?: SessionCookie[]
-  activeCookieKey?: string
-  cookie?: SessionCookieState
   rumTrackingType?: string
   logsTrackingType?: string
 }
@@ -103,24 +102,21 @@ async function getInfos(): Promise<SdkInfos> {
   }
 
   const { rum, logs, sessionCookies } = raw
-  const cookies = parseSessionCookies(sessionCookies)
-  const activeCookie = findActiveSessionCookie(cookies, getSdkSessionIds({ rum, logs }))
+  const cookies = sortSessionCookies(parseSessionCookies(sessionCookies), getSdkSessionIds({ rum, logs }))
   return {
     rum,
     logs,
     cookies,
-    activeCookieKey: activeCookie?.key,
-    cookie: activeCookie?.state,
-    ...computeTrackingTypes(activeCookie?.state, { rum, logs }),
+    ...computeTrackingTypes(cookies[0]?.state, { rum, logs }),
   }
 }
 
-export function getSdkSessionIds({ rum, logs }: Pick<SdkInfos, 'rum' | 'logs'>): SdkSessionIds {
+export function getSdkSessionIds({ rum, logs }: Pick<SdkInfos, 'rum' | 'logs'>) {
   return { rum: rum?.internalContext?.session_id, logs: logs?.internalContext?.session_id }
 }
 
 export function computeTrackingTypes(
-  cookie: SessionCookieState | undefined,
+  cookie: SessionState | undefined,
   { rum, logs }: Pick<SdkInfos, 'rum' | 'logs'>
 ): Pick<SdkInfos, 'rumTrackingType' | 'logsTrackingType'> {
   const sessionId = cookie?.id

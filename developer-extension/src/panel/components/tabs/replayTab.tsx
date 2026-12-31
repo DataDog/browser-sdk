@@ -28,7 +28,7 @@ export function ReplayTab() {
     return <Alert level="error" message="RUM session sampled out." />
   }
 
-  if (rumTrackingType === '2' && infos.cookie?.forcedReplay !== '1') {
+  if (rumTrackingType === '2' && infos.cookies?.[0]?.state.forcedReplay !== '1') {
     return <Alert level="error" message="RUM session plan does not include replay." />
   }
 

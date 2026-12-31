@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findActiveSessionCookie, formatSessionCookieLabel, parseSessionCookies } from './sessionCookies'
+import { formatSessionCookieLabel, parseSessionCookies, sortSessionCookies } from './sessionCookies'
 
 const SOON = Date.now() + 60_000
 const LATER = SOON + 60_000
@@ -34,13 +34,18 @@ describe('parseSessionCookies', () => {
   })
 })
 
-describe('findActiveSessionCookie', () => {
+describe('sortSessionCookies', () => {
   function findActiveState(documentCookie: string, rum?: string, logs?: string) {
-    return findActiveSessionCookie(parseSessionCookies(documentCookie), { rum, logs })?.state
+    return sortSessionCookies(parseSessionCookies(documentCookie), { rum, logs }).at(0)?.state
   }
 
   it('should return undefined when there is no session cookie', () => {
     expect(findActiveState('foo=bar', 'v1')).toBeUndefined()
+  })
+
+  it('should put the active cookie first and keep the other cookies', () => {
+    const cookies = parseSessionCookies('_dd_s=id=v1; _dd_s_v2=id=a&c=0; _dd_s_v2=id=b&c=2')
+    expect(sortSessionCookies(cookies, { rum: 'v1' }).map(({ state }) => state.id)).toEqual(['v1', 'a', 'b'])
   })
 
   it('should return the cookie of the SDK session when there are several cookies', () => {
