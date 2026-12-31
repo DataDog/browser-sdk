@@ -19,6 +19,7 @@ import { readCordonSkip } from './lib/checkCordons.ts'
 export const CHANNELS = ['browser-sdk-deploy', 'rum-browser-sdk-ops']
 export const LIVE_COMMIT_FILE = 'live-canary-commit.txt'
 const NOTIFICATION_TYPE = 'browser-sdk-canary'
+const LIVE_CANARY_TIMEOUT = 30_000
 const LIVE_CANARY_BUNDLE_URL = 'https://www.datadoghq-browser-agent.com/datadog-rum-canary.js'
 
 if (!process.env.NODE_TEST_CONTEXT) {
@@ -80,7 +81,10 @@ function getHeadSha(): string {
  */
 export async function fetchLiveCanarySha(): Promise<string | undefined> {
   try {
-    const bundle = await (await fetchHandlingError(LIVE_CANARY_BUNDLE_URL)).text()
+    const response = await fetchHandlingError(LIVE_CANARY_BUNDLE_URL, {
+      signal: AbortSignal.timeout(LIVE_CANARY_TIMEOUT),
+    })
+    const bundle = await response.text()
     return /"\d+\.\d+\.\d+[^"]*-([0-9a-f]{40})"/.exec(bundle)?.[1]
   } catch (error) {
     printWarning('Failed to read the live canary version:', error)
