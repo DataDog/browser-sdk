@@ -93,7 +93,9 @@ interface DurationVitalData {
 }
 
 export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: PageStateHistory) {
-  const vitalTracker = startEventTracker<DurationVitalData>(lifeCycle)
+  const vitalTracker = startEventTracker<DurationVitalData>(lifeCycle, {
+    onDiscard: (id) => lifeCycle.notify(LifeCycleEventType.DURATION_VITAL_DISCARDED, { id }),
+  })
 
   function isValid(vital: DurationVital) {
     return (
@@ -146,10 +148,15 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
   function stopDurationVital(name: string, options: DurationVitalOptions = {}, stopClocks = clocksNow()) {
     const stopped = vitalTracker.stop(options.vitalKey ?? name, stopClocks, options)
     if (stopped) {
-      addDurationVital({
+      const vital: DurationVital = {
         type: VitalType.DURATION,
         ...stopped,
-      })
+      }
+      if (isValid(vital)) {
+        lifeCycle.notify(LifeCycleEventType.RAW_RUM_EVENT_COLLECTED, processVital(vital))
+      } else {
+        lifeCycle.notify(LifeCycleEventType.DURATION_VITAL_DISCARDED, { id: vital.id })
+      }
     }
   }
 

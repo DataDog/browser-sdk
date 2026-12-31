@@ -255,4 +255,46 @@ describe('trackManualActions', () => {
       expect(actionEvent.action.error?.count).toBe(2)
     })
   })
+
+  describe('ACTION_DISCARDED notifications', () => {
+    it('should notify ACTION_DISCARDED with the previous action id when restarted with the same key', () => {
+      const startedIds: string[] = []
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_STARTED, ({ id }) => startedIds.push(id))
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_DISCARDED, ({ id }) => discardedIds.push(id))
+
+      startAction('checkout')
+      startAction('checkout')
+      stopAction('checkout')
+
+      expect(startedIds).toHaveLength(2)
+      expect(discardedIds).toEqual([startedIds[0]])
+      expect(rawRumEvents).toHaveLength(1)
+      expect((rawRumEvents[0].rawRumEvent as RawRumActionEvent).action.id).toBe(startedIds[1])
+    })
+
+    it('should notify ACTION_DISCARDED when restarted with the same actionKey', () => {
+      const startedIds: string[] = []
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_STARTED, ({ id }) => startedIds.push(id))
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_DISCARDED, ({ id }) => discardedIds.push(id))
+
+      startAction('checkout-v1', { actionKey: 'flow-1' })
+      startAction('checkout-v2', { actionKey: 'flow-1' })
+      stopAction('checkout-v2', { actionKey: 'flow-1' })
+
+      expect(startedIds).toHaveLength(2)
+      expect(discardedIds).toEqual([startedIds[0]])
+    })
+
+    it('should not notify ACTION_DISCARDED for a normally stopped manual action', () => {
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_DISCARDED, ({ id }) => discardedIds.push(id))
+
+      startAction('checkout')
+      stopAction('checkout')
+
+      expect(discardedIds).toEqual([])
+    })
+  })
 })

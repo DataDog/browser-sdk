@@ -197,4 +197,45 @@ describe('eventTracker', () => {
       })
     })
   })
+
+  describe('onDiscard', () => {
+    it('should call onDiscard with the event id when an event is discarded explicitly', () => {
+      const onDiscard = vi.fn()
+      const trackerWithDiscard = startEventTracker(lifeCycle, { onDiscard })
+      registerCleanupTask(() => trackerWithDiscard.stopAll())
+
+      const { id } = trackerWithDiscard.start('key1', clocksNow(), { value: 'data' })
+      trackerWithDiscard.discard('key1')
+
+      expect(onDiscard).toHaveBeenCalledExactlyOnceWith(id)
+    })
+
+    it('should call onDiscard with the previous event id when replaced by a new event with the same key', () => {
+      const onDiscard = vi.fn()
+      const trackerWithDiscard = startEventTracker(lifeCycle, { onDiscard })
+      registerCleanupTask(() => trackerWithDiscard.stopAll())
+
+      const first = trackerWithDiscard.start('key1', clocksNow(), { value: 'data1' })
+      trackerWithDiscard.start('key1', clocksNow(), { value: 'data2' })
+
+      expect(onDiscard).toHaveBeenCalledExactlyOnceWith(first.id)
+    })
+
+    it('should not call onDiscard when an event is stopped, dropped on session renewal, or stopped via stopAll', () => {
+      const onDiscard = vi.fn()
+      const trackerWithDiscard = startEventTracker(lifeCycle, { onDiscard })
+      registerCleanupTask(() => trackerWithDiscard.stopAll())
+
+      trackerWithDiscard.start('key1', clocksNow(), { value: 'data1' })
+      trackerWithDiscard.stop('key1', clocksNow())
+
+      trackerWithDiscard.start('key2', clocksNow(), { value: 'data2' })
+      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+
+      trackerWithDiscard.start('key3', clocksNow(), { value: 'data3' })
+      trackerWithDiscard.stopAll()
+
+      expect(onDiscard).not.toHaveBeenCalled()
+    })
+  })
 })

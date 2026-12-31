@@ -981,6 +981,71 @@ describe('rum assembly', () => {
       })
     })
   })
+
+  describe('RAW_RUM_EVENT_ASSEMBLED and RAW_RUM_EVENT_DISCARDED notifications', () => {
+    it('notifies RAW_RUM_EVENT_ASSEMBLED when an event is kept', () => {
+      const { lifeCycle } = setupAssemblyTestWithDefaults()
+      const assembled = vi.fn()
+      const discarded = vi.fn()
+      lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, assembled)
+      lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, discarded)
+
+      notifyRawRumEvent(lifeCycle, { rawRumEvent: createRawRumEvent(RumEventType.ACTION) })
+
+      expect(assembled).toHaveBeenCalledTimes(1)
+      expect(discarded).not.toHaveBeenCalled()
+    })
+
+    it('notifies RAW_RUM_EVENT_DISCARDED when beforeSend returns false', () => {
+      const { lifeCycle } = setupAssemblyTestWithDefaults({
+        partialConfiguration: { beforeSend: () => false },
+      })
+      const assembled = vi.fn()
+      const discarded = vi.fn()
+      lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, assembled)
+      lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, discarded)
+
+      notifyRawRumEvent(lifeCycle, { rawRumEvent: createRawRumEvent(RumEventType.ACTION) })
+
+      expect(assembled).not.toHaveBeenCalled()
+      expect(discarded).toHaveBeenCalledTimes(1)
+    })
+
+    it('notifies RAW_RUM_EVENT_DISCARDED when an event is rate limited', () => {
+      const { lifeCycle } = setupAssemblyTestWithDefaults({ eventRateLimit: 1 })
+      const assembled = vi.fn()
+      const discarded = vi.fn()
+      lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, assembled)
+      lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, discarded)
+
+      notifyRawRumEvent(lifeCycle, { rawRumEvent: createRawRumEvent(RumEventType.ACTION) })
+      notifyRawRumEvent(lifeCycle, { rawRumEvent: createRawRumEvent(RumEventType.ACTION) })
+
+      expect(assembled).toHaveBeenCalledTimes(1)
+      expect(discarded).toHaveBeenCalledTimes(1)
+    })
+
+    it('notifies RAW_RUM_EVENT_DISCARDED when assembleEventDefaults or assembleEvent discards the event', () => {
+      const { lifeCycle, hooks } = setupAssemblyTestWithDefaults({ findView: () => undefined })
+      const assembled = vi.fn()
+      const discarded = vi.fn()
+      lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_ASSEMBLED, assembled)
+      lifeCycle.subscribe(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, discarded)
+
+      notifyRawRumEvent(lifeCycle, { rawRumEvent: createRawRumEvent(RumEventType.ACTION) })
+      expect(discarded).toHaveBeenCalledTimes(1)
+
+      const { lifeCycle: lifeCycle2, hooks: hooks2 } = setupAssemblyTestWithDefaults()
+      const discarded2 = vi.fn()
+      hooks2.assembleEvent.register(() => DISCARDED)
+      lifeCycle2.subscribe(LifeCycleEventType.RAW_RUM_EVENT_DISCARDED, discarded2)
+
+      notifyRawRumEvent(lifeCycle2, { rawRumEvent: createRawRumEvent(RumEventType.ACTION) })
+      expect(discarded2).toHaveBeenCalledTimes(1)
+      expect(assembled).not.toHaveBeenCalled()
+      expect(hooks).toBeDefined()
+    })
+  })
 })
 
 function notifyRawRumEvent<E extends RawRumEvent>(

@@ -34,6 +34,14 @@ export interface StartOptions {
   onEnd?: (id: string) => void
 }
 
+export interface EventTrackerOptions {
+  /**
+   * Called when a tracked event is discarded, either explicitly or when replaced by a new event
+   * with the same key.
+   */
+  onDiscard?: (id: string) => void
+}
+
 export interface EventTracker<TData> {
   start: (key: string, startClocks: ClocksState, data: TData, options?: StartOptions) => TrackedEventData<TData>
   stop: (key: string, stopClocks: ClocksState, data?: Partial<TData>) => StoppedEvent<TData> | undefined
@@ -53,7 +61,10 @@ export interface TrackedEventData<TData> {
   onEnd?: (id: string) => void
 }
 
-export function startEventTracker<TData>(lifeCycle: LifeCycle): EventTracker<TData> {
+export function startEventTracker<TData>(
+  lifeCycle: LifeCycle,
+  trackerOptions?: EventTrackerOptions
+): EventTracker<TData> {
   // Used by actions to associate events with actions.
   const history = createValueHistory<string>({ expireDelay: EVENT_CONTEXT_TIME_OUT_DELAY })
   // Used by manual actions and resources that use named keys to match the start and stop calls.
@@ -142,6 +153,7 @@ export function startEventTracker<TData>(lifeCycle: LifeCycle): EventTracker<TDa
     cleanUpEvent(event)
 
     event.historyEntry.remove()
+    trackerOptions?.onDiscard?.(event.id)
 
     return {
       ...event.data,

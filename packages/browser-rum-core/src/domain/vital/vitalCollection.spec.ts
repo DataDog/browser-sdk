@@ -325,4 +325,63 @@ describe('vitalCollection', () => {
       )
     })
   })
+
+  describe('DURATION_VITAL_DISCARDED notifications', () => {
+    it('should notify DURATION_VITAL_DISCARDED when a duration vital is restarted with the same key', () => {
+      const startedIds: string[] = []
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.DURATION_VITAL_STARTED, ({ id }) => startedIds.push(id))
+      lifeCycle.subscribe(LifeCycleEventType.DURATION_VITAL_DISCARDED, ({ id }) => discardedIds.push(id))
+
+      vitalCollection.startDurationVital('foo', { vitalKey: 'k1' })
+      vitalCollection.startDurationVital('foo', { vitalKey: 'k1' })
+      vitalCollection.stopDurationVital('foo', { vitalKey: 'k1' })
+
+      expect(startedIds).toHaveLength(2)
+      expect(discardedIds).toEqual([startedIds[0]])
+      expect(rawRumEvents).toHaveLength(1)
+    })
+
+    it('should notify DURATION_VITAL_DISCARDED when stopDurationVital is dropped because the page was frozen', () => {
+      const startedIds: string[] = []
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.DURATION_VITAL_STARTED, ({ id }) => startedIds.push(id))
+      lifeCycle.subscribe(LifeCycleEventType.DURATION_VITAL_DISCARDED, ({ id }) => discardedIds.push(id))
+
+      vitalCollection.startDurationVital('foo')
+      clock.tick(100)
+      wasInPageStateDuringPeriodSpy.mockReturnValue(true)
+      vitalCollection.stopDurationVital('foo')
+
+      expect(rawRumEvents).toHaveLength(0)
+      expect(discardedIds).toEqual(startedIds)
+    })
+
+    it('should notify DURATION_VITAL_DISCARDED when stopDurationVital has a negative duration', () => {
+      const startedIds: string[] = []
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.DURATION_VITAL_STARTED, ({ id }) => startedIds.push(id))
+      lifeCycle.subscribe(LifeCycleEventType.DURATION_VITAL_DISCARDED, ({ id }) => discardedIds.push(id))
+
+      const earlierClocks = clocksNow()
+      clock.tick(100)
+      vitalCollection.startDurationVital('foo')
+      vitalCollection.stopDurationVital('foo', {}, earlierClocks)
+
+      expect(rawRumEvents).toHaveLength(0)
+      expect(discardedIds).toEqual(startedIds)
+    })
+
+    it('should not notify DURATION_VITAL_DISCARDED for a normally collected duration vital', () => {
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.DURATION_VITAL_DISCARDED, ({ id }) => discardedIds.push(id))
+
+      vitalCollection.startDurationVital('foo')
+      clock.tick(100)
+      vitalCollection.stopDurationVital('foo')
+
+      expect(rawRumEvents).toHaveLength(1)
+      expect(discardedIds).toEqual([])
+    })
+  })
 })
