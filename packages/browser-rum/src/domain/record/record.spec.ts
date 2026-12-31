@@ -280,6 +280,26 @@ describe('record', () => {
       expect(removeMutations.length).toBe(2)
     })
 
+    it('should stop observing nested shadow roots removed from their parent shadow root before it is processed', async () => {
+      startRecording()
+      const observeSpy = vi.spyOn(MutationObserver.prototype, 'observe')
+      const disconnectSpy = vi.spyOn(MutationObserver.prototype, 'disconnect')
+      const outerShadowRoot = createShadow()
+      const innerHost = appendElement('<div></div>', outerShadowRoot)
+      const innerShadowRoot = innerHost.attachShadow({ mode: 'open' })
+      recordApi.flushMutations()
+      const innerObserver =
+        observeSpy.mock.contexts[observeSpy.mock.calls.findIndex(([target]) => target === innerShadowRoot)]
+
+      // Like a component clearing its shadow root once disconnected: the document mutations are
+      // processed first, and the pending outer shadow root mutations are dropped with its tracker
+      outerShadowRoot.host.remove()
+      innerHost.remove()
+      await collectAsyncCalls(emitSpy, recordsPerFullSnapshot() + 2)
+
+      expect(disconnectSpy.mock.contexts).toContain(innerObserver)
+    })
+
     function createShadow() {
       const host = appendElement('<div></div>')
       const shadowRoot = host.attachShadow({ mode: 'open' })
