@@ -16,7 +16,7 @@ List the PRs, then read the CI state and the commit authors of each one with `gh
 
 - **Skip** a PR with commits from anyone other than the two bots and the current user: someone else owns it.
 - **Green** means: it has checks, none is failing or pending, and `mergeable` is `MERGEABLE`. Update a `CONFLICTING` PR from main first.
-- Classify from the diff, never from the title. A change to the `Dockerfile`, `CHROME_PACKAGE_VERSION` or the root `@playwright/test` needs a **rebuild** (section 2). Anything else is a **code** PR (section 3).
+- Classify from the diff, never from the title. A change to the `Dockerfile`, `CHROME_PACKAGE_VERSION` or the root `@playwright/test` needs a **rebuild** (section 2). For a `volta.node` change, start with "Node updates" in section 2: it decides if a rebuild is needed. Anything else is a **code** PR (section 3).
 
 Then do the work without asking for approval. Only stop for the decisions that this skill leaves to the user, and continue with the other PRs meanwhile. Never close a PR yourself.
 
@@ -41,7 +41,7 @@ The `Dockerfile` pulls Node from an internal mirror that only has registered tag
 
 1. Make sure that the branch has main's current image inputs. If not, merge main first, otherwise the new image misses them.
 2. Set `CURRENT_CI_IMAGE` to main + 1, unless the PR already did. **Never rebuild a tag that was already built from other inputs**: some runners keep the old image in cache. If an input changes after a build (rebase, Renovate reset), take the next unused number.
-3. Check if the image exists: look for a successful `ci-image` job on the branch, and compare the three inputs of its commit with the branch head. An older pipeline's job can be played late, so don't compare dates. Sources: `getCIStatus` (`ddci-mcp-prod`) with `detail_level: "full"`, because the default view hides successful tasks, or `search_datadog_ci_pipeline_events` with `@ci.job.name:ci-image`.
+3. Check if the image exists: look for a successful `ci-image` job on the branch whose commit has the same `CURRENT_CI_IMAGE` and the same three inputs as the branch head. An older pipeline's job can be played late, so don't compare dates. Sources: `getCIStatus` (`ddci-mcp-prod`) with `detail_level: "full"`, because the default view hides successful tasks, or `search_datadog_ci_pipeline_events` with `@ci.job.name:ci-image`.
 4. If it doesn't exist, **ask the user to play `ci-image`**, because no tool can. Give them `https://gitlab.ddbuild.io/DataDog/browser-sdk/-/pipelines?ref=<url-encoded branch>` and the short SHA of the pipeline to open. It takes about 5 minutes. If the job fails, don't ask for a second attempt before you push a fix.
 5. Run CI again on the new image: push your pending fix if you have one, otherwise `retryJob` each failed task. What still fails is a code failure.
 

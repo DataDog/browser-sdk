@@ -40,7 +40,7 @@ Present the report with the drafts of the ticket and the category, and wait for 
 
 ## 5. Apply
 
-**Jira**: create the ticket first, because its key is the category name. Set every field of the Confluence table, and read the ticket back: the create call may ignore some fields. If you close or reopen a ticket, its category must move to the matching processor too.
+**Jira**: create the ticket first, because its key is the category name. Set every field of the Confluence table, and read the ticket back: the create call may ignore some fields. If you close or reopen a ticket, its category must move to the matching processor too. When you reopen a done ticket, remove the version pin, or the new events stay untagged.
 
 **Pipeline category**:
 
