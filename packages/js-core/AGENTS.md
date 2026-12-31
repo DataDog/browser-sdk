@@ -51,16 +51,9 @@ implementation itself, or a thin barrel that re-exports from sibling implementat
 `src/<name>/` (e.g. `src/entries/util.ts` re-exports from `src/util/display.ts` and
 `src/util/debug.ts`).
 
-Each sub-path is exposed **two ways** for maximum compatibility:
-
-- **`exports` field** (root `package.json`) — used by modern resolvers (webpack 5, Vite, esbuild,
-  Rollup, native Node ESM/CJS, TypeScript `node16`/`nodenext`/`bundler`). Maps the sub-path to the
-  correct `import` (ESM, `.mjs`), `require` (CJS, `.js`), and `types` targets. ESM output uses the
-  `.mjs` extension, so Node.js treats it as an ES module natively without needing an
-  `esm/package.json`.
-- **Physical `<name>/package.json` fallback** — used by legacy resolvers that ignore `exports`
-  (webpack 4, old Node, older Jest/ts-node). Relative `main`/`module`/`types` pointing at the
-  same built files.
+Each sub-path is exposed **two ways**: the `exports` field of `package.json` for modern resolvers,
+and a physical `<name>/package.json` for legacy resolvers that ignore `exports` (webpack 4, old Node,
+older Jest/ts-node).
 
 When adding a new sub-path:
 
@@ -92,6 +85,4 @@ yarn api:check
 yarn api:check --update
 ```
 
-When adding a new sub-path, build the package then run `yarn api:check --update` —
-`scripts/check-js-core-api.ts` discovers entry points automatically from `cjs/entries/*.d.ts`
-and generates the new golden file.
+The update also generates the golden file of a new sub-path.

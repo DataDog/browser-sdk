@@ -1,5 +1,0 @@
-{
-  "permissions": {
-    "allow": ["Bash(yarn dev-server:*)", "Bash(agent-browser:*)"]
-  }
-}

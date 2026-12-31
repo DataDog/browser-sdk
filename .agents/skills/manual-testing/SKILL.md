@@ -3,69 +3,24 @@ name: manual-testing
 description: Run a manual test of the current change end-to-end and output reproducible test instructions for the PR "Test instructions" section.
 ---
 
-## Step 1: Understand the change
+# Manual Testing
 
-If you don't have the PR changes in memory, review all commits in the PR to identify what SDK behavior changed and what events/fields need to be verified.
+1. From the diff of the branch, list the SDK behavior that changed and the events or fields that prove it.
+2. Create a temporary page `sandbox/test-<topic>.html` with only the elements that exercise the change (`sandbox/index.html` is an example). Load `/datadog-rum.js` or `/datadog-logs.js`, and always init with `proxy: '/proxy'`, so that the dev server records the events.
+3. Run the flow, for example:
 
-## Step 2: Start the dev server
+   ```bash
+   yarn dev-server start
+   yarn dev-server status # prints the URL
+   yarn dev-server intake clear
+   agent-browser open <dev-server-url>/test-<topic>.html
+   agent-browser click '#...'
+   agent-browser tab new # hides the page, which flushes the events
+   yarn dev-server intake rum-actions | jq .action.target.name
+   ```
 
-The dev server serves the `sandbox/` directory and proxies intake requests locally. Use `yarn dev-server --help` to list all available commands.
+   `yarn dev-server intake --help` lists the selectors. To read page state, go back to the page first: `agent-browser tab 0`, then `agent-browser eval 'window.someValue'`. If [agent-browser](https://agent-browser.dev/) is not installed, use another browser automation tool.
 
-```bash
-yarn dev-server start
-```
-
-## Step 3: Create a temporary sandbox page
-
-Create `sandbox/test-<topic>.html`. See `sandbox/index.html` for a minimal example. Include only the elements needed to exercise the change. Always use `proxy: '/proxy'`.
-
-```bash
-cat > sandbox/test-<topic>.html << 'EOF'
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <title>Test <topic></title>
-    <script src="/datadog-rum.js"></script>
-    <script>
-      DD_RUM.init({ clientToken: 'xxx', applicationId: 'xxx', proxy: '/proxy', trackUserInteractions: true })
-    </script>
-  </head>
-  <body>
-    <!-- elements needed to exercise the change -->
-  </body>
-</html>
-EOF
-```
-
-## Step 4: Run the test flow
-
-Get the dev server URL from `yarn dev-server status`. Clear any previous intake data, open the page, interact with it using CSS selectors, flush events by opening a new tab or reloading, then inspect the intake:
-
-```bash
-yarn dev-server intake clear
-agent-browser open <dev-server-url>/test-<topic>.html
-agent-browser click '#...'
-agent-browser tab new
-yarn dev-server intake <selector> | jq '<field>'
-```
-
-Use `yarn dev-server intake --help` to find the right selector.
-
-To evaluate JavaScript on the page (e.g. to inspect `window` state set by `beforeSend`), switch focus back to tab 0 first, then use `agent-browser eval`:
-
-```bash
-agent-browser tab 0
-agent-browser eval 'window.someValue'
-```
-
-## Step 5: Verify the output matches expectations, then present the test instructions
-
-Output a self-contained bash snippet with the exact commands run and the expected output. This goes directly into the PR "Test instructions" section.
-
-## Step 6: Clean up
-
-```bash
-yarn dev-server stop
-rm sandbox/test-<topic>.html
-```
+4. Compare the output with the expected behavior. If it differs, report that instead of writing instructions.
+5. Output the test instructions for the PR: one self-contained bash snippet that also creates the page, with the exact commands you ran and the expected output.
+6. Clean up: `yarn dev-server stop`, and delete the temporary page.

@@ -87,8 +87,8 @@ Public APIs require a TSDoc comment, including:
 - Naming, dependency-as-parameter, file org, utils/specHelper scoping — `docs/CONVENTIONS.md`.
 - Public API rules (no `enum`, options object for customer callbacks) — `docs/CONVENTIONS.md`.
 - Telemetry usage scope and repo-wide rules — `AGENTS.md`.
-- Test patterns (`registerCleanupTask`, `collectAsyncCalls`, `mockable`) — `AGENTS.md` /
-  `docs/TESTING.md`.
+- Test patterns (`registerCleanupTask`, `collectAsyncCalls`, `mockable`) —
+  `.agents/skills/writing-tests/SKILL.md`.
 
 ### Reuse over reinvention
 
