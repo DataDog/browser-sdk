@@ -11,7 +11,7 @@ import {
   mockEventBridge,
   registerCleanupTask,
 } from '@datadog/browser-core/test'
-import { mockRumConfiguration, mockViewHistory } from '@datadog/browser-rum-core/test'
+import { mockActiveEvents, mockRumConfiguration, mockViewHistory } from '@datadog/browser-rum-core/test'
 import { createHooks, LifeCycle } from '@datadog/browser-rum-core'
 import { mockProfiler } from '../../test'
 import { mockedTrace } from '../domain/profiling/test-utils/mockedTrace'
@@ -35,7 +35,8 @@ describe('profilerApi', () => {
         mockRumConfiguration({ sessionSampleRate: 60, profilingSampleRate: 60 }),
         createSessionManagerMock().setId(MID_HASH_UUID),
         mockViewHistory(),
-        createIdentityEncoder
+        createIdentityEncoder,
+        mockActiveEvents()
       )
 
       expect(isProfilingSupportedSpy).not.toHaveBeenCalled()
@@ -59,7 +60,8 @@ describe('profilerApi', () => {
         mockRumConfiguration({ profilingSampleRate: 100 }),
         createSessionManagerMock().setId('session-id-1'),
         mockViewHistory(),
-        createIdentityEncoder
+        createIdentityEncoder,
+        mockActiveEvents()
       )
       await waitNextMicrotask() // let lazyLoadProfiler().then() run
       return api
@@ -91,7 +93,8 @@ describe('profilerApi', () => {
         mockRumConfiguration({ profilingSampleRate: 0 }),
         createSessionManagerMock().setId('session-id-1'),
         mockViewHistory(),
-        createIdentityEncoder
+        createIdentityEncoder,
+        mockActiveEvents()
       )
       await waitNextMicrotask()
       expect(createRumProfilerSpy).toHaveBeenCalled()
@@ -134,7 +137,8 @@ describe('profilerApi', () => {
         mockRumConfiguration({ profilingSampleRate: 100 }),
         sessionManager,
         mockViewHistory(),
-        createIdentityEncoder
+        createIdentityEncoder,
+        mockActiveEvents()
       )
       return api
     }
@@ -204,7 +208,8 @@ describe('profilerApi', () => {
         mockRumConfiguration({ sessionSampleRate: 60, profilingSampleRate: 60 }),
         createSessionManagerMock().setId(MID_HASH_UUID),
         mockViewHistory(),
-        createIdentityEncoder
+        createIdentityEncoder,
+        mockActiveEvents()
       )
 
       expect(lazyLoadProfilerSpy).not.toHaveBeenCalled()

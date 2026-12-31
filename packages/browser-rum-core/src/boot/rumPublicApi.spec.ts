@@ -58,6 +58,7 @@ const noopStartRum = (): ReturnType<StartRum> => ({
   setViewName: () => undefined,
   getViewContext: () => ({}),
   getInternalContext: () => undefined,
+  activeEvents: { actions: () => [], vitals: () => [] },
   lifeCycle: {} as any,
   viewHistory: {} as any,
   sessionManager: {} as any,

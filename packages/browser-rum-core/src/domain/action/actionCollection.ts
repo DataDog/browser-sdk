@@ -102,6 +102,7 @@ export function startActionCollection(
     addAction: manualActions.addAction,
     startAction: manualActions.startAction,
     stopAction: manualActions.stopAction,
+    getActiveActions: manualActions.getActive,
     actionContexts,
     stop: () => {
       unsubscribeAutoAction()

@@ -34,12 +34,28 @@ export interface StartOptions {
   onEnd?: (id: string) => void
 }
 
+export interface ActiveEvent {
+  id: string
+  startClocks: ClocksState
+  data: { name: string }
+}
+
+/**
+ * Read access to the events that are started but not stopped yet, so a consumer (e.g. the profiler)
+ * can query them when it needs them, instead of mirroring their lifecycle.
+ */
+export interface ActiveEvents {
+  actions: () => ActiveEvent[]
+  vitals: () => ActiveEvent[]
+}
+
 export interface EventTracker<TData> {
   start: (key: string, startClocks: ClocksState, data: TData, options?: StartOptions) => TrackedEventData<TData>
   stop: (key: string, stopClocks: ClocksState, data?: Partial<TData>) => StoppedEvent<TData> | undefined
   discard: (key: string) => DiscardedEvent<TData> | undefined
   getCounts: (key: string) => EventCounts | undefined
   findId: (startTime?: RelativeTime) => string[]
+  getActive: () => Array<TrackedEventData<TData>>
   stopAll: () => void
 }
 
@@ -171,6 +187,7 @@ export function startEventTracker<TData>(lifeCycle: LifeCycle): EventTracker<TDa
     discard,
     getCounts,
     findId,
+    getActive: () => Array.from(keyedEvents.values()),
     stopAll: stopTracker,
   }
 }

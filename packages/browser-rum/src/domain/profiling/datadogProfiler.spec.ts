@@ -43,7 +43,7 @@ import {
   registerCleanupTask,
   collectAsyncCalls,
 } from '@datadog/browser-core/test'
-import { mockRumConfiguration, mockViewHistory } from '../../../../browser-rum-core/test'
+import { mockActiveEvents, mockRumConfiguration, mockViewHistory } from '../../../../browser-rum-core/test'
 import { mockProfiler } from '../../../test'
 import type { BrowserProfilerTrace } from '../../types'
 import { checkProfilingQuota } from './quotaCheck'
@@ -175,6 +175,7 @@ describe('profiler', () => {
       profilingContextManager,
       createIdentityEncoder,
       viewHistory,
+      mockActiveEvents(),
       // Overrides default configuration for testing purpose.
       {
         sampleIntervalMs: 10,
@@ -1110,6 +1111,7 @@ describe('profiler', () => {
       profilingContextManager,
       createIdentityEncoder,
       mockViewHistory(),
+      mockActiveEvents(),
       { sampleIntervalMs: 10, collectIntervalMs: 60000, minProfileDurationMs: 0 }
     )
 
@@ -1487,6 +1489,7 @@ describe('profiler', () => {
         profilingContextManager,
         createIdentityEncoder,
         mockViewHistory(),
+        mockActiveEvents(),
         { sampleIntervalMs: 10, collectIntervalMs: 60000, minProfileDurationMs: 0 }
       )
 
@@ -1686,7 +1689,8 @@ describe('profiler', () => {
         createSessionManagerMock(),
         startProfilingContext(hooks),
         createIdentityEncoder,
-        mockViewHistory()
+        mockViewHistory(),
+        mockActiveEvents()
       )
     }
 

@@ -37,6 +37,7 @@ import { monitor, callMonitored } from '@datadog/js-core/monitor'
 
 import type { LifeCycle } from '../domain/lifeCycle'
 import type { ViewHistory } from '../domain/contexts/viewHistory'
+import type { ActiveEvents } from '../domain/eventTracker'
 import type { ReplayStats } from '../rawRumEvent.types'
 import { ActionType, VitalType } from '../rawRumEvent.types'
 import { DEFAULT_TRACKED_RESOURCE_HEADERS } from '../domain/configuration'
@@ -681,7 +682,8 @@ export interface ProfilerApi {
     configuration: RumConfiguration,
     sessionManager: SessionManager,
     viewHistory: ViewHistory,
-    createEncoder: (streamId: DeflateEncoderStreamId) => Encoder
+    createEncoder: (streamId: DeflateEncoderStreamId) => Encoder,
+    activeEvents: ActiveEvents
   ) => void
 }
 
@@ -782,7 +784,8 @@ export function makeRumPublicApi(
         configuration,
         sessionManager,
         startRumResult.viewHistory,
-        createEncoder
+        createEncoder,
+        startRumResult.activeEvents
       )
 
       strategy = createPostStartStrategy(strategy, startRumResult)
