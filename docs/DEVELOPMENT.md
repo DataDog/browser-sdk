@@ -111,6 +111,15 @@ node scripts/json-schemas.ts --update YOUR_RUM_EVENTS_FORMAT_BRANCH --build
 
 ⚠️ Never edit generated types manually.
 
+## TypeScript versions
+
+The repository installs two TypeScript versions side by side:
+
+- `@typescript/native` (TypeScript 7): provides the `tsc` command (`yarn typecheck`) and compiles the bundles through `ts-loader`.
+- `typescript` (an alias of `@typescript/typescript6`, TypeScript 6): provides the JavaScript compiler API for the tools that do not support TypeScript 7 yet, such as typescript-eslint and TypeDoc. Its command is `tsc6`.
+
+Yarn prints a `YN0060` peer dependency warning for `ts-loader`, because `typescript` is version 6. Ignore it: `ts-loader` uses `@typescript/native` through its `compiler` option.
+
 ## TypeScript 3.8.2 compatibility
 
 the CI fails with an error like this:

@@ -11,8 +11,6 @@ export interface VisualViewport extends EventTarget {
   readonly height: number
   readonly offsetLeft: number
   readonly offsetTop: number
-  onresize: ((this: VisualViewport, ev: Event) => any) | null
-  onscroll: ((this: VisualViewport, ev: Event) => any) | null
   readonly pageLeft: number
   readonly pageTop: number
   readonly scale: number

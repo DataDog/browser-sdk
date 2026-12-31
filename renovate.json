@@ -50,9 +50,17 @@
       "enabled": false
     },
     {
-      "description": "The vanilla app's typescript is replaced by each check of scripts/check-typescript-compatibility.ts, so its committed version doesn't matter",
+      "description": "The vanilla app's typescript is replaced by each check of scripts/check-typescript-compatibility.ts, so its committed version only matters for ts-loader",
       "matchFileNames": ["test/apps/vanilla/**"],
       "matchDepNames": ["typescript"],
+      "enabled": false
+    },
+    {
+      "description": "These test apps build with frameworks that need the TypeScript 6 compiler API (Angular) or are not verified with TypeScript 7 yet",
+      "matchFileNames": ["test/apps/**"],
+      "matchDepNames": ["typescript"],
+      "matchCurrentValue": "/^6/",
+      "matchUpdateTypes": ["major"],
       "enabled": false
     },
     {

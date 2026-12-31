@@ -45,7 +45,7 @@ export default ({
         exclude: /node_modules/,
         options: {
           configFile: tsconfigPath,
-          onlyCompileBundledFiles: true,
+          compiler: '@typescript/native',
           compilerOptions: {
             module: 'es2020',
             allowJs: true,
