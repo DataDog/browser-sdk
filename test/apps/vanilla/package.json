@@ -7,22 +7,22 @@
     "compat:ssr": "webpack --config ./webpack.ssr.js && node dist/app.js"
   },
   "peerDependencies": {
-    "@datadog/browser-logs": "*",
-    "@datadog/browser-rum": "*",
     "@datadog/browser-debugger": "*",
-    "@datadog/browser-plugin-wasm": "*"
+    "@datadog/browser-logs": "*",
+    "@datadog/browser-plugin-wasm": "*",
+    "@datadog/browser-rum": "*"
   },
   "peerDependenciesMeta": {
-    "@datadog/browser-logs": {
-      "optional": true
-    },
-    "@datadog/browser-rum": {
-      "optional": true
-    },
     "@datadog/browser-debugger": {
       "optional": true
     },
+    "@datadog/browser-logs": {
+      "optional": true
+    },
     "@datadog/browser-plugin-wasm": {
+      "optional": true
+    },
+    "@datadog/browser-rum": {
       "optional": true
     }
   },
@@ -39,8 +39,8 @@
     "@datadog/browser-plugin-wasm": "file:../../../packages/browser-plugin-wasm/package.tgz"
   },
   "devDependencies": {
-    "ts-loader": "9.6.2",
-    "typescript": "6.0.2",
+    "ts-loader": "10.0.0",
+    "typescript": "7.1.2",
     "webpack": "5.113.0"
   },
   "volta": {
