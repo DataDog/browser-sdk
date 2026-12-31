@@ -148,8 +148,8 @@ test.describe('API calls and events around init', () => {
     .withRumSlim()
     .withRumInit((configuration) => {
       window.DD_RUM!.init(configuration)
-      window.DD_RUM!.setViewContext({ foo: 'bar' })
-      window.DD_RUM!.setViewContextProperty('bar', 'foo')
+      window.DD_RUM!.setViewAttributes({ foo: 'bar' })
+      window.DD_RUM!.addViewAttribute('bar', 'foo')
 
       // context should populate the context of the children events
       window.DD_RUM!.addAction('custom action')
@@ -201,10 +201,10 @@ test.describe('API calls and events around init', () => {
     .withRum()
     .withRumInit((configuration) => {
       window.DD_RUM!.init(configuration)
-      window.DD_RUM!.setViewContext({ foo: 'bar' })
+      window.DD_RUM!.setViewAttributes({ foo: 'bar' })
     })
     .run(async ({ page }) => {
-      const viewContext = await page.evaluate(() => window.DD_RUM?.getViewContext())
+      const viewContext = await page.evaluate(() => window.DD_RUM?.getViewAttributes())
       expect(viewContext).toEqual({ foo: 'bar' })
     })
 })
@@ -237,8 +237,8 @@ test.describe('beforeSend', () => {
     .withRumSlim()
     .withRumInit((configuration) => {
       window.DD_RUM!.init(configuration)
-      window.DD_RUM!.setGlobalContextProperty('foo', 'baz')
-      window.DD_RUM!.setGlobalContextProperty('zig', 'zag')
+      window.DD_RUM!.addAttribute('foo', 'baz')
+      window.DD_RUM!.addAttribute('zig', 'zag')
     })
     .run(async ({ intakeRegistry, flushEvents }) => {
       await flushEvents()
