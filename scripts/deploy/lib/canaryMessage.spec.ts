@@ -15,7 +15,7 @@ const COMMIT_WITHOUT_PR: CanaryCommit = {
 }
 
 const BASE_PARAMS: CanaryMessageParams = {
-  state: 'running',
+  state: 'deployed',
   version: '7.22.0-fbf9741',
   commits: [COMMIT_WITH_PR],
   jobName: 'deploy-prod-canary',
@@ -24,9 +24,9 @@ const BASE_PARAMS: CanaryMessageParams = {
 }
 
 describe('renderCanaryMessage', () => {
-  it('should render the running message with the PR list', () => {
+  it('should render the deployed message with the PR list', () => {
     assert.deepEqual(renderCanaryMessage(BASE_PARAMS), {
-      title: '⏳ Canary deploying — 7.22.0-fbf9741',
+      title: '🚀 Canary deployed — 7.22.0-fbf9741',
       descriptions: [
         "• refactor(logs): Use Logs' sample rate in the session context <https://github.com/DataDog/browser-sdk/pull/5338|#5338>",
         '<https://gitlab.example/pipelines/1|Pipeline>',
@@ -40,13 +40,6 @@ describe('renderCanaryMessage', () => {
     assert.equal(
       descriptions[0],
       '• fix: &lt;script&gt; &amp; co <https://github.com/DataDog/browser-sdk/commit/69bc27f81a5e2c6d7f8a9b0c1d2e3f4a5b6c7d8e|69bc27f>'
-    )
-  })
-
-  it('should render the deployed message', () => {
-    assert.equal(
-      renderCanaryMessage({ ...BASE_PARAMS, state: 'deployed' }).title,
-      '🚀 Canary deployed — 7.22.0-fbf9741'
     )
   })
 

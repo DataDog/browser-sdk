@@ -1,36 +1,25 @@
 import fs from 'node:fs'
 import { browserSdkVersion } from '../lib/browserSdkVersion.ts'
-import { replyToNotification, sendNotification, updateNotification } from '../lib/cindy.ts'
+import { sendNotification } from '../lib/cindy.ts'
 import { command } from '../lib/command.ts'
 import { printLog, printWarning, runMain } from '../lib/executionUtils.ts'
 import { fetchHandlingError } from '../lib/fetchUtils.ts'
-import { getJobResult, ignoreNotificationErrors, type JobResult } from '../lib/notifyJob.ts'
-import {
-  getAuthorEmails,
-  renderCanaryFailureReply,
-  renderCanaryMessage,
-  type CanaryCommit,
-  type CanaryState,
-} from './lib/canaryMessage.ts'
-import { readCordonSkip, type Cordon } from './lib/checkCordons.ts'
+import { getJobResult, ignoreNotificationErrors } from '../lib/notifyJob.ts'
+import { getAuthorEmails, renderCanaryMessage, type CanaryCommit, type CanaryState } from './lib/canaryMessage.ts'
+import { readCordonSkip } from './lib/checkCordons.ts'
 
 /**
- * Send the canary deploy message to Slack through CINDY.
+ * Send the result of the canary deploy to Slack through CINDY.
  * Usage:
- * node notify-canary.ts start   # before_script: send the ⏳ message
- * node notify-canary.ts end     # after_script: update it with the result of the job
+ * node notify-canary.ts save-live-commit   # before_script: save the live canary commit, before the deploy replaces it
+ * node notify-canary.ts send               # after_script: send the result, with the commits since the saved one
  *
  * A notification never fails the job.
  */
 export const CHANNELS = ['browser-sdk-deploy', 'rum-browser-sdk-ops']
-export const NOTIFICATION_FILE = 'canary-notification.json'
+export const LIVE_COMMIT_FILE = 'live-canary-commit.txt'
 const NOTIFICATION_TYPE = 'browser-sdk-canary'
 const LIVE_CANARY_BUNDLE_URL = 'https://www.datadoghq-browser-agent.com/datadog-rum-canary.js'
-
-interface SavedNotification {
-  uuid: string
-  commits: CanaryCommit[]
-}
 
 if (!process.env.NODE_TEST_CONTEXT) {
   runMain(() => ignoreNotificationErrors(() => main(...process.argv.slice(2))))
@@ -38,84 +27,52 @@ if (!process.env.NODE_TEST_CONTEXT) {
 
 export function main(action?: string): Promise<void> {
   switch (action) {
-    case 'start':
-      return start()
-    case 'end':
-      return end()
+    case 'save-live-commit':
+      return saveLiveCommit()
+    case 'send':
+      return send()
     default:
-      return Promise.reject(new Error(`Unknown action "${action}", expected "start" or "end"`))
+      return Promise.reject(new Error(`Unknown action "${action}", expected "save-live-commit" or "send"`))
   }
 }
 
-async function start(): Promise<void> {
-  const commits = getDeployedCommits(await fetchLiveCanarySha())
-  const uuid = await sendNotification(renderMessage('running', commits), {
-    channels: CHANNELS,
-    type: NOTIFICATION_TYPE,
-  })
-  const saved: SavedNotification = { uuid, commits }
-  fs.writeFileSync(NOTIFICATION_FILE, JSON.stringify(saved))
-  printLog(`Sent the canary notification ${uuid}`)
+async function saveLiveCommit(): Promise<void> {
+  const sha = await fetchLiveCanarySha()
+  if (sha) {
+    fs.writeFileSync(LIVE_COMMIT_FILE, sha)
+    printLog(`Saved the live canary commit ${sha}`)
+  }
 }
 
-async function end(): Promise<void> {
+async function send(): Promise<void> {
   const result = getJobResult()
-  const saved = readSavedNotification()
-  if (result === 'canceled' && !saved) {
-    printLog('Job canceled before the canary notification, nothing to update.')
+  if (result === 'canceled') {
     return
   }
 
-  // Without the ⏳ message (start failed), the live canary may already be this commit: list it only.
-  const commits = saved?.commits ?? getDeployedCommits(undefined)
   const cordons = readCordonSkip()
-  const state = getCanaryState(result, cordons)
-  const message = renderMessage(state, commits, cordons)
-
-  let uuid: string
-  if (saved) {
-    uuid = saved.uuid
-    await updateNotification(uuid, message)
-  } else {
-    uuid = await sendNotification(message, { channels: CHANNELS, type: NOTIFICATION_TYPE })
-  }
-  printLog(`Canary notification ${uuid}: ${state}`)
-
-  if (state === 'failed') {
-    const ccUserEmails = getAuthorEmails(commits)
-    if (ccUserEmails.length > 0) {
-      await replyToNotification(uuid, renderCanaryFailureReply(getJobLinks()), { ccUserEmails })
-    }
-  }
-}
-
-function getCanaryState(result: JobResult, cordons: Cordon[] | undefined): CanaryState {
-  if (result === 'canceled') {
-    return 'canceled'
-  }
-  if (cordons) {
-    return 'skipped'
-  }
-  return result === 'success' ? 'deployed' : 'failed'
-}
-
-function renderMessage(state: CanaryState, commits: CanaryCommit[], cordons?: Cordon[]) {
-  return renderCanaryMessage({
+  const state: CanaryState = cordons ? 'skipped' : result === 'success' ? 'deployed' : 'failed'
+  const commits = getDeployedCommits(readLiveCommit())
+  const message = renderCanaryMessage({
     state,
     version: `${browserSdkVersion}-${getHeadSha().slice(0, 7)}`,
     commits,
     cordons,
-    ...getJobLinks(),
+    jobName: process.env.CI_JOB_NAME ?? '',
+    jobUrl: process.env.CI_JOB_URL ?? '',
     pipelineUrl: process.env.CI_PIPELINE_URL ?? '',
   })
+
+  const uuid = await sendNotification(message, {
+    channels: CHANNELS,
+    type: NOTIFICATION_TYPE,
+    ccUserEmails: state === 'failed' ? getAuthorEmails(commits) : undefined,
+  })
+  printLog(`Sent the canary notification ${uuid}: ${state}`)
 }
 
 function getHeadSha(): string {
   return process.env.CI_COMMIT_SHA ?? command`git rev-parse HEAD`.run().trim()
-}
-
-function getJobLinks() {
-  return { jobName: process.env.CI_JOB_NAME ?? 'deploy-prod-canary', jobUrl: process.env.CI_JOB_URL ?? '' }
 }
 
 /**
@@ -165,9 +122,6 @@ function parseGitLog(output: string): CanaryCommit[] {
     })
 }
 
-function readSavedNotification(): SavedNotification | undefined {
-  if (!fs.existsSync(NOTIFICATION_FILE)) {
-    return undefined
-  }
-  return JSON.parse(fs.readFileSync(NOTIFICATION_FILE, 'utf-8')) as SavedNotification
+function readLiveCommit(): string | undefined {
+  return fs.existsSync(LIVE_COMMIT_FILE) ? fs.readFileSync(LIVE_COMMIT_FILE, 'utf-8').trim() : undefined
 }

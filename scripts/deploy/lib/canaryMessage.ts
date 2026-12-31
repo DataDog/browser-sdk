@@ -4,7 +4,7 @@ import type { Cordon } from './checkCordons.ts'
 const REPOSITORY_URL = 'https://github.com/DataDog/browser-sdk'
 const MAX_LISTED_COMMITS = 20
 
-export type CanaryState = 'running' | 'deployed' | 'failed' | 'skipped' | 'canceled'
+export type CanaryState = 'deployed' | 'failed' | 'skipped'
 
 export interface CanaryCommit {
   sha: string
@@ -26,11 +26,9 @@ export interface CanaryMessageParams {
 }
 
 const TITLES: Record<CanaryState, string> = {
-  running: '⏳ Canary deploying',
   deployed: '🚀 Canary deployed',
   failed: '🔴 Canary deploy failed',
   skipped: '⏭️ Canary deploy skipped',
-  canceled: '⏹️ Canary deploy canceled',
 }
 
 export function renderCanaryMessage(params: CanaryMessageParams): CindyMessage {
@@ -49,16 +47,6 @@ export function renderCanaryMessage(params: CanaryMessageParams): CindyMessage {
   descriptions.push(slackLink(params.pipelineUrl, 'Pipeline'))
 
   return { title: `${TITLES[params.state]} — ${params.version}`, descriptions }
-}
-
-/**
- * Thread reply that tags the authors of the deployed commits when the deploy fails.
- */
-export function renderCanaryFailureReply(params: Pick<CanaryMessageParams, 'jobName' | 'jobUrl'>): CindyMessage {
-  return {
-    title: 'Your PR is merged, but the canary deploy failed.',
-    descriptions: [`Please check the failed job: ${slackLink(params.jobUrl, params.jobName)}`],
-  }
 }
 
 /**
