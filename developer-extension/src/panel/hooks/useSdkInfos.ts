@@ -5,7 +5,7 @@ import type { LogsInitConfiguration } from '@datadog/browser-logs'
 import type { RumInitConfiguration } from '@datadog/browser-rum'
 import { createLogger } from '../../common/logger'
 import { evalInWindow } from '../evalInWindow'
-import type { SessionCookieState } from '../sessionCookies'
+import type { SessionCookie, SessionCookieState } from '../sessionCookies'
 import { findActiveSessionCookie, parseSessionCookies } from '../sessionCookies'
 import { computeLogsTrackingType, computeRumTrackingType } from '../sampler'
 
@@ -27,6 +27,8 @@ export interface SdkInfos {
     globalContext?: Context
     user: Context
   }
+  cookies?: SessionCookie[]
+  activeCookieKey?: string
   cookie?: SessionCookieState
   rumTrackingType?: string
   logsTrackingType?: string
@@ -101,15 +103,24 @@ async function getInfos(): Promise<SdkInfos> {
   }
 
   const { rum, logs, documentCookie, logsSessionId } = raw
-  const cookie = findActiveSessionCookie(
-    parseSessionCookies(documentCookie),
-    rum?.internalContext?.session_id ?? logsSessionId
-  )?.state
-  const sessionId = cookie?.id
+  const cookies = parseSessionCookies(documentCookie)
+  const activeCookie = findActiveSessionCookie(cookies, rum?.internalContext?.session_id ?? logsSessionId)
   return {
     rum,
     logs,
-    cookie,
+    cookies,
+    activeCookieKey: activeCookie?.key,
+    cookie: activeCookie?.state,
+    ...computeTrackingTypes(activeCookie?.state, { rum, logs }),
+  }
+}
+
+export function computeTrackingTypes(
+  cookie: SessionCookieState | undefined,
+  { rum, logs }: Pick<SdkInfos, 'rum' | 'logs'>
+): Pick<SdkInfos, 'rumTrackingType' | 'logsTrackingType'> {
+  const sessionId = cookie?.id
+  return {
     rumTrackingType:
       (cookie?.rum ?? (sessionId && rum?.config && computeRumTrackingType(sessionId, rum.config))) || undefined,
     logsTrackingType:

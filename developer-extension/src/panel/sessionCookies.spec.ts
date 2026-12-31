@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findActiveSessionCookie, parseSessionCookies } from './sessionCookies'
+import { findActiveSessionCookie, formatSessionCookieLabel, parseSessionCookies } from './sessionCookies'
 
 const SOON = Date.now() + 60_000
 const LATER = SOON + 60_000
@@ -17,10 +17,15 @@ describe('parseSessionCookies', () => {
         `foo=bar; _dd_s=id=v1&rum=1&expire=${SOON}; _dd_s_v2=id=a&expire=${SOON}&c=0; _dd_s_v2=id=b&expire=${SOON}&c=2`
       )
     ).toEqual([
-      { name: '_dd_s_v2', state: { id: 'a', expire: String(SOON), c: '0' }, isExpired: false },
-      { name: '_dd_s_v2', state: { id: 'b', expire: String(SOON), c: '2' }, isExpired: false },
-      { name: '_dd_s', state: { id: 'v1', rum: '1', expire: String(SOON) }, isExpired: false },
+      { key: '_dd_s_v2:0:0', name: '_dd_s_v2', state: { id: 'a', expire: String(SOON), c: '0' }, isExpired: false },
+      { key: '_dd_s_v2:2:0', name: '_dd_s_v2', state: { id: 'b', expire: String(SOON), c: '2' }, isExpired: false },
+      { key: '_dd_s::0', name: '_dd_s', state: { id: 'v1', rum: '1', expire: String(SOON) }, isExpired: false },
     ])
+  })
+
+  it('should give a different key to each cookie when the names and options are the same', () => {
+    const cookies = parseSessionCookies('_dd_s=id=a; _dd_s=id=b')
+    expect(cookies.map(({ key }) => key)).toEqual(['_dd_s::0', '_dd_s::1'])
   })
 
   it('should flag expired cookies', () => {
@@ -59,5 +64,14 @@ describe('findActiveSessionCookie', () => {
 
   it('should prefer the v2 cookie when all cookies are expired', () => {
     expect(findActiveState('_dd_s=isExpired=1; _dd_s_v2=isExpired=1&c=0')?.c).toBe('0')
+  })
+})
+
+describe('formatSessionCookieLabel', () => {
+  it('should show the name, the options and the status of the cookie', () => {
+    const [v2, expired, v1] = parseSessionCookies('_dd_s_v2=id=a&c=0; _dd_s_v2=isExpired=1&c=2; _dd_s=id=b')
+    expect(formatSessionCookieLabel(v2, true)).toBe('_dd_s_v2 · c=0 (active)')
+    expect(formatSessionCookieLabel(expired, false)).toBe('_dd_s_v2 · c=2 (expired)')
+    expect(formatSessionCookieLabel(v1, false)).toBe('_dd_s')
   })
 })

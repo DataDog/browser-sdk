@@ -10,6 +10,8 @@ export interface SessionCookieState {
 }
 
 export interface SessionCookie {
+  /** Identifies the cookie across refreshes, even if several cookies have the same name */
+  key: string
   name: string
   state: SessionCookieState
   isExpired: boolean
@@ -25,12 +27,22 @@ export function parseSessionCookies(documentCookie: string): SessionCookie[] {
     return { name, value: valueParts.join('=') }
   })
 
+  const seenCookies = new Map<string, number>()
+
   return SESSION_COOKIE_NAMES.flatMap((sessionCookieName) =>
     cookies
       .filter(({ name, value }) => name === sessionCookieName && value)
       .map(({ name, value }) => {
         const state = Object.fromEntries(value.split('&').map((entry) => entry.split('='))) as SessionCookieState
-        return { name, state, isExpired: state.isExpired !== undefined || Number(state.expire) < Date.now() }
+        const nameAndOptions = `${name}:${state.c ?? ''}`
+        const index = seenCookies.get(nameAndOptions) ?? 0
+        seenCookies.set(nameAndOptions, index + 1)
+        return {
+          key: `${nameAndOptions}:${index}`,
+          name,
+          state,
+          isExpired: state.isExpired !== undefined || Number(state.expire) < Date.now(),
+        }
       })
   )
 }
@@ -53,4 +65,12 @@ export function findActiveSessionCookie(
     .sort((a, b) => Number(b.state.expire ?? 0) - Number(a.state.expire ?? 0))
 
   return latestCookie ?? cookies[0]
+}
+
+export function formatSessionCookieLabel(cookie: SessionCookie, isActive: boolean) {
+  const name = cookie.state.c ? `${cookie.name} · c=${cookie.state.c}` : cookie.name
+  if (cookie.isExpired) {
+    return `${name} (expired)`
+  }
+  return isActive ? `${name} (active)` : name
 }
