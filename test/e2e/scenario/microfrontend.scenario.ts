@@ -32,12 +32,12 @@ const LOGS_CONFIG: Partial<LogsInitConfiguration> = {
 // Debug IDs are derived from each chunk's content hash, so they're stable across rebuilds
 // (regenerate these constants if app source/deps change). The shared `lib` remote is its own chunk,
 // so its debug ID is the same for every app.
-const APP1_EXPOSE_CHUNK = '__federation_expose_app1-82d330534aa203d03ba4-app1.js'
-const APP1_DEBUG_ID = '6d2b2e0c-c69f-4e5d-9191-4f84eb030573'
-const APP2_EXPOSE_CHUNK = '__federation_expose_app2-399f699ac61aaa25ade0-app2.js'
-const APP2_DEBUG_ID = '801f67d9-35d5-4c19-b8f2-f96d37e4fda1'
-const LIB_EXPOSE_CHUNK = '__federation_expose_lib-c0a8a100340f04ff2712-lib.js'
-const LIB_DEBUG_ID = '4564c6ea-a5bb-4355-968a-7de8d685fe65'
+const APP1_EXPOSE_CHUNK = '__federation_expose_app1-af1aca77d4ff5c97d18a-app1.js'
+const APP1_DEBUG_ID = '8d0b7389-02b7-42eb-8818-ffa044a36f4d'
+const APP2_EXPOSE_CHUNK = '__federation_expose_app2-4d3d2d2e4c99b6e7d4bc-app2.js'
+const APP2_DEBUG_ID = 'bd8a37fd-d806-4069-a497-ecd1b719e7ba'
+const LIB_EXPOSE_CHUNK = '__federation_expose_lib-31a7a1e022e53aeb2a2b-lib.js'
+const LIB_DEBUG_ID = 'a84e0ddc-ec47-438c-8308-0ae1339c00a4'
 
 test.describe('microfrontend', () => {
   test.describe('RUM service and version attribution', () => {
