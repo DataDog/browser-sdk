@@ -71,3 +71,4 @@ Use **camelCase** for all internal variables and properties, even if the final e
 - Branch from `main`, unless decided otherwise: `<username>/<JIRA-KEY>-<feature>`, or `<username>/<feature>` without a ticket.
 - Commit messages and PR titles follow Conventional Commits with a mandatory scope, e.g. `feat(rum): Add view name API`. Never put a Jira key in the title: add a `Refs: RUM-123` line to the PR description.
 - Before committing or opening a PR, read the `writing-commits-and-prs` skill.
+- Start every GitHub comment or review reply that you post for a user with this label, so that readers know an AI wrote it: `🤖 **<agent name>, on behalf of <user's first name>:** `, e.g. `🤖 **Claude, on behalf of Alex:** `.
