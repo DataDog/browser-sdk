@@ -387,6 +387,57 @@ describe('trackClickActions', () => {
     })
   })
 
+  describe('discarded click actions', () => {
+    function trackStartedAndDiscardedActionIds() {
+      const startedIds: string[] = []
+      const discardedIds: string[] = []
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_STARTED, ({ id }) => startedIds.push(id))
+      lifeCycle.subscribe(LifeCycleEventType.ACTION_DISCARDED, ({ id }) => discardedIds.push(id))
+      return { startedIds, discardedIds }
+    }
+
+    it('should notify the started click actions that are not reported as discarded', () => {
+      startClickActionsTracking()
+      const { startedIds, discardedIds } = trackStartedAndDiscardedActionIds()
+
+      emulateClick({ activity: {} })
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events.length).toBe(1)
+      expect(discardedIds.length).toBe(1)
+      expect([...discardedIds, events[0].id].sort()).toEqual([...startedIds].sort())
+    })
+
+    it('should notify the clicks merged into a rage click as discarded', () => {
+      startClickActionsTracking()
+      const { startedIds, discardedIds } = trackStartedAndDiscardedActionIds()
+
+      emulateClick({ activity: {} })
+      emulateClick({ activity: {} })
+      emulateClick({ activity: {} })
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events.length).toBe(1)
+      expect(events[0].frustrationTypes).toContain(FrustrationType.RAGE_CLICK)
+      expect(discardedIds.length).toBe(3)
+      expect([...discardedIds, events[0].id].sort()).toEqual([...startedIds].sort())
+    })
+
+    it('should notify the click actions dropped by a session renewal as discarded', () => {
+      startClickActionsTracking()
+      const { startedIds, discardedIds } = trackStartedAndDiscardedActionIds()
+
+      emulateClick({ activity: {} })
+      // e.g. the click renewed the expired session: the renewal is notified while the click is pending
+      lifeCycle.notify(LifeCycleEventType.SESSION_RENEWED)
+      clock.tick(EXPIRE_DELAY)
+
+      expect(events.length).toBe(0)
+      expect(startedIds.length).toBe(2)
+      expect([...discardedIds].sort()).toEqual([...startedIds].sort())
+    })
+  })
+
   describe('rage clicks', () => {
     it('considers a chain of three clicks or more as a single action with "rage" frustration type', () => {
       startClickActionsTracking()
