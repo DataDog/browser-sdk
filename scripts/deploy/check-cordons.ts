@@ -1,18 +1,32 @@
 import { parseArgs } from 'node:util'
-import { runMain } from '../lib/executionUtils.ts'
-import { checkCordons, type CordonTarget } from './lib/checkCordons.ts'
+import { printWarning, runMain } from '../lib/executionUtils.ts'
+import {
+  CORDON_SKIP_EXIT_CODE,
+  findActiveCordons,
+  formatSkippedTargets,
+  writeCordonSkip,
+  type CordonTarget,
+} from './lib/checkCordons.ts'
 
 /**
- * Fail if a cordon is active on the given environment(s) or datacenter(s). Used by the canary deploys.
+ * Check if a cordon is active on the given environment(s) or datacenter(s). Used by the canary deploys.
  * Set OVERRIDE_CORDON=<incident or exception link> to bypass the check for an approved freeze exception.
+ *
+ * On an active cordon, the script writes the cordons to CORDON_SKIP_FILE and exits with
+ * CORDON_SKIP_EXIT_CODE. This fails the job, unless the job allows this exit code (`allow_failure`).
  * Usage:
  * node check-cordons.ts --datacenter us1.prod.dog [--environment prod]
  */
 if (!process.env.NODE_TEST_CONTEXT) {
-  runMain(() => main(...process.argv.slice(2)))
+  runMain(async () => {
+    const { skipped } = await main(...process.argv.slice(2))
+    if (skipped) {
+      process.exitCode = CORDON_SKIP_EXIT_CODE
+    }
+  })
 }
 
-export async function main(...args: string[]): Promise<void> {
+export async function main(...args: string[]): Promise<{ skipped: boolean }> {
   const {
     values: { environment = [], datacenter = [] },
   } = parseArgs({
@@ -32,5 +46,12 @@ export async function main(...args: string[]): Promise<void> {
     throw new Error('At least one --environment or --datacenter argument is required')
   }
 
-  await checkCordons(targets)
+  const cordons = await findActiveCordons(targets)
+  if (cordons.length === 0) {
+    return { skipped: false }
+  }
+
+  printWarning(formatSkippedTargets(targets, cordons))
+  writeCordonSkip(cordons)
+  return { skipped: true }
 }

@@ -38,8 +38,8 @@ stages:
   - after-tests
   - browserstack
   - pre-deploy
-  - deploy:canary
   - notify:canary
+  - deploy:canary
   - deploy
   - notify
 
@@ -414,10 +414,28 @@ deploy-staging:
     - node ./scripts/deploy/deploy.ts prod canary root
     - node ./scripts/deploy/upload-source-maps.ts canary root
 
+# The job sends its result to Slack through CINDY in after_script: deployed, failed, or skipped by a
+# cordon. before_script saves the live canary commit before the deploy replaces it, so that the
+# message can list all the deployed PRs. RUNNER_SCRIPT_TIMEOUT ends a slow script before the job
+# timeout, so that after_script still runs and reports it.
+# During a freeze, check-cordons.ts exits with code 75: the job shows orange and its message says
+# which cordon blocks the deploy.
 deploy-prod-canary:
   extends:
     - .deploy-prod-canary
     - .main
+  timeout: 1h
+  variables:
+    # notify-canary.ts lists the commits since the live canary commit
+    GIT_DEPTH: 0
+    RUNNER_SCRIPT_TIMEOUT: 50m
+    RUNNER_AFTER_SCRIPT_TIMEOUT: 5m
+  allow_failure:
+    exit_codes: 75
+  before_script:
+    - node ./scripts/deploy/notify-canary.ts save-live-commit || true
+  after_script:
+    - node ./scripts/deploy/notify-canary.ts send || true
 
 # Deploys a fix to canary without the other changes on main, for example during a freeze:
 # create a `canary-hotfix/*` branch from the commit deployed on canary (the SHA in the canary
@@ -488,16 +506,8 @@ notify-staging-failure:
     - 'MESSAGE_TEXT=":host-red: $CI_PROJECT_NAME main pipeline for <$BUILD_URL|$COMMIT_MESSAGE> failed."'
     - postmessage "#browser-sdk-deploy" "$MESSAGE_TEXT"
 
-notify-prod-canary-success:
-  stage: notify:canary
-  extends:
-    - .prepare_notification
-    - .main
-  script:
-    - 'MESSAGE_TEXT=":rocket: $CI_PROJECT_NAME <$COMMIT_URL|$COMMIT_MESSAGE> deployed to :datadog:."'
-    - postmessage "#browser-sdk-deploy" "$MESSAGE_TEXT"
-    - postmessage "#rum-browser-sdk-ops" "$MESSAGE_TEXT"
-
+# Reports the failures that prevent the canary deploy (tests, build). Its stage runs before
+# deploy:canary, because deploy-prod-canary reports its own failures (scripts/deploy/notify-canary.ts).
 notify-prod-canary-failure:
   stage: notify:canary
   extends:
