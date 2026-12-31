@@ -5,6 +5,8 @@ import type { LogsInitConfiguration } from '@datadog/browser-logs'
 import type { RumInitConfiguration } from '@datadog/browser-rum'
 import { createLogger } from '../../common/logger'
 import { evalInWindow } from '../evalInWindow'
+import type { SessionCookieState } from '../sessionCookies'
+import { findActiveSessionCookie, parseSessionCookies } from '../sessionCookies'
 import { computeLogsTrackingType, computeRumTrackingType } from '../sampler'
 
 const logger = createLogger('useSdkInfos')
@@ -25,14 +27,7 @@ export interface SdkInfos {
     globalContext?: Context
     user: Context
   }
-  cookie?: {
-    id?: string
-    created?: string
-    expire?: string
-    logs?: string
-    rum?: string
-    forcedReplay?: '1'
-  }
+  cookie?: SessionCookieState
   rumTrackingType?: string
   logsTrackingType?: string
 }
@@ -55,7 +50,7 @@ export function useSdkInfos() {
 }
 
 async function getInfos(): Promise<SdkInfos> {
-  let raw: SdkInfos
+  let raw: Pick<SdkInfos, 'rum' | 'logs'> & { documentCookie: string; logsSessionId?: string }
   try {
     raw = (await evalInWindow(
       `
@@ -77,17 +72,6 @@ async function getInfos(): Promise<SdkInfos> {
           return JSON.parse(stringified)
         }
 
-        const cookies = new Map(
-          document.cookie
-            .split(';')
-            .map(cookie => cookie.match(/(\\S*?)=(.*)/)?.slice(1))
-            .filter(cookie => cookie !== undefined)
-        );
-        const cookieRawValue = cookies.get('_dd_s_v2') ?? cookies.get('_dd_s');
-        const cookie = cookieRawValue && Object.fromEntries(
-          cookieRawValue.split('&').map(value => value.split('='))
-        )
-
         const rum = window.DD_RUM && {
           version: window.DD_RUM?.version,
           config: serializeWithFunctions(window.DD_RUM?.getInitConfiguration?.()),
@@ -103,23 +87,33 @@ async function getInfos(): Promise<SdkInfos> {
           user: window.DD_LOGS?.getUser?.(),
         }
 
-        return { rum, logs, cookie }
+        return {
+          rum,
+          logs,
+          documentCookie: document.cookie,
+          logsSessionId: window.DD_LOGS?.getInternalContext?.()?.session_id,
+        }
       `
-    )) as SdkInfos
+    )) as typeof raw
   } catch (error) {
     logger.error('Error while getting SDK infos:', error)
     return {}
   }
 
-  const sessionId = raw.cookie?.id
+  const { rum, logs, documentCookie, logsSessionId } = raw
+  const cookie = findActiveSessionCookie(
+    parseSessionCookies(documentCookie),
+    rum?.internalContext?.session_id ?? logsSessionId
+  )?.state
+  const sessionId = cookie?.id
   return {
-    ...raw,
+    rum,
+    logs,
+    cookie,
     rumTrackingType:
-      (raw.cookie?.rum ?? (sessionId && raw.rum?.config && computeRumTrackingType(sessionId, raw.rum.config))) ||
-      undefined,
+      (cookie?.rum ?? (sessionId && rum?.config && computeRumTrackingType(sessionId, rum.config))) || undefined,
     logsTrackingType:
-      (raw.cookie?.logs ?? (sessionId && raw.logs?.config && computeLogsTrackingType(sessionId, raw.logs.config))) ||
-      undefined,
+      (cookie?.logs ?? (sessionId && logs?.config && computeLogsTrackingType(sessionId, logs.config))) || undefined,
   }
 }
 
