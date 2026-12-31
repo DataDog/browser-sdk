@@ -1,5 +1,16 @@
+// Integration: manual Shopify setup (`theme.liquid` storefront snippet + Custom Pixel checkout iframe).
+// Runs: weekly scheduled job (`e2e-shopify-scheduled`, `@shopify-live`, Chromium only) against `custom-pixel-e2e.myshopify.com`.
+// Flow: store → password → product → add to cart → checkout → payment → thank-you → storefront.
+// Verifies: views, click targets, single session across surfaces, no unexpected console errors.
+
 import { expect, test } from '@playwright/test'
-import { createTest } from '../lib/framework'
+import {
+  SHOPIFY_CHECKOUT_PATH,
+  addToCart,
+  createTest,
+  getOrderedViewUrls,
+  getShopifyProductUrl,
+} from '../../../lib/framework'
 
 // Skip non chromium browsers because --disable-web-security is chromium-only.
 test.skip(() => test.info().project.name !== 'chromium', 'Shopify dev store is tested on chromium only')
@@ -10,12 +21,8 @@ test.use({
   launchOptions: { args: ['--disable-web-security'] },
 })
 
-const STOREFRONT_URL = 'https://custom-pixel-e2e.myshopify.com/'
-const PRODUCT_URL = 'https://custom-pixel-e2e.myshopify.com/products/the-multi-managed-snowboard'
-
-// Mirrors browser-rum-shopify's CHECKOUT_PATH (shopifyBindings.ts). Also matches the thank-you
-// page, since its path still starts with /checkouts/.
-const CHECKOUT_PATH = /\/(([a-z]{2}(-[a-z0-9]+)?)\/)?(checkouts?)(\/|$)/i
+const STORE_URL = 'https://custom-pixel-e2e.myshopify.com/'
+const PRODUCT_URL = getShopifyProductUrl(STORE_URL)
 const THANK_YOU_PATH = /\/thank[_-]you/
 
 const KNOWN_STORE_NOISE_URLS = [
@@ -56,11 +63,9 @@ test.describe(() => {
     await new Promise((resolve) => setTimeout(resolve, 15_000))
   })
 
-  // Flow: add to cart -> checkout -> thank you -> back to storefront
-  // The `@shopify-live` tag selects this test for the scheduled job (see .gitlab-ci.yml).
   createTest('shopify checkout views and actions @shopify-live')
     .withRum()
-    .withShopifyApp()
+    .withShopifyApp({ storeUrl: STORE_URL })
     .run(async ({ page, intakeRegistry, flushEvents, withBrowserLogs, flushBrowserLogs }) => {
       // The full live-store checkout flow runs close to the default 30s test timeout.
       test.slow()
@@ -68,28 +73,7 @@ test.describe(() => {
       await page.locator('div').filter({ hasText: 'Generated test data A theme' }).nth(1).click()
       await page.getByRole('link', { name: 'The Multi-managed Snowboard' }).click()
 
-      // Wait for the product form's custom element to hydrate its AJAX submit handler, otherwise
-      // clicking "Add to cart" below can fall through to a native form submission instead.
-      await page.waitForLoadState('networkidle')
-
-      // Poll the cart API directly instead of a fixed delay: the checkout session Shopify creates
-      // can lag slightly behind the /cart/add response with no other client-visible signal.
-      await Promise.all([
-        page.waitForResponse((res) => res.url().includes('/cart/add') && res.ok()),
-        page.getByRole('button', { name: 'Add to cart' }).click(),
-      ])
-      const getCartItemCount = () =>
-        page.evaluate(async () => {
-          const response = await fetch('/cart.js')
-          // Treat a transient store-side 5xx as "not there yet" so expect.poll retries instead of
-          // failing on a JSON parse error.
-          if (!response.ok) {
-            return 0
-          }
-          const cart = (await response.json()) as { item_count: number }
-          return cart.item_count
-        })
-      await expect.poll(getCartItemCount).toBeGreaterThan(0)
+      await addToCart(page)
       await page.getByRole('button', { name: 'Check out' }).click()
 
       // Wait for the checkout page's Web Pixel to finish loading and subscribe to click events,
@@ -152,7 +136,7 @@ test.describe(() => {
 
       // Navigate back to the storefront to confirm the Theme Liquid DD_RUM instance picks the
       // session back up.
-      await page.goto(STOREFRONT_URL)
+      await page.goto(STORE_URL)
       await flushEvents()
 
       // The Theme Liquid and Custom Pixel SDK instances share one browser session.
@@ -162,16 +146,12 @@ test.describe(() => {
       ])
       expect(sessionIds.size).toBe(1)
 
-      const orderedViews = [...intakeRegistry.rumViewEvents]
-        .sort((a, b) => a.date - b.date)
-        .filter((event, index, events) => events.findIndex((e) => e.view.id === event.view.id) === index)
-
-      expect(orderedViews.map((event) => event.view.url)).toEqual([
-        STOREFRONT_URL,
+      expect(getOrderedViewUrls(intakeRegistry)).toEqual([
+        STORE_URL,
         PRODUCT_URL,
-        expect.stringMatching(CHECKOUT_PATH),
+        expect.stringMatching(SHOPIFY_CHECKOUT_PATH),
         expect.stringMatching(THANK_YOU_PATH),
-        STOREFRONT_URL,
+        STORE_URL,
       ])
 
       const orderedActions = [...intakeRegistry.rumActionEvents].sort((a, b) => a.date - b.date)
@@ -183,18 +163,18 @@ test.describe(() => {
       expect(actionSummaries).toEqual([
         {
           target: 'A theme and populated test store by Shopify to help you test commerce primitives.',
-          viewUrl: STOREFRONT_URL,
+          viewUrl: STORE_URL,
         },
-        { target: 'The Multi-managed Snowboard', viewUrl: STOREFRONT_URL },
+        { target: 'The Multi-managed Snowboard', viewUrl: STORE_URL },
         { target: 'Add to cart', viewUrl: PRODUCT_URL },
         { target: 'Check out', viewUrl: PRODUCT_URL },
-        { target: 'contact_email', viewUrl: expect.stringMatching(CHECKOUT_PATH) },
-        { target: 'delivery_first_name', viewUrl: expect.stringMatching(CHECKOUT_PATH) },
-        { target: 'delivery_last_name', viewUrl: expect.stringMatching(CHECKOUT_PATH) },
-        { target: 'delivery_address1', viewUrl: expect.stringMatching(CHECKOUT_PATH) },
-        { target: 'delivery_city', viewUrl: expect.stringMatching(CHECKOUT_PATH) },
-        { target: 'delivery_postal_code', viewUrl: expect.stringMatching(CHECKOUT_PATH) },
-        { target: 'summary_pay_button', viewUrl: expect.stringMatching(CHECKOUT_PATH) },
+        { target: 'contact_email', viewUrl: expect.stringMatching(SHOPIFY_CHECKOUT_PATH) },
+        { target: 'delivery_first_name', viewUrl: expect.stringMatching(SHOPIFY_CHECKOUT_PATH) },
+        { target: 'delivery_last_name', viewUrl: expect.stringMatching(SHOPIFY_CHECKOUT_PATH) },
+        { target: 'delivery_address1', viewUrl: expect.stringMatching(SHOPIFY_CHECKOUT_PATH) },
+        { target: 'delivery_city', viewUrl: expect.stringMatching(SHOPIFY_CHECKOUT_PATH) },
+        { target: 'delivery_postal_code', viewUrl: expect.stringMatching(SHOPIFY_CHECKOUT_PATH) },
+        { target: 'summary_pay_button', viewUrl: expect.stringMatching(SHOPIFY_CHECKOUT_PATH) },
       ])
 
       withBrowserLogs((logs) => {

@@ -23,7 +23,7 @@ import {
 } from '../helpers/playwright'
 import { buildSalesforceUrl } from './buildSalesforceUrl'
 import type { SalesforceApp } from './buildSalesforceUrl'
-import { SHOPIFY_STORE_URL, unlockShopifyStorePassword } from './shopify'
+import { unlockShopifyStorePassword } from './shopify'
 import { IntakeRegistry } from './intakeRegistry'
 import { flushEvents } from './flushEvents'
 import type { Servers } from './httpServers'
@@ -308,11 +308,11 @@ class TestBuilder {
     return this
   }
 
-  withShopifyApp() {
+  withShopifyApp({ storeUrl }: { storeUrl: string }) {
     this.shopifyApp = true
     this.setups = [{ factory: shopifySetup }]
     this.baseUrlHooks.push((baseUrl) => {
-      baseUrl.href = SHOPIFY_STORE_URL
+      baseUrl.href = storeUrl
     })
     return this
   }

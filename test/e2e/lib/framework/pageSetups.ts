@@ -411,11 +411,38 @@ export async function salesforceSetup(options: SetupOptions, servers: Servers, p
   return ''
 }
 
-// Matches the CDN URL used by the store's Theme Liquid snippet and Custom Pixel for the main
-// bundle and its dynamically-imported chunks (e.g. the session replay recorder), served from
-// `https://www.datadoghq-browser-agent.com/<site>/v<major>/[chunks/]<name->]datadog-rum-shopify.js`
+// Matches the SDK bundle loaded by the Shopify stores and its dynamically-imported chunks (e.g. the
+// session replay recorder):
+// * Theme Liquid snippet and Custom Pixel, from the production CDN:
+//   `https://www.datadoghq-browser-agent.com/<site>/v<major>/[chunks/]<name->]datadog-rum-shopify.js`
+// * Shopify app (theme app embed and app Web Pixel), from a `deploy-feature` build on the staging CDN:
+//   `https://www.datad0g-browser-agent.com/[chunks/<name->]datadog-rum-shopify[-<suffix>].js`
 const SHOPIFY_ASSET_URL_PATTERN =
-  /datadoghq-browser-agent\.com\/[^/]+\/v\d+\/(chunks\/)?([\w-]*datadog-rum-shopify\.js)(?:[?#].*)?$/
+  /datad(?:oghq|0g)-browser-agent\.com\/(?:[^/]+\/v\d+\/)?(chunks\/)?([\w-]*?datadog-rum-shopify)(?:-[\w-]+)?\.js(?:[?#].*)?$/
+
+// The Shopify app initializes RUM with its own settings instead of reading a `proxy` option, so it
+// sends events to the real Datadog intake.
+const DATADOG_INTAKE_URL_PATTERN = /^https:\/\/browser-intake-[^/]+\/api\/v2\//
+
+// Forwards real Datadog intake requests to the local test intake (`datadogHttpApi`). Routed on the
+// browser context so Web Worker requests (e.g. Shopify's app Web Pixel) are intercepted too. Uses
+// Node's `fetch` rather than Playwright's `route.fetch` because `route.fetch` rejects switching
+// protocol from `https:` (real intake) to `http:` (local test server).
+async function forwardIntakeRequests(page: Page, servers: Servers): Promise<void> {
+  await page.context().route(DATADOG_INTAKE_URL_PATTERN, async (route) => {
+    const request = route.request()
+    const { pathname, search } = new URL(request.url())
+    const response = await fetch(
+      `${servers.datadogHttpApi.origin}/?ddforward=${encodeURIComponent(pathname + search)}`,
+      {
+        method: 'POST',
+        headers: request.headers(),
+        body: new Uint8Array(request.postDataBuffer() ?? []),
+      }
+    )
+    await route.fulfill({ status: response.status, headers: { 'access-control-allow-origin': '*' } })
+  })
+}
 
 export async function shopifySetup(options: SetupOptions, servers: Servers, page: Page): Promise<string> {
   const shopifyBundleDir = resolve(__dirname, '../../../../packages/browser-rum-shopify/bundle')
@@ -425,7 +452,7 @@ export async function shopifySetup(options: SetupOptions, servers: Servers, page
     SHOPIFY_ASSET_URL_PATTERN,
     (url) => {
       const [, chunksSegment, fileName] = SHOPIFY_ASSET_URL_PATTERN.exec(url) || []
-      return resolve(shopifyBundleDir, chunksSegment || '', fileName)
+      return resolve(shopifyBundleDir, chunksSegment || '', `${fileName}.js`)
     },
     options,
     servers,
@@ -433,6 +460,8 @@ export async function shopifySetup(options: SetupOptions, servers: Servers, page
     // CORS on this response even though it never leaves the machine.
     { 'access-control-allow-origin': '*' }
   )
+
+  await forwardIntakeRequests(page, servers)
   return ''
 }
 

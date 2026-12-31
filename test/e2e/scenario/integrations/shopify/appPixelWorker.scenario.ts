@@ -1,8 +1,10 @@
-import { expect, test } from '@playwright/test'
-import { createTest, createWorker } from '../lib/framework'
+// Integration: Shopify App Web Pixel (`shopifyAppPixelPlugin`) in a local fake Web Worker sandbox.
+// Runs: every PR (no external store dependency).
+// Verifies: worker boot without unguarded browser APIs, and view URL preservation on session renewal.
 
-// The app pixel runs RUM in a dedicated Web Worker, like Shopify's Web Pixel sandbox. These tests
-// use a local fake sandbox.
+import { expect, test } from '@playwright/test'
+import { createTest, createWorker } from '../../../lib/framework'
+
 test.describe('app pixel rum', () => {
   // Only checks that the app pixel SDK starts in a worker without using an unguarded browser API.
   createTest('dedicated web worker with app pixel rum')

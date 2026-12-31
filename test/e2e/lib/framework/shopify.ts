@@ -1,11 +1,20 @@
+import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import type { RumInitConfiguration, RumPlugin, RumPublicApi } from '@datadog/browser-rum-core'
 import type { ExtensionApi, ShopifyGlobal } from '@shopify/web-pixels-extension'
 import { getShopifyStorePassword } from '../../../../scripts/lib/secrets.ts'
+import type { IntakeRegistry } from './intakeRegistry'
 
-// A Datadog-owned dev store, password-protected, used only to exercise browser-rum-shopify
-// against a real storefront + checkout + Custom Pixel sandbox.
-export const SHOPIFY_STORE_URL = 'https://custom-pixel-e2e.myshopify.com/'
+// Mirrors browser-rum-shopify's CHECKOUT_PATH_PATTERN (shopifyBindings.ts). Also matches the
+// thank-you page, since its path still starts with /checkouts/.
+export const SHOPIFY_CHECKOUT_PATH = /\/(([a-z]{2}(-[a-z0-9]+)?)\/)?(checkouts?)(\/|$)/i
+
+// Product from Shopify's default generated test catalog, shared across dev stores.
+const SHOPIFY_PRODUCT_PATH = 'products/the-multi-managed-snowboard'
+
+export function getShopifyProductUrl(storeUrl: string): string {
+  return new URL(SHOPIFY_PRODUCT_PATH, storeUrl).href
+}
 
 // Dev stores gate every page behind a storefront password until unlocked for the session.
 const PASSWORD_PATH = /\/password\/?$/
@@ -18,6 +27,42 @@ export async function unlockShopifyStorePassword(page: Page): Promise<void> {
   await page.getByRole('textbox', { name: /password/i }).fill(getShopifyStorePassword())
   await page.getByRole('button', { name: /enter/i }).click()
   await page.waitForURL((url) => !PASSWORD_PATH.test(url.pathname))
+}
+
+/**
+ * Adds the current product to the cart and waits until Shopify persists it in `/cart.js`.
+ */
+export async function addToCart(page: Page): Promise<void> {
+  // Wait for the product form's custom element to hydrate its AJAX submit handler, otherwise
+  // clicking "Add to cart" below can fall through to a native form submission instead.
+  await page.waitForLoadState('networkidle')
+
+  // Poll the cart API directly instead of a fixed delay: the checkout session Shopify creates
+  // can lag slightly behind the /cart/add response with no other client-visible signal.
+  await Promise.all([
+    page.waitForResponse((response) => response.url().includes('/cart/add') && response.ok()),
+    page.getByRole('button', { name: 'Add to cart' }).click(),
+  ])
+
+  const getCartItemCount = () =>
+    page.evaluate(async () => {
+      const response = await fetch('/cart.js')
+      // Treat a transient store-side 5xx as "not there yet" so expect.poll retries instead of
+      // failing on a JSON parse error.
+      if (!response.ok) {
+        return 0
+      }
+      const cart = (await response.json()) as { item_count: number }
+      return cart.item_count
+    })
+  await expect.poll(getCartItemCount).toBeGreaterThan(0)
+}
+
+export function getOrderedViewUrls(intakeRegistry: IntakeRegistry): string[] {
+  return [...intakeRegistry.rumViewEvents]
+    .sort((a, b) => a.date - b.date)
+    .filter((event, index, events) => events.findIndex((other) => other.view.id === event.view.id) === index)
+    .map((event) => event.view.url)
 }
 
 declare global {
@@ -60,6 +105,7 @@ export function initShopifyAppPixel(configuration: RumInitConfiguration) {
   }
   // Only fakes the parts of the Web Pixel API used by the SDK
   const api = {
+    init: { context: { document: { location: { href: 'https://shop.example/checkouts/cn/abc' } } } },
     settings: { rumConfig: JSON.stringify(configuration) },
     browser: { cookie },
     analytics,
