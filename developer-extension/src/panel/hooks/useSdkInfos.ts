@@ -53,7 +53,7 @@ export function useSdkInfos() {
 }
 
 async function getInfos(): Promise<SdkInfos> {
-  let raw: Pick<SdkInfos, 'rum' | 'logs'> & { documentCookie: string }
+  let raw: Pick<SdkInfos, 'rum' | 'logs'> & { sessionCookies: string }
   try {
     raw = (await evalInWindow(
       `
@@ -91,7 +91,10 @@ async function getInfos(): Promise<SdkInfos> {
           user: window.DD_LOGS?.getUser?.(),
         }
 
-        return { rum, logs, documentCookie: document.cookie }
+        // Don't send the other cookies to the extension, they can contain sensitive values
+        const sessionCookies = document.cookie.split(';').filter(cookie => /^_dd_s(_v2)?=/.test(cookie.trim())).join(';')
+
+        return { rum, logs, sessionCookies }
       `
     )) as typeof raw
   } catch (error) {
@@ -99,8 +102,8 @@ async function getInfos(): Promise<SdkInfos> {
     return {}
   }
 
-  const { rum, logs, documentCookie } = raw
-  const cookies = parseSessionCookies(documentCookie)
+  const { rum, logs, sessionCookies } = raw
+  const cookies = parseSessionCookies(sessionCookies)
   const activeCookie = findActiveSessionCookie(cookies, getSdkSessionIds({ rum, logs }))
   return {
     rum,
