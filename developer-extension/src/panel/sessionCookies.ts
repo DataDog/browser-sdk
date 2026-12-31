@@ -47,36 +47,49 @@ export function parseSessionCookies(documentCookie: string): SessionCookie[] {
   )
 }
 
+export interface SdkSessionIds {
+  rum: string | undefined
+  logs: string | undefined
+}
+
 /**
  * Returns the cookie of the session used by the SDK. If the SDK has no session (not started, expired
  * or sampled out), returns the most recently extended cookie that is not expired.
  */
 export function findActiveSessionCookie(
   cookies: SessionCookie[],
-  sdkSessionId: string | undefined
+  sdkSessionIds: SdkSessionIds
 ): SessionCookie | undefined {
-  const sdkCookie = sdkSessionId && cookies.find(({ state }) => state.id === sdkSessionId)
-  if (sdkCookie) {
-    return sdkCookie
-  }
-
-  const [latestCookie] = cookies
-    .filter(({ isExpired }) => !isExpired)
-    .sort((a, b) => Number(b.state.expire ?? 0) - Number(a.state.expire ?? 0))
-
-  return latestCookie ?? cookies[0]
+  return (
+    findCookieBySessionId(cookies, sdkSessionIds.rum) ??
+    findCookieBySessionId(cookies, sdkSessionIds.logs) ??
+    sortByLatestExpire(cookies).find(({ isExpired }) => !isExpired) ??
+    cookies[0]
+  )
 }
 
 /**
- * Labels the cookie with the SDKs that use its session, for example `_dd_s_v2 · c=0 (RUM, LOGS)`
+ * Labels the cookie with the SDKs that use it, for example `_dd_s_v2 · c=0 (RUM, LOGS)`
  */
 export function formatSessionCookieLabel(
-  { name, state }: SessionCookie,
-  { rumSessionId, logsSessionId }: { rumSessionId: string | undefined; logsSessionId: string | undefined }
+  cookie: SessionCookie,
+  cookies: SessionCookie[],
+  sdkSessionIds: SdkSessionIds
 ) {
   const sdks = [
-    state.id && state.id === rumSessionId && 'RUM',
-    state.id && state.id === logsSessionId && 'LOGS',
+    findCookieBySessionId(cookies, sdkSessionIds.rum) === cookie && 'RUM',
+    findCookieBySessionId(cookies, sdkSessionIds.logs) === cookie && 'LOGS',
   ].filter(Boolean)
-  return `${name}${state.c ? ` · c=${state.c}` : ''}${sdks.length ? ` (${sdks.join(', ')})` : ''}`
+  const options = cookie.state.c ? ` · c=${cookie.state.c}` : ''
+  return `${cookie.name}${options}${sdks.length ? ` (${sdks.join(', ')})` : ''}`
+}
+
+// Several cookies can have the same session id, for example when SDK v7 continues the session of a
+// `_dd_s` cookie. The SDK only extends the cookie that it uses, so take the latest one.
+function findCookieBySessionId(cookies: SessionCookie[], sessionId: string | undefined) {
+  return sessionId ? sortByLatestExpire(cookies).find(({ state }) => state.id === sessionId) : undefined
+}
+
+function sortByLatestExpire(cookies: SessionCookie[]) {
+  return [...cookies].sort((a, b) => Number(b.state.expire ?? 0) - Number(a.state.expire ?? 0))
 }

@@ -5,7 +5,7 @@ import type { LogsInitConfiguration } from '@datadog/browser-logs'
 import type { RumInitConfiguration } from '@datadog/browser-rum'
 import { createLogger } from '../../common/logger'
 import { evalInWindow } from '../evalInWindow'
-import type { SessionCookie, SessionCookieState } from '../sessionCookies'
+import type { SdkSessionIds, SessionCookie, SessionCookieState } from '../sessionCookies'
 import { findActiveSessionCookie, parseSessionCookies } from '../sessionCookies'
 import { computeLogsTrackingType, computeRumTrackingType } from '../sampler'
 
@@ -101,10 +101,7 @@ async function getInfos(): Promise<SdkInfos> {
 
   const { rum, logs, documentCookie } = raw
   const cookies = parseSessionCookies(documentCookie)
-  const activeCookie = findActiveSessionCookie(
-    cookies,
-    rum?.internalContext?.session_id ?? logs?.internalContext?.session_id
-  )
+  const activeCookie = findActiveSessionCookie(cookies, getSdkSessionIds({ rum, logs }))
   return {
     rum,
     logs,
@@ -113,6 +110,10 @@ async function getInfos(): Promise<SdkInfos> {
     cookie: activeCookie?.state,
     ...computeTrackingTypes(activeCookie?.state, { rum, logs }),
   }
+}
+
+export function getSdkSessionIds({ rum, logs }: Pick<SdkInfos, 'rum' | 'logs'>): SdkSessionIds {
+  return { rum: rum?.internalContext?.session_id, logs: logs?.internalContext?.session_id }
 }
 
 export function computeTrackingTypes(

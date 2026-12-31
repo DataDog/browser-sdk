@@ -35,8 +35,8 @@ describe('parseSessionCookies', () => {
 })
 
 describe('findActiveSessionCookie', () => {
-  function findActiveState(documentCookie: string, sdkSessionId?: string) {
-    return findActiveSessionCookie(parseSessionCookies(documentCookie), sdkSessionId)?.state
+  function findActiveState(documentCookie: string, rum?: string, logs?: string) {
+    return findActiveSessionCookie(parseSessionCookies(documentCookie), { rum, logs })?.state
   }
 
   it('should return undefined when there is no session cookie', () => {
@@ -48,6 +48,16 @@ describe('findActiveSessionCookie', () => {
     expect(findActiveState(documentCookie, 'v1')?.id).toBe('v1')
     expect(findActiveState(documentCookie, 'a')?.id).toBe('a')
     expect(findActiveState(documentCookie, 'b')?.id).toBe('b')
+  })
+
+  it('should return the cookie extended by the SDK when several cookies have the same session id', () => {
+    expect(findActiveState(`_dd_s=id=a&expire=${LATER}; _dd_s_v2=id=a&expire=${SOON}&c=0`, 'a')?.c).toBeUndefined()
+    expect(findActiveState(`_dd_s_v2=id=a&expire=${SOON}&c=0; _dd_s_v2=id=a&expire=${LATER}&c=2`, 'a')?.c).toBe('2')
+  })
+
+  it('should return the cookie of the Logs session when the RUM session is not in a cookie', () => {
+    const documentCookie = `_dd_s=id=old&expire=${LATER}; _dd_s_v2=id=logs&expire=${SOON}&c=0`
+    expect(findActiveState(documentCookie, 'in-memory', 'logs')?.id).toBe('logs')
   })
 
   it('should ignore an expired v2 cookie when the v1 cookie is not expired', () => {
@@ -68,18 +78,22 @@ describe('findActiveSessionCookie', () => {
 })
 
 describe('formatSessionCookieLabel', () => {
-  const [v2, expired, v1] = parseSessionCookies('_dd_s_v2=id=a&c=0; _dd_s_v2=isExpired=1&c=2; _dd_s=id=b')
+  function getLabels(documentCookie: string, rum?: string, logs?: string) {
+    const cookies = parseSessionCookies(documentCookie)
+    return cookies.map((cookie) => formatSessionCookieLabel(cookie, cookies, { rum, logs }))
+  }
 
-  it('should show the SDKs that use the session', () => {
-    expect(formatSessionCookieLabel(v2, { rumSessionId: 'a', logsSessionId: 'a' })).toBe('_dd_s_v2 · c=0 (RUM, LOGS)')
-    expect(formatSessionCookieLabel(v2, { rumSessionId: 'a', logsSessionId: 'b' })).toBe('_dd_s_v2 · c=0 (RUM)')
-    expect(formatSessionCookieLabel(v1, { rumSessionId: 'a', logsSessionId: 'b' })).toBe('_dd_s (LOGS)')
+  it('should show the SDKs that use the cookie', () => {
+    const documentCookie = '_dd_s_v2=id=a&c=0; _dd_s=id=b'
+    expect(getLabels(documentCookie, 'a', 'a')).toEqual(['_dd_s_v2 · c=0 (RUM, LOGS)', '_dd_s'])
+    expect(getLabels(documentCookie, 'a', 'b')).toEqual(['_dd_s_v2 · c=0 (RUM)', '_dd_s (LOGS)'])
+    expect(getLabels(documentCookie)).toEqual(['_dd_s_v2 · c=0', '_dd_s'])
   })
 
-  it('should not show any SDK when the session is not used', () => {
-    expect(formatSessionCookieLabel(v1, { rumSessionId: 'a', logsSessionId: undefined })).toBe('_dd_s')
-    expect(formatSessionCookieLabel(expired, { rumSessionId: undefined, logsSessionId: undefined })).toBe(
-      '_dd_s_v2 · c=2'
-    )
+  it('should label only the cookie extended by the SDK when several cookies have the same session id', () => {
+    expect(getLabels(`_dd_s=id=a&expire=${SOON}; _dd_s_v2=id=a&expire=${LATER}&c=0`, 'a')).toEqual([
+      '_dd_s_v2 · c=0 (RUM)',
+      '_dd_s',
+    ])
   })
 })

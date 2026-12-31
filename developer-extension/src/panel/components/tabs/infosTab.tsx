@@ -2,7 +2,7 @@ import { Anchor, Button, Divider, Group, JsonInput, Select, Space, Text } from '
 import type { ReactNode } from 'react'
 import React, { useState } from 'react'
 import { evalInWindow } from '../../evalInWindow'
-import { computeTrackingTypes, useSdkInfos } from '../../hooks/useSdkInfos'
+import { computeTrackingTypes, getSdkSessionIds, useSdkInfos } from '../../hooks/useSdkInfos'
 import { Columns } from '../columns'
 import type { JsonValueDescriptor } from '../json'
 import { Json } from '../json'
@@ -100,10 +100,7 @@ export function InfosTab() {
                   allowDeselect={false}
                   data={cookies.map((item) => ({
                     value: item.key,
-                    label: formatSessionCookieLabel(item, {
-                      rumSessionId: infos.rum?.internalContext?.session_id,
-                      logsSessionId: infos.logs?.internalContext?.session_id,
-                    }),
+                    label: formatSessionCookieLabel(item, cookies, getSdkSessionIds(infos)),
                   }))}
                   value={displayedCookie.key}
                   onChange={(key) => setSelectedCookieKey(key && key !== activeCookieKey ? key : undefined)}
