@@ -96,7 +96,10 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
   const vitalTracker = startEventTracker<DurationVitalData>(lifeCycle)
 
   function isValid(vital: DurationVital) {
-    return !pageStateHistory.wasInPageStateDuringPeriod(PageState.FROZEN, vital.startClocks.relative, vital.duration)
+    return (
+      vital.duration >= 0 &&
+      !pageStateHistory.wasInPageStateDuringPeriod(PageState.FROZEN, vital.startClocks.relative, vital.duration)
+    )
   }
 
   function addDurationVital(vital: DurationVital) {
@@ -109,7 +112,8 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
     name: string,
     stepType: 'start' | 'end',
     options?: OperationOptions & { handlingStack?: string },
-    failureReason?: FailureReason
+    failureReason?: FailureReason,
+    startClocks = clocksNow()
   ) {
     const { operationKey, context, description, handlingStack } = options || {}
 
@@ -119,7 +123,7 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
       operationKey,
       failureReason,
       stepType,
-      startClocks: clocksNow(),
+      startClocks,
       context: sanitize(context),
       description,
       handlingStack,

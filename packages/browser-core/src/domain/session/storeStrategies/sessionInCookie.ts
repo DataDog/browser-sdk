@@ -52,10 +52,21 @@ export function initCookieStrategy(
   configuration: Configuration
 ): SessionStoreStrategy {
   const { cookieOptions, cookieApi } = sessionStoreStrategyType
+  const cookieAccess = mockable(createCookieAccess)(cookieApi, cookieOptions)
+  return createCookieSessionStore(cookieAccess, cookieOptions, configuration)
+}
+
+/**
+ * Session store persisting the session in the `_dd_s_v2` cookie through the given cookie access.
+ */
+export function createCookieSessionStore(
+  cookieAccess: CookieAccess,
+  cookieOptions: CookieOptions,
+  configuration: Configuration
+): SessionStoreStrategy {
   const sessionObservable = new Observable<SessionState>()
   const trackAnonymousUser = !!configuration.trackAnonymousUser
   const opts = encodeCookieOptions(cookieOptions)
-  const cookieAccess = mockable(createCookieAccess)(cookieApi, cookieOptions)
   let isFirstCall = true
 
   cookieAccess.observable.subscribe(() => {

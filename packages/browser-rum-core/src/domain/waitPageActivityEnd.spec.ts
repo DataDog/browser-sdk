@@ -1,3 +1,5 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
 import type { Subscription } from '@datadog/js-core/util'
 import type { MutationRecord } from '@datadog/js-core/dom'
 import { ONE_SECOND } from '@datadog/js-core/time'
@@ -228,6 +230,28 @@ describe('createPageActivityObservable', () => {
       })
     })
 
+    ;[
+      {
+        condition: 'a request completes while a manual resource is pending',
+        endFirst: () => lifeCycle.notify(LifeCycleEventType.REQUEST_COMPLETED, makeFakeRequestCompleteEvent(10)),
+        endLast: () => lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id: 'resource-1' }),
+      },
+      {
+        condition: 'a manual resource ends while a request is pending',
+        endFirst: () => lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id: 'resource-1' }),
+        endLast: () => lifeCycle.notify(LifeCycleEventType.REQUEST_COMPLETED, makeFakeRequestCompleteEvent(10)),
+      },
+    ].forEach(({ condition, endFirst, endLast }) => {
+      it(`should stay busy when ${condition}`, () => {
+        startListeningToPageActivities()
+        lifeCycle.notify(LifeCycleEventType.REQUEST_STARTED, makeFakeRequestStartEvent(10))
+        lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', includeInActivity: true })
+        endFirst()
+        endLast()
+        expect(events).toEqual([{ isBusy: true }, { isBusy: true }, { isBusy: true }, { isBusy: false }])
+      })
+    })
+
     function makeFakeRequestCompleteEvent(requestIndex: number, url = FAKE_URL) {
       return { requestIndex, url } as RequestCompleteEvent
     }
@@ -235,15 +259,47 @@ describe('createPageActivityObservable', () => {
       return { requestIndex, url }
     }
   })
+
+  describe('manual resources', () => {
+    it('should emit a busy event when a manual resource starts', () => {
+      startListeningToPageActivities()
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', includeInActivity: true })
+      expect(events).toEqual([{ isBusy: true }])
+    })
+
+    it('should stay busy until every manual resource ends', () => {
+      startListeningToPageActivities()
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', includeInActivity: true })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-2', includeInActivity: true })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id: 'resource-1' })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id: 'resource-2' })
+      expect(events).toEqual([{ isBusy: true }, { isBusy: true }, { isBusy: true }, { isBusy: false }])
+    })
+
+    it('should ignore a manual resource when it is not included in the activity', () => {
+      startListeningToPageActivities()
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', includeInActivity: false })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id: 'resource-1' })
+      expect(events).toEqual([])
+    })
+
+    it('should ignore the end of a manual resource when it started before the tracking start', () => {
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-1', includeInActivity: true })
+      startListeningToPageActivities()
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_STARTED, { id: 'resource-2', includeInActivity: true })
+      lifeCycle.notify(LifeCycleEventType.MANUAL_RESOURCE_ENDED, { id: 'resource-1' })
+      expect(events).toEqual([{ isBusy: true }])
+    })
+  })
 })
 
 describe('waitPageActivityEnd', () => {
   let clock: Clock
-  let idlPageActivityCallbackSpy: jasmine.Spy<(event: PageActivityEndEvent) => void>
+  let idlPageActivityCallbackSpy: Mock<(event: PageActivityEndEvent) => void>
   let activityObservable: Observable<PageActivityEvent>
 
   beforeEach(() => {
-    idlPageActivityCallbackSpy = jasmine.createSpy()
+    idlPageActivityCallbackSpy = vi.fn()
     clock = mockClock()
     activityObservable = new Observable<PageActivityEvent>()
     replaceMockable(createPageActivityObservable, () => activityObservable)
@@ -260,7 +316,7 @@ describe('waitPageActivityEnd', () => {
 
     clock.tick(EXPIRE_DELAY)
 
-    expect(idlPageActivityCallbackSpy).toHaveBeenCalledOnceWith({
+    expect(idlPageActivityCallbackSpy).toHaveBeenCalledExactlyOnceWith({
       hadActivity: false,
     })
   })
@@ -279,7 +335,7 @@ describe('waitPageActivityEnd', () => {
 
     clock.tick(EXPIRE_DELAY)
 
-    expect(idlPageActivityCallbackSpy).toHaveBeenCalledOnceWith({
+    expect(idlPageActivityCallbackSpy).toHaveBeenCalledExactlyOnceWith({
       hadActivity: true,
       end: clock.timeStamp(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY),
     })
@@ -305,7 +361,7 @@ describe('waitPageActivityEnd', () => {
 
       clock.tick(EXPIRE_DELAY)
 
-      expect(idlPageActivityCallbackSpy).toHaveBeenCalledOnceWith({
+      expect(idlPageActivityCallbackSpy).toHaveBeenCalledExactlyOnceWith({
         hadActivity: true,
         end: clock.timeStamp(extendCount * BEFORE_PAGE_ACTIVITY_END_DELAY),
       })
@@ -317,7 +373,7 @@ describe('waitPageActivityEnd', () => {
       // Extend the action until it's more than MAX_DURATION
       const extendCount = Math.ceil(MAX_DURATION / BEFORE_PAGE_ACTIVITY_END_DELAY + 1)
 
-      idlPageActivityCallbackSpy.and.callFake(() => {
+      idlPageActivityCallbackSpy.mockImplementation(() => {
         stop = true
       })
       waitPageActivityEnd(
@@ -336,7 +392,7 @@ describe('waitPageActivityEnd', () => {
 
       clock.tick(EXPIRE_DELAY)
 
-      expect(idlPageActivityCallbackSpy).toHaveBeenCalledOnceWith({
+      expect(idlPageActivityCallbackSpy).toHaveBeenCalledExactlyOnceWith({
         hadActivity: true,
         end: clock.timeStamp(MAX_DURATION),
       })
@@ -361,7 +417,7 @@ describe('waitPageActivityEnd', () => {
 
       clock.tick(EXPIRE_DELAY)
 
-      expect(idlPageActivityCallbackSpy).toHaveBeenCalledOnceWith({
+      expect(idlPageActivityCallbackSpy).toHaveBeenCalledExactlyOnceWith({
         hadActivity: true,
         end: clock.timeStamp(BEFORE_PAGE_ACTIVITY_VALIDATION_DELAY + PAGE_ACTIVITY_END_DELAY * 2),
       })
@@ -382,7 +438,7 @@ describe('waitPageActivityEnd', () => {
 
       clock.tick(EXPIRE_DELAY)
 
-      expect(idlPageActivityCallbackSpy).toHaveBeenCalledOnceWith({
+      expect(idlPageActivityCallbackSpy).toHaveBeenCalledExactlyOnceWith({
         hadActivity: true,
         end: clock.timeStamp(MAX_DURATION),
       })

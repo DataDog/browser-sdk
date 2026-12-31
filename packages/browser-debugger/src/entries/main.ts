@@ -10,17 +10,16 @@ import { globalObject, mockable } from '@datadog/js-core/util'
 import { defineGlobal, makePublicApi } from '@datadog/browser-core'
 import type { PublicApi } from '@datadog/browser-core'
 import type { Site } from '@datadog/js-core/transport'
-import { initDebuggerTransport, onEntry, onReturn, onThrow } from '../domain/api'
+import { createProbeEntry, initDebuggerTransport } from '../domain/api'
 import { startDeliveryApiPolling } from '../domain/deliveryApi'
 import { display } from '../domain/display'
-import type { onCatch } from '../domain/exceptionReplay'
-import { startExceptionReplay } from '../domain/exceptionReplay'
+import { createCatchProxy } from '../domain/exceptionReplay'
 import { addExceptionReplayPluginToRum } from '../domain/exceptionReplayPlugin'
-import { getProbes } from '../domain/probes'
+import type { CatchProxy, ProbeRegistry } from '../domain/invocation'
+import { enableProbeRegistry } from '../domain/probes'
 import { startDebuggerBatch } from '../transport/startDebuggerBatch'
 
 export interface DebuggerBuildMetadata {
-  version?: string
   service?: string
   /**
    * Sourcemap debug ID of the instrumented build
@@ -64,11 +63,13 @@ export interface DebuggerInitConfiguration {
   env?: string
 
   /**
-   * The application's version
+   * The application's version: an immutable identifier of the deployed build. It must be the version
+   * the Datadog build plugin uploads the build's symbols under (its `metadata.version` option), which
+   * Live Debugger needs to add logpoints. The build plugin doesn't add the version to the bundle.
    *
    * @category Data Collection
    */
-  version?: string
+  version: string
 
   /**
    * Polling interval in milliseconds for fetching probe updates
@@ -170,7 +171,7 @@ export interface DatadogDebugger extends PublicApi {
    *   clientToken: '<DATADOG_CLIENT_TOKEN>',
    *   service: 'my-app',
    *   site: 'datadoghq.com',
-   *   env: 'production'
+   *   env: 'production',
    *   version: 'my-deployed-build-version',
    * })
    * ```
@@ -181,11 +182,8 @@ export interface DatadogDebugger extends PublicApi {
 export interface BrowserWindow {
   DD_DEBUGGER?: DatadogDebugger
   __DD_LIVE_DEBUGGER_BUILD__?: DebuggerBuildMetadata
-  $dd_entry?: typeof onEntry
-  $dd_return?: typeof onReturn
-  $dd_throw?: typeof onThrow
-  $dd_probes?: typeof getProbes
-  $dd_catch?: typeof onCatch
+  $dd?: ProbeRegistry
+  $dc?: CatchProxy
 }
 
 function getBuildMetadataString(key: keyof DebuggerBuildMetadata): string | undefined {
@@ -194,7 +192,7 @@ function getBuildMetadataString(key: keyof DebuggerBuildMetadata): string | unde
   return typeof value === 'string' && value ? value : undefined
 }
 
-function resolveWithBuildMetadata(key: 'service' | 'version', initValue: string | undefined): string | undefined {
+function resolveWithBuildMetadata(key: 'service', initValue: string | undefined): string | undefined {
   const buildValue = getBuildMetadataString(key)
 
   if (initValue !== undefined && buildValue !== undefined && initValue !== buildValue) {
@@ -220,23 +218,34 @@ function makeDebuggerPublicApi(): DatadogDebugger {
         return
       }
 
+      // Live Debugger finds the build's symbols by its version, and the build plugin doesn't add the
+      // version to the bundle, so only init() can provide it.
+      // JavaScript callers can pass anything, so check the type as well
+      const version: unknown = initConfiguration.version
+      if (typeof version !== 'string' || !version) {
+        display.error(
+          '"version" is required. Set it in init() to the version the Datadog build plugin uploads symbols under (its `metadata.version` option).'
+        )
+        return
+      }
+
       const resolvedConfiguration = {
         ...initConfiguration,
         service,
-        version: resolveWithBuildMetadata('version', initConfiguration.version),
+        version,
       }
 
       // Initialize debugger's own transport
       const batch = mockable(startDebuggerBatch)(resolvedConfiguration)
       mockable(initDebuggerTransport)(resolvedConfiguration, batch)
 
-      // Expose internal hooks on globalThis for instrumented code
+      // Expose internal hooks on globalThis for instrumented code.
+      // `$dd` stays `undefined` while no probes are active (populated by `probes.ts` once at least
+      // one probe is registered). Builds with Exception Replay call `$dc?.<functionId>?.(...)` instead of
+      // `handle.$ddt`, so `$dc` is defined on init even without the Exception Replay plugin.
       const debuggerGlobal = globalObject as BrowserWindow
-      debuggerGlobal.$dd_entry = onEntry
-      debuggerGlobal.$dd_return = onReturn
-      debuggerGlobal.$dd_throw = onThrow
-      debuggerGlobal.$dd_probes = getProbes
-      mockable(startExceptionReplay)()
+      debuggerGlobal.$dc = createCatchProxy()
+      enableProbeRegistry(createProbeEntry)
       mockable(addExceptionReplayPluginToRum)()
 
       mockable(startDeliveryApiPolling)({

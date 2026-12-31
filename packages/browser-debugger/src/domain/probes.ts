@@ -1,7 +1,10 @@
+import { globalObject } from '@datadog/js-core/util'
 import type { ErrorWithCause } from '@datadog/browser-core'
+import type { BrowserWindow } from '../entries/main'
 import { display } from './display'
 import { compile } from './expression'
 import type { CompiledExpression, ExpressionNode } from './expression'
+import type { ProbeEntryFn, ProbeRegistry } from './invocation'
 import { templateRequiresEvaluation, compileSegments } from './template'
 import type { TemplateSegment } from './template'
 import type { CaptureOptions } from './capture'
@@ -19,6 +22,11 @@ let globalSnapshotSamplingRateWindowStart = 0
 let snapshotsSampledWithinTheLastSecond = 0
 
 export interface ProbeWhere {
+  /**
+   * Opaque function ID embedded by the build plugin in the instrumented function. Used as-is to match
+   * the probe, never computed or parsed.
+   */
+  functionId: string
   typeName?: string
   methodName?: string
   sourceFile?: string
@@ -78,7 +86,6 @@ export interface Probe {
 }
 
 export interface InitializedProbe extends Probe {
-  functionId: string
   condition?: CompiledExpression
   evaluateTemplate?: (context: Record<string, any>) => unknown[]
   compiledCaptureExpressions?: CompiledCaptureExpression[]
@@ -101,6 +108,47 @@ const activeProbes: Record<string, InitializedProbe[]> = {
 const probeIdToFunctionId: Record<string, string> = {
   // @ts-expect-error - Pre-populate with a placeholder key to help V8 optimize property lookups.
   __placeholder__: undefined,
+}
+// Entry registry exposed on `globalThis.$dd` whenever at least one probe is active, and set back
+// to `undefined` when dormant so instrumented functions short-circuit on entry without allocating.
+let entryFactory: ((probes: InitializedProbe[]) => ProbeEntryFn) | undefined
+let activeEntryFunctions: ProbeRegistry = {}
+
+function rebuildActiveEntryFunctions(): void {
+  if (!entryFactory) {
+    return
+  }
+  const rebuilt: ProbeRegistry = {}
+  let hasActiveFunction = false
+  for (const functionId of Object.keys(activeProbes)) {
+    if (functionId !== '__placeholder__') {
+      const probes = activeProbes[functionId]
+      if (probes?.length) {
+        rebuilt[functionId] = entryFactory(probes)
+        hasActiveFunction = true
+      }
+    }
+  }
+  activeEntryFunctions = rebuilt
+  ;(globalObject as BrowserWindow).$dd = hasActiveFunction ? activeEntryFunctions : undefined
+}
+
+/**
+ * Enable synchronization of `globalThis.$dd` with the active probe registry.
+ * Called once during `DD_DEBUGGER.init()`.
+ */
+export function enableProbeRegistry(createEntry: (probes: InitializedProbe[]) => ProbeEntryFn): void {
+  entryFactory = createEntry
+  rebuildActiveEntryFunctions()
+}
+
+/**
+ * Disable synchronization of `globalThis.$dd` (for testing).
+ */
+export function resetProbeRegistry(): void {
+  entryFactory = undefined
+  activeEntryFunctions = {}
+  delete (globalObject as BrowserWindow).$dd
 }
 let currentProbeBudgetConfiguration: Required<ProbeBudgetConfiguration> = {
   maxSnapshotsPerSecondGlobally: DEFAULT_MAX_SNAPSHOTS_PER_SECOND_GLOBALLY,
@@ -146,13 +194,15 @@ export function resetProbeBudgetConfiguration(): void {
  */
 export function addProbe(probe: Probe): void {
   initializeProbe(probe)
-  let probes = activeProbes[probe.functionId]
-  if (!probes) {
-    probes = []
-    activeProbes[probe.functionId] = probes
+  const functionId = probe.where.functionId
+  const existing = Object.prototype.hasOwnProperty.call(activeProbes, functionId) ? activeProbes[functionId] : undefined
+  const probes = existing ? existing.concat(probe) : [probe]
+  activeProbes[functionId] = probes
+  probeIdToFunctionId[probe.id] = functionId
+  if (entryFactory) {
+    activeEntryFunctions[functionId] = entryFactory(probes)
+    ;(globalObject as BrowserWindow).$dd = activeEntryFunctions
   }
-  probes.push(probe)
-  probeIdToFunctionId[probe.id] = probe.functionId
 }
 
 /**
@@ -215,8 +265,15 @@ export function removeProbe(idOrProbe: string | InitializedProbe): void {
       const remainingProbes = probes.slice(0, i).concat(probes.slice(i + 1))
       if (remainingProbes.length === 0) {
         delete activeProbes[functionId]
+        // Rebuild a fresh object rather than deleting from `activeEntryFunctions` to avoid
+        // delete-triggered dictionary-mode transitions for small registries, and toggle `$dd` back
+        // to `undefined` when empty.
+        rebuildActiveEntryFunctions()
       } else {
         activeProbes[functionId] = remainingProbes
+        if (entryFactory) {
+          activeEntryFunctions[functionId] = entryFactory(remainingProbes)
+        }
       }
       delete probeIdToFunctionId[id]
       return
@@ -232,6 +289,7 @@ export function removeProbe(idOrProbe: string | InitializedProbe): void {
   delete probeIdToFunctionId[id]
   if (activeProbes[functionId]?.length === 0) {
     delete activeProbes[functionId]
+    rebuildActiveEntryFunctions()
   }
 }
 
@@ -258,6 +316,10 @@ export function clearProbes(): void {
     if (probeId !== '__placeholder__') {
       delete probeIdToFunctionId[probeId]
     }
+  }
+  activeEntryFunctions = {}
+  if (entryFactory) {
+    ;(globalObject as BrowserWindow).$dd = undefined
   }
   globalSnapshotSamplingRateWindowStart = 0
   snapshotsSampledWithinTheLastSecond = 0
@@ -345,9 +407,6 @@ export function checkConditionErrorBudget(probe: InitializedProbe, now: number):
  * @param probe - The probe configuration
  */
 export function initializeProbe(probe: Probe): asserts probe is InitializedProbe {
-  // TODO: Add support for anonymous functions (Currently only uniquely named functions are supported)
-  ;(probe as InitializedProbe).functionId = `${probe.where.typeName};${probe.where.methodName}`
-
   // Compile condition if present
   try {
     if (probe.when?.json) {

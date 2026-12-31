@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest'
 import { isSafari } from '../utils/browserDetection'
 import * as CapturedExceptions from './capturedExceptions.specHelper'
 import { CHROME_141_HTML_ANONYMOUS_LISTENER } from './capturedExceptions.specHelper'
@@ -108,9 +109,9 @@ Error: foo
     expect(computeStackTrace(null).message).toBeUndefined()
   })
 
-  it('should get the order of functions called right', () => {
+  it('should get the order of functions called right', (ctx) => {
     if (isSafari()) {
-      pending()
+      ctx.skip()
     }
     function foo() {
       return bar()
@@ -801,6 +802,72 @@ Error: foo
       func: 'render',
       line: 5529,
       url: 'resource://path/data/content/bundle.js',
+    })
+  })
+
+  it('should parse Firefox errors with moz-extension: URLs', () => {
+    const stackFrames = computeStackTrace(CapturedExceptions.FIREFOX_EXTENSION_URL)
+
+    expect(stackFrames.stack.length).toEqual(2)
+    expect(stackFrames.stack[0]).toEqual({
+      args: [],
+      column: 37379,
+      func: 'injected',
+      line: 85,
+      url: 'moz-extension://<id>/content/index.js',
+    })
+    expect(stackFrames.stack[1]).toEqual({
+      args: [],
+      column: 5,
+      func: '?',
+      line: 12,
+      url: 'https://example.com/js/app.js',
+    })
+  })
+
+  it('should parse Safari errors with safari-web-extension: URLs', () => {
+    const stackFrames = computeStackTrace(CapturedExceptions.SAFARI_EXTENSION_URL)
+
+    expect(stackFrames.stack.length).toEqual(2)
+    expect(stackFrames.stack[0]).toEqual({
+      args: [],
+      column: 37379,
+      func: 'injected',
+      line: 85,
+      url: 'safari-web-extension://<id>/content/index.js',
+    })
+    expect(stackFrames.stack[1]).toEqual({
+      args: [],
+      column: 5,
+      func: '?',
+      line: 12,
+      url: 'https://example.com/js/app.js',
+    })
+  })
+
+  it('should parse Firefox errors with a bare sourceURL file name', () => {
+    const stackFrames = computeStackTrace(CapturedExceptions.FIREFOX_SOURCE_URL)
+
+    expect(stackFrames.stack.length).toEqual(2)
+    expect(stackFrames.stack[0]).toEqual({
+      args: [],
+      column: 7,
+      func: 'eval',
+      line: 2,
+      url: 'file.js',
+    })
+  })
+
+  it('should not treat a function name that looks like an extension scheme as a URL', () => {
+    const stackFrames = computeStackTrace(CapturedExceptions.FIREFOX_FUNCTION_NAME_LOOKS_LIKE_EXTENSION)
+
+    expect(stackFrames.stack.length).toEqual(1)
+    expect(stackFrames.stack[0]).toEqual({
+      args: [],
+      column: 5,
+      func: 'moz-extensionFooBar',
+      line: 10,
+      url: 'https://example.com/js/app.js',
     })
   })
 

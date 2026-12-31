@@ -45,9 +45,42 @@ export interface ActiveEntry {
   rumAction?: ProbeRumAction
 }
 
+export type EntryArgs = Record<string, any> | 0
+export type ExitFrame = Record<string, any> | 0
+
 /**
- * Opaque handle identifying one invocation of an instrumented function. Instrumented code stores
- * what `onEntry` returns and hands it back to the exit hooks, pairing each exit with its own
- * invocation. Holds one entry per probe that captured; slots are emptied as exit hooks consume them.
+ * Callable per-invocation handle returned by `globalThis.$dd.<functionId>(args?, self?)`.
+ *
+ * Calling `handle(value?, frame?, self?)` reports a normal return and passes `value` through.
+ * Calling `handle.$ddt(error, args?, self?)` reports an exception leaving the function.
+ * Both close only over the mutable `InvocationHandle` state so `releaseInvocationContext` can
+ * drop references to `self` and `args` once the invocation finishes.
  */
-export type InvocationHandle = Array<ActiveEntry | undefined>
+export interface CallableInvocationHandle {
+  <T = undefined>(value?: T, frame?: ExitFrame, self?: any): T
+  $ddt: (error: unknown, args?: EntryArgs, self?: any) => void
+}
+
+export type ProbeEntryFn = (args?: EntryArgs, self?: unknown) => CallableInvocationHandle | undefined
+export type ProbeRegistry = Record<string, ProbeEntryFn | undefined>
+export type CatchProxy = Record<
+  string,
+  (error: unknown, handle?: CallableInvocationHandle, args?: EntryArgs, self?: unknown) => void
+>
+
+/**
+ * Internal state for one invocation of an instrumented function.
+ */
+export interface InvocationHandle {
+  /**
+   * One entry per probe that captured; slots are emptied as exit hooks consume them.
+   */
+  entries: Array<ActiveEntry | undefined>
+  /**
+   * The receiver and the arguments the function got. The exit hooks only get them again when they
+   * may have changed, so they use these otherwise. An exit hook releases them once no other exit
+   * hook can need them, so the handle doesn't keep them alive once the function has exited.
+   */
+  self: unknown
+  args: CapturedFields | undefined
+}

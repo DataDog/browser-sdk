@@ -6,7 +6,7 @@
 
 // @public
 export class BufferedObservable<T> extends Observable<T> {
-    constructor(maxBufferSize: number, onDrop?: ((count: number) => void) | undefined);
+    constructor(maxBufferSize: number, onDrop?: ((count: number, keptValues: readonly T[]) => void) | undefined);
     notify(data: T): void;
     subscribe(observer: Observer<T>): Subscription;
     unbuffer(): void;
@@ -223,6 +223,7 @@ export const MORE_DETAILS = "More details:";
 interface Navigator_2 {
     connection?: NetworkInformation;
     onLine: boolean;
+    webdriver?: boolean;
 }
 export { Navigator_2 as Navigator }
 

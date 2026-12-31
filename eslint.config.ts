@@ -4,8 +4,6 @@ import * as tseslint from 'typescript-eslint'
 import { importX } from 'eslint-plugin-import-x'
 import unicornPlugin from 'eslint-plugin-unicorn'
 import jsdocPlugin from 'eslint-plugin-jsdoc'
-// @ts-expect-error -- eslint-plugin-jasmine is not typed
-import jasmine from 'eslint-plugin-jasmine'
 import globals from 'globals'
 // eslint-disable-next-line local-rules/disallow-protected-directory-import
 import eslintLocalRules from './eslint-local-rules/index.ts'
@@ -48,6 +46,7 @@ export default defineConfig(
       'test/apps/react-shopist-like',
       'test/apps/microfrontend',
       'test/apps/nextjs',
+      'test/apps/nextjs-v15-app',
       'test/apps/angular-app',
       'test/apps/angular-v15-app',
       'test/apps/vue-router-app',
@@ -79,7 +78,6 @@ export default defineConfig(
       unicorn: unicornPlugin,
       'local-rules': { rules: eslintLocalRules as Record<string, any> },
       jsdoc: jsdocPlugin,
-      jasmine,
     },
 
     languageOptions: {
@@ -250,7 +248,6 @@ export default defineConfig(
         },
       ],
 
-      'jasmine/no-focused-tests': 'error',
       'jsdoc/check-alignment': 'error',
       'jsdoc/check-indentation': 'error',
       'jsdoc/no-blank-blocks': 'error',

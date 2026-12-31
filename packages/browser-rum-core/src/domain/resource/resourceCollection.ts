@@ -9,7 +9,7 @@ import {
   noop,
 } from '@datadog/js-core/util'
 import type { MatchOption } from '@datadog/browser-core'
-import type { Duration } from '@datadog/js-core/time'
+import type { ClocksState, Duration } from '@datadog/js-core/time'
 import { relativeToClocks, toServerDuration } from '@datadog/js-core/time'
 import { createPerformanceObservable, RumPerformanceEntryType } from '../../browser/performanceObservable'
 import { getNavigationEntry } from '../../browser/performanceUtils'
@@ -19,6 +19,7 @@ import { RumEventType } from '../../rawRumEvent.types'
 import type { MatchHeader, RumConfiguration } from '../configuration'
 import { DEFAULT_TRACKED_RESOURCE_HEADERS } from '../configuration'
 import { startEventTracker } from '../eventTracker'
+import type { ProvidedError } from '../error/errorCollection'
 import type { LifeCycle, RawRumEventCollectedData } from '../lifeCycle'
 import { LifeCycleEventType } from '../lifeCycle'
 import type { RequestCompleteEvent } from '../requestCollection'
@@ -38,14 +39,18 @@ import {
   isResourceEntryRequestType,
   sanitizeIfLongDataUrl,
 } from './resourceUtils'
-import type { ManualResourceData } from './trackManualResources'
+import type { ManualResourceData, ResourceStopOptions } from './trackManualResources'
 import { trackManualResources } from './trackManualResources'
 
 // Delay before looking up the request matching a request-type performance entry. See the call
 // site in `startResourceCollection` for the rationale.
 export const REQUEST_MATCHING_DELAY = 50 as Duration
 
-export function startResourceCollection(lifeCycle: LifeCycle, configuration: RumConfiguration) {
+export function startResourceCollection(
+  lifeCycle: LifeCycle,
+  configuration: RumConfiguration,
+  addError: (error: ProvidedError) => void
+) {
   const taskQueue = mockable(createTaskQueue)()
   const requestRegistry = createRequestRegistry(lifeCycle)
 
@@ -99,7 +104,18 @@ export function startResourceCollection(lifeCycle: LifeCycle, configuration: Rum
 
   return {
     startResource: manualResources.startResource,
-    stopResource: manualResources.stopResource,
+    stopResource: (url: string, options: ResourceStopOptions & { stopClocks: ClocksState; handlingStack?: string }) => {
+      const resource = manualResources.stopResource(url, options, options.stopClocks)
+      if (options.error) {
+        addError({
+          error: options.error,
+          handlingStack: options.handlingStack,
+          context: options.context,
+          startClocks: options.stopClocks,
+          resource,
+        })
+      }
+    },
     stop: () => {
       stopRunOnReadyState()
       taskQueue.stop()

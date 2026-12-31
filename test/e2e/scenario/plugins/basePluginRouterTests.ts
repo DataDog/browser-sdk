@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { createTest } from '../../lib/framework'
+import { renewSession } from '../../lib/helpers/session'
 
 type TestBuilder = ReturnType<typeof createTest>
 
@@ -131,6 +132,25 @@ export function runBasePluginRouterTests(configs: RouterPluginTestConfig[]) {
 
             const queryParamsView = intakeRegistry.rumViewEvents.find((e) => e.view.url?.includes('admin=false'))
             expect(queryParamsView).toBeUndefined()
+          }
+        )
+
+        loadApp(createTest('should use the current url in the view created by a session renewal').withRum()).run(
+          async ({ page, flushEvents, intakeRegistry, browserContext }) => {
+            await page.click('text=Go to User 42')
+            await page.waitForURL('**/user/42?admin=true')
+
+            // Changes the url without starting a new view
+            await page.click('text=Change query params')
+            await page.waitForURL('**/user/42?admin=false')
+
+            await renewSession(page, browserContext)
+            await flushEvents()
+
+            // Plugins give startView() the url of the navigation. After the url changed without a new
+            // view, the renewed view must use the page url, not that stale one.
+            const renewedView = intakeRegistry.rumViewEvents.find((e) => e.view.loading_type === 'session_renewal')
+            expect(renewedView?.view.url).toContain('/user/42?admin=false')
           }
         )
 

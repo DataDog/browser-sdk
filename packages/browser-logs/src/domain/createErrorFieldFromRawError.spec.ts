@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest'
 import type { TimeStamp, RelativeTime } from '@datadog/js-core/time'
 import { ErrorHandling, ErrorSource, type RawError } from '@datadog/browser-core'
 import { createErrorFieldFromRawError } from './createErrorFieldFromRawError'
@@ -38,6 +39,11 @@ describe('createErrorFieldFromRawError', () => {
       foo: 'bar',
     },
     debugIds: [],
+    resource: {
+      method: 'GET',
+      url: 'https://example.com/resource',
+      statusCode: 503,
+    },
   }
 
   it('creates an error field from a raw error', () => {

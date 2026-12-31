@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest'
 import type { Duration, ServerDuration, RelativeTime } from '@datadog/js-core/time'
 import { addExperimentalFeatures, ExperimentalFeature } from '@datadog/browser-core'
 import { RumPerformanceEntryType } from '../../browser/performanceObservable'
@@ -303,6 +304,18 @@ describe('computeResourceEntryDuration', () => {
         })
       )
     ).toBe(100 as Duration)
+  })
+
+  it('should start from fetchStart for navigation timing entries with timings before the time origin', () => {
+    expect(
+      computeResourceEntryDuration(
+        createPerformanceEntry(RumPerformanceEntryType.NAVIGATION, {
+          startTime: 0 as RelativeTime,
+          fetchStart: -9 as RelativeTime,
+          responseEnd: -4 as RelativeTime,
+        })
+      )
+    ).toBe(5 as Duration)
   })
 })
 

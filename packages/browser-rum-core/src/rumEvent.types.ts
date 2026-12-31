@@ -1921,6 +1921,13 @@ export interface ProfilingInternalContextSchema {
    */
   readonly quota_reason?:
     'quota_ok' | 'quota_exceeded' | 'org_disabled' | 'backend_unavailable' | 'undefined' | 'timeout' | 'api-error'
+  /**
+   * How the current Profiler instance was started. This attribute is only present if the Profiler instance was not started by the SDK itself.
+   *
+   * Possible values:
+   * - `early`: The Profiler instance was started by the early collection package, a standalone snippet evaluated as the first script of the page, before the SDK bundle. Its first collected profile covers the pre-SDK window (from the snippet evaluation to the SDK takeover).
+   */
+  readonly collection_type?: 'early'
   [k: string]: unknown
 }
 /**
@@ -2263,6 +2270,10 @@ export interface ViewProperties {
      * Whether this session has been sampled for replay
      */
     readonly sampled_for_replay?: boolean
+    /**
+     * Whether the browser is controlled by an automation tool (navigator.webdriver is true)
+     */
+    readonly has_webdriver_automation?: boolean
     [k: string]: unknown
   }
   /**

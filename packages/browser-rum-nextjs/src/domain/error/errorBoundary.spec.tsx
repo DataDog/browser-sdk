@@ -1,6 +1,7 @@
+import { describe, expect, it, vi } from 'vitest'
 import React from 'react'
 
-import { disableJasmineUncaughtExceptionTracking, ignoreConsoleLogs } from '@datadog/browser-core/test'
+import { disableUncaughtExceptionTracking, ignoreConsoleLogs } from '@datadog/browser-core/test'
 import { appendComponent } from '../../../../browser-rum-react/test/appendComponent'
 import { initReactOldBrowsersSupport } from '../../../../browser-rum-react/test/reactOldBrowsersSupport'
 import { initializeNextjsPlugin } from '../../../test/initializeNextjsPlugin'
@@ -12,13 +13,15 @@ import { ErrorBoundary } from './errorBoundary'
 describe('NextjsErrorBoundary', () => {
   it('reports the error through addNextjsError', () => {
     ignoreConsoleLogs('error', 'Error: error')
-    disableJasmineUncaughtExceptionTracking()
+    disableUncaughtExceptionTracking()
     initReactOldBrowsersSupport()
 
-    const addErrorSpy = jasmine.createSpy()
-    initializeNextjsPlugin({ addError: addErrorSpy })
+    const addErrorSpy = vi.fn()
+    initializeNextjsPlugin({ publicApi: { addError: addErrorSpy } })
     const originalError = new Error('error')
-    const ComponentSpy = jasmine.createSpy().and.throwError(originalError)
+    const ComponentSpy = vi.fn().mockImplementation(() => {
+      throw originalError
+    })
     ;(ComponentSpy as any).displayName = 'ComponentSpy'
 
     appendComponent(
@@ -27,15 +30,13 @@ describe('NextjsErrorBoundary', () => {
       </ErrorBoundary>
     )
 
-    expect(addErrorSpy).toHaveBeenCalledOnceWith(
-      jasmine.objectContaining({
-        error: originalError,
-        handlingStack: jasmine.any(String),
-        startClocks: jasmine.any(Object),
-        context: jasmine.objectContaining({
-          framework: 'nextjs',
-        }),
-        componentStack: jasmine.stringContaining('ComponentSpy'),
+    expect(addErrorSpy).toHaveBeenCalledExactlyOnceWith(
+      originalError,
+      expect.objectContaining({ framework: 'nextjs' }),
+      expect.objectContaining({
+        handlingStack: expect.any(String),
+        startTime: expect.any(Number),
+        componentStack: expect.stringContaining('ComponentSpy'),
       })
     )
   })

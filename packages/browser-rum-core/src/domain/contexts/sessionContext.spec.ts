@@ -1,7 +1,8 @@
+import { describe, expect, it, vi } from 'vitest'
 import type { RelativeTime } from '@datadog/js-core/time'
 import { clocksNow } from '@datadog/js-core/time'
 import { DISCARDED, createHook } from '@datadog/js-core/assembly'
-import { createSessionManagerMock } from '@datadog/browser-core/test'
+import { createSessionManagerMock, setNavigatorWebdriver } from '@datadog/browser-core/test'
 import { mockRumConfiguration, noopRecorderApi } from '../../../test'
 import type { AssembleHookParams, DefaultRumEventAttributes } from '../hooks'
 import { SessionType, startSessionContext } from './sessionContext'
@@ -27,9 +28,9 @@ describe('session context', () => {
     sessionManager.setId('00000000-0000-0000-0000-000000000123')
     const recorderApi = { ...noopRecorderApi }
 
-    const isRecordingSpy = spyOn(recorderApi, 'isRecording')
-    const getReplayStatsSpy = spyOn(recorderApi, 'getReplayStats')
-    const findViewSpy = spyOn(viewHistory, 'findView').and.returnValue(fakeView)
+    const isRecordingSpy = vi.spyOn(recorderApi, 'isRecording').mockReturnValue(undefined as never)
+    const getReplayStatsSpy = vi.spyOn(recorderApi, 'getReplayStats').mockReturnValue(undefined)
+    const findViewSpy = vi.spyOn(viewHistory, 'findView').mockReturnValue(fakeView)
 
     const configuration = mockRumConfiguration({ sessionReplaySampleRate: 100, ...configOverride })
     startSessionContext(hook, configuration, sessionManager, recorderApi, viewHistory)
@@ -39,7 +40,7 @@ describe('session context', () => {
 
   it('should set id and type', () => {
     const { hook, isRecordingSpy } = setup()
-    isRecordingSpy.and.returnValue(true)
+    isRecordingSpy.mockReturnValue(true)
 
     const defaultRumEventAttributes = hook.trigger({
       eventType: 'action',
@@ -48,8 +49,8 @@ describe('session context', () => {
 
     expect(defaultRumEventAttributes).toEqual({
       type: 'action',
-      session: jasmine.objectContaining({
-        id: jasmine.any(String),
+      session: expect.objectContaining({
+        id: expect.any(String),
         type: SessionType.USER,
       }),
     })
@@ -58,13 +59,13 @@ describe('session context', () => {
   it('should set hasReplay when recording has started (isRecording) on events', () => {
     const { hook, isRecordingSpy, getReplayStatsSpy } = setup()
 
-    isRecordingSpy.and.returnValue(true)
+    isRecordingSpy.mockReturnValue(true)
     const eventWithHasReplay = hook.trigger({
       eventType: 'action',
       startTime: 0 as RelativeTime,
     } as AssembleHookParams) as DefaultRumEventAttributes
 
-    isRecordingSpy.and.returnValue(false)
+    isRecordingSpy.mockReturnValue(false)
     const eventWithoutHasReplay = hook.trigger({
       eventType: 'action',
       startTime: 0 as RelativeTime,
@@ -79,13 +80,13 @@ describe('session context', () => {
   it('should set hasReplay when there are Replay stats on view events', () => {
     const { hook, getReplayStatsSpy, isRecordingSpy } = setup()
 
-    getReplayStatsSpy.and.returnValue(fakeStats)
+    getReplayStatsSpy.mockReturnValue(fakeStats)
     const eventWithHasReplay = hook.trigger({
       eventType: 'view',
       startTime: 0 as RelativeTime,
     } as AssembleHookParams) as DefaultRumEventAttributes
 
-    getReplayStatsSpy.and.returnValue(undefined)
+    getReplayStatsSpy.mockReturnValue(undefined)
     const eventWithoutHasReplay = hook.trigger({
       eventType: 'view',
       startTime: 0 as RelativeTime,
@@ -100,13 +101,13 @@ describe('session context', () => {
   it('should set session.is_active when the session is active', () => {
     const { hook, findViewSpy } = setup()
 
-    findViewSpy.and.returnValue({ ...fakeView, sessionIsActive: true })
+    findViewSpy.mockReturnValue({ ...fakeView, sessionIsActive: true })
     const eventWithActiveSession = hook.trigger({
       eventType: 'view',
       startTime: 0 as RelativeTime,
     } as AssembleHookParams) as DefaultRumEventAttributes
 
-    findViewSpy.and.returnValue({ ...fakeView, sessionIsActive: false })
+    findViewSpy.mockReturnValue({ ...fakeView, sessionIsActive: false })
     const eventWithoutActiveSession = hook.trigger({
       eventType: 'view',
       startTime: 0 as RelativeTime,
@@ -133,6 +134,42 @@ describe('session context', () => {
     expect(eventSampledOutForReplay.session!.sampled_for_replay).toBe(false)
   })
 
+  it('should set has_webdriver_automation to true on view events when navigator.webdriver is true', () => {
+    setNavigatorWebdriver(true)
+    const { hook } = setup()
+
+    const event = hook.trigger({
+      eventType: 'view',
+      startTime: 0 as RelativeTime,
+    } as AssembleHookParams) as DefaultRumEventAttributes
+
+    expect(event.session!.has_webdriver_automation).toBe(true)
+  })
+
+  it('should not set has_webdriver_automation on view events when navigator.webdriver is false', () => {
+    setNavigatorWebdriver(false)
+    const { hook } = setup()
+
+    const event = hook.trigger({
+      eventType: 'view',
+      startTime: 0 as RelativeTime,
+    } as AssembleHookParams) as DefaultRumEventAttributes
+
+    expect(event.session!.has_webdriver_automation).toBeUndefined()
+  })
+
+  it('should not set has_webdriver_automation on non-view events when navigator.webdriver is true', () => {
+    setNavigatorWebdriver(true)
+    const { hook } = setup()
+
+    const event = hook.trigger({
+      eventType: 'action',
+      startTime: 0 as RelativeTime,
+    } as AssembleHookParams) as DefaultRumEventAttributes
+
+    expect(event.session!.has_webdriver_automation).toBeUndefined()
+  })
+
   it('should discard the event if no session', () => {
     const { hook, sessionManager } = setup()
     sessionManager.setNotTracked()
@@ -146,7 +183,7 @@ describe('session context', () => {
 
   it('should discard the event if no view', () => {
     const { hook, findViewSpy } = setup()
-    findViewSpy.and.returnValue(undefined)
+    findViewSpy.mockReturnValue(undefined)
     const defaultRumEventAttributes = hook.trigger({
       eventType: 'view',
       startTime: 0 as RelativeTime,

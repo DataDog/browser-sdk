@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest'
 import type { TelemetryEvent } from '../../../../../../packages/browser-core/src/domain/telemetry'
 import type { LogsEvent } from '../../../../../../packages/browser-logs/src/logsEvent.types'
 import type { RumEvent } from '../../../../../../packages/browser-rum-core/src/rumEvent.types'
@@ -14,7 +15,7 @@ const LOG_EVENT = {
 
 describe('getIntakeUrlForEvent', () => {
   it('should return undefined when RUM is not present', () => {
-    expect(getIntakeUrlForEvent({} as any, RUM_ERROR_EVENT)).toBeUndefined()
+    expect(getIntakeUrlForEvent({}, RUM_ERROR_EVENT)).toBeUndefined()
   })
 
   it('should return undefined when no RUM config', () => {

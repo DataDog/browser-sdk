@@ -1,18 +1,15 @@
 import { version as reactVersion } from 'react'
 import { toIntegrations, toMajorVersionIntegration } from '@datadog/browser-core'
-import type { RumPlugin, RumPublicApi, StartRumResult } from '@datadog/browser-rum-core'
+import type { RumPlugin, RumPublicApi } from '@datadog/browser-rum-core'
 
 type ReactRouterType = 'react-router-v6' | 'react-router-v7' | 'react-router-v8' | 'tanstack-router-v1'
 type InitSubscriber = (configuration: ReactPluginConfiguration, rumPublicApi: RumPublicApi) => void
-type StartSubscriber = (addError: StartRumResult['addError']) => void
 
 let globalPublicApi: RumPublicApi | undefined
 let globalConfiguration: ReactPluginConfiguration | undefined
-let globalAddError: StartRumResult['addError'] | undefined
 let routerType: ReactRouterType | undefined
 
 const onRumInitSubscribers: InitSubscriber[] = []
-const onRumStartSubscribers: StartSubscriber[] = []
 
 /**
  * React plugin configuration.
@@ -37,7 +34,7 @@ export interface ReactPluginConfiguration {
  *
  * @internal
  */
-export type ReactPlugin = Required<RumPlugin>
+export type ReactPlugin = Pick<Required<RumPlugin>, 'name' | 'onInit' | 'getConfigurationTelemetry'>
 
 /**
  * React plugin constructor.
@@ -70,14 +67,6 @@ export function reactPlugin(configuration: ReactPluginConfiguration = {}): React
         initConfiguration.trackViewsManually = true
       }
     },
-    onRumStart({ addError }) {
-      globalAddError = addError
-      for (const subscriber of onRumStartSubscribers) {
-        if (addError) {
-          subscriber(addError)
-        }
-      }
-    },
     getConfigurationTelemetry() {
       const reactIntegration = toMajorVersionIntegration('react', reactVersion)
       return {
@@ -100,19 +89,9 @@ export function onRumInit(callback: InitSubscriber) {
   }
 }
 
-export function onRumStart(callback: StartSubscriber) {
-  if (globalAddError) {
-    callback(globalAddError)
-  } else {
-    onRumStartSubscribers.push(callback)
-  }
-}
-
 export function resetReactPlugin() {
   globalPublicApi = undefined
   globalConfiguration = undefined
-  globalAddError = undefined
   routerType = undefined
   onRumInitSubscribers.length = 0
-  onRumStartSubscribers.length = 0
 }

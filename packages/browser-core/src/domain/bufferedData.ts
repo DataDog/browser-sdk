@@ -33,10 +33,17 @@ export type BufferedData =
  * each instrumented call serializes its parameters.
  */
 export function startBufferingData(consoleApis: ConsoleApiName[] = Object.values(ConsoleApiName)) {
-  const observable = new BufferedObservable<BufferedData>(BUFFER_LIMIT, (count) => {
-    // monitor-until: 2026-10-14
+  // Values notified per type, for the dropped data telemetry
+  const notifiedCountByType = [0, 0, 0, 0]
+
+  const observable = new BufferedObservable<BufferedData>(BUFFER_LIMIT, (count, keptValues) => {
+    const droppedCountByType = notifiedCountByType.slice()
+    keptValues.forEach(({ type }) => droppedCountByType[type]--)
+    // monitor-until: 2027-05-31 (see if early runtime errors are dropped, and the effect of #5206)
     addTelemetryDebug('Early data collection dropped data on unbuffer', {
       count,
+      dropped: countsByTypeName(droppedCountByType),
+      notified: countsByTypeName(notifiedCountByType),
     })
   })
 
@@ -45,6 +52,7 @@ export function startBufferingData(consoleApis: ConsoleApiName[] = Object.values
     source: Observable<Extract<BufferedData, { type: T }>['data']>
   ) {
     return source.subscribe((data) => {
+      notifiedCountByType[type]++
       observable.notify({ type, data } as BufferedData)
     })
   }
@@ -81,5 +89,14 @@ export function startBufferingData(consoleApis: ConsoleApiName[] = Object.values
       consoleSubscriptions.forEach((subscription) => subscription.unsubscribe())
       consoleSubscriptions.clear()
     },
+  }
+}
+
+function countsByTypeName(countByType: number[]) {
+  return {
+    runtimeError: countByType[BufferedDataType.RUNTIME_ERROR],
+    fetch: countByType[BufferedDataType.FETCH],
+    xhr: countByType[BufferedDataType.XHR],
+    console: countByType[BufferedDataType.CONSOLE],
   }
 }

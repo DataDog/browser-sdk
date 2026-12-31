@@ -32,10 +32,11 @@ export const INTERNAL_TYPES: readonly CommitType[] = [
 
 export const REVERT_TYPE: CommitType = { type: 'revert', description: 'Revert a previous change' }
 
-/** Scopes naming a published package. */
+/** Scopes naming a published package or a product feature. */
 export const PACKAGE_SCOPES: readonly CommitScope[] = [
   { scope: 'core', description: '@datadog/browser-core' },
   { scope: 'rum', description: '@datadog/browser-rum, browser-rum-core, browser-rum-slim' },
+  { scope: 'replay', description: 'Browser session replay' },
   { scope: 'logs', description: '@datadog/browser-logs' },
   { scope: 'worker', description: '@datadog/browser-worker' },
   { scope: 'react', description: '@datadog/browser-rum-react' },
@@ -45,6 +46,7 @@ export const PACKAGE_SCOPES: readonly CommitScope[] = [
   { scope: 'nuxt', description: '@datadog/browser-rum-nuxt' },
   { scope: 'shopify', description: '@datadog/browser-rum-shopify' },
   { scope: 'debugger', description: '@datadog/browser-debugger' },
+  { scope: 'logs-plugin', description: '@datadog/browser-plugin-logs' },
   { scope: 'wasm', description: '@datadog/browser-plugin-wasm' },
   { scope: 'js-core', description: '@datadog/js-core' },
   { scope: 'extension', description: 'Browser SDK developer extension' },

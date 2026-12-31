@@ -27,7 +27,7 @@ test.describe('tracking consent', () => {
       })
 
     createTest('stops sending events if tracking consent is revoked')
-      .withRum({ trackUserInteractions: true })
+      .withRum()
       .run(async ({ intakeRegistry, flushEvents, browserContext, page }) => {
         await page.evaluate(() => {
           window.DD_RUM!.setTrackingConsent('not-granted')

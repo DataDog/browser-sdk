@@ -13,9 +13,6 @@ test.use({
 
 const baseSalesforceRumConfiguration = {
   sessionReplaySampleRate: 0,
-  trackLongTasks: true,
-  trackResources: true,
-  trackUserInteractions: true,
 }
 
 const salesforceApps: SalesforceApp[] = ['lwc', 'experience-cloud', 'experience-cloud-headmarkup']

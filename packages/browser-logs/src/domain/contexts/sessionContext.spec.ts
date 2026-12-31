@@ -1,7 +1,12 @@
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { RelativeTime } from '@datadog/js-core/time'
 import type { SessionManager } from '@datadog/browser-core'
 import { createHook, DISCARDED } from '@datadog/js-core/assembly'
-import { createSessionManagerMock } from '@datadog/browser-core/test'
+import {
+  createSessionManagerMock,
+  createSessionManagerMockWithSampleRate,
+  MOCK_SESSION_ID,
+} from '@datadog/browser-core/test'
 import type { AssembleHook, AssembleHookParams, DefaultLogsEventAttributes } from '../hooks'
 import type { LogsConfiguration } from '../configuration'
 import { startSessionContext } from './sessionContext'
@@ -42,6 +47,35 @@ describe('session context', () => {
       expect(defaultLogAttributes).toBe(DISCARDED)
     })
 
+    it('should set the session id when only Logs samples the session', () => {
+      startSessionContext(hook, { ...configuration, sessionSampleRate: 100 }, createSessionManagerMockWithSampleRate(0))
+
+      const defaultLogAttributes = hook.trigger({
+        startTime: 0 as RelativeTime,
+        rawLogsEvent: {},
+        domainContext: undefined,
+      } as AssembleHookParams)
+
+      expect(defaultLogAttributes).toEqual({
+        service: 'foo',
+        version: '1.0.0',
+        session_id: MOCK_SESSION_ID,
+        session: { id: MOCK_SESSION_ID },
+      })
+    })
+
+    it('should discard logs when only RUM samples the session', () => {
+      startSessionContext(hook, { ...configuration, sessionSampleRate: 0 }, createSessionManagerMockWithSampleRate(100))
+
+      const defaultLogAttributes = hook.trigger({
+        startTime: 0 as RelativeTime,
+        rawLogsEvent: {},
+        domainContext: undefined,
+      } as AssembleHookParams)
+
+      expect(defaultLogAttributes).toBe(DISCARDED)
+    })
+
     it('should set session id if session is active', () => {
       startSessionContext(hook, configuration, createSessionManagerMock().setTracked())
 
@@ -54,8 +88,8 @@ describe('session context', () => {
       expect(defaultLogAttributes).toEqual({
         service: 'foo',
         version: '1.0.0',
-        session_id: jasmine.any(String),
-        session: { id: jasmine.any(String) },
+        session_id: expect.any(String),
+        session: { id: expect.any(String) },
       })
     })
 

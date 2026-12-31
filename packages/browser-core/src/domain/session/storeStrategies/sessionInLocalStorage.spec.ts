@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TrustableEvent } from '@datadog/js-core/dom'
 import { registerCleanupTask } from '../../../../test'
 import type { SessionState } from '../sessionState'
@@ -30,36 +31,42 @@ describe('LocalStorage SessionStoreStrategy', () => {
       expect(localStorage.getItem(SESSION_STORE_KEY)).toContain('id=test-id')
     })
 
-    it('should start with empty state when nothing stored', () => {
-      void strategy.setSessionState((state) => {
-        expect(state).toEqual({})
+    it('should start with empty state when nothing stored', async () => {
+      let readState: SessionState | undefined
+      await strategy.setSessionState((state) => {
+        readState = state
         return { ...state, id: 'new-id' }
       }, 'updateState')
+
+      expect(readState).toEqual({})
     })
 
-    it('should read existing state from localStorage', () => {
+    it('should read existing state from localStorage', async () => {
       localStorage.setItem(SESSION_STORE_KEY, toSessionString({ id: 'existing' }))
 
-      void strategy.setSessionState((state) => {
-        expect(state.id).toBe('existing')
+      let readState: SessionState | undefined
+      await strategy.setSessionState((state) => {
+        readState = state
         return { ...state, expire: '999' }
       }, 'updateState')
+
+      expect(readState?.id).toBe('existing')
     })
 
     it('should notify sessionObservable after write', async () => {
-      const spy = jasmine.createSpy('observer')
+      const spy = vi.fn()
       const subscription = strategy.sessionObservable.subscribe(spy)
       registerCleanupTask(() => subscription.unsubscribe())
 
       await strategy.setSessionState((state) => ({ ...state, id: 'test-id' }), 'updateState')
 
-      expect(spy).toHaveBeenCalledOnceWith(jasmine.objectContaining({ id: 'test-id' }))
+      expect(spy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'test-id' }))
     })
   })
 
   describe('sessionObservable', () => {
     it('should emit on storage event from other tabs', () => {
-      const spy = jasmine.createSpy('observer')
+      const spy = vi.fn()
       const subscription = strategy.sessionObservable.subscribe(spy)
       registerCleanupTask(() => subscription.unsubscribe())
 
@@ -72,11 +79,11 @@ describe('LocalStorage SessionStoreStrategy', () => {
       ;(event as TrustableEvent).__ddIsTrusted = true
       window.dispatchEvent(event)
 
-      expect(spy).toHaveBeenCalledOnceWith(jasmine.objectContaining({ id: 'from-other-tab' }))
+      expect(spy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'from-other-tab' }))
     })
 
     it('should ignore storage events for other keys', () => {
-      const spy = jasmine.createSpy('observer')
+      const spy = vi.fn()
       const subscription = strategy.sessionObservable.subscribe(spy)
       registerCleanupTask(() => subscription.unsubscribe())
 

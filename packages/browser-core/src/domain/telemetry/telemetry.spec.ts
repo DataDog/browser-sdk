@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest'
 import { createHook } from '@datadog/js-core/assembly'
 import { INTAKE_SITE_US1_FED, INTAKE_SITE_US2_FED, INTAKE_SITE_US1 } from '@datadog/js-core/transport'
 import { callMonitored } from '@datadog/js-core/monitor'
@@ -17,15 +18,15 @@ import {
 } from '../../../test'
 import type { StackTrace } from '../../tools/stackTrace/computeStackTrace'
 import {
-  addTelemetryError,
-  scrubCustomerFrames,
-  formatError,
   addTelemetryConfiguration,
   addTelemetryUsage,
+  scrubCustomerFrames,
+  formatError,
   TelemetryService,
   startTelemetryCollection,
   addTelemetryMetrics,
   addTelemetryDebug,
+  addTelemetryError,
   TelemetryMetrics,
   startTelemetryTransport,
 } from './telemetry'
@@ -77,13 +78,46 @@ describe('telemetry', () => {
     })
 
     expect(await getTelemetryEvents()).toEqual([
-      jasmine.objectContaining({
-        telemetry: jasmine.objectContaining({
+      expect.objectContaining({
+        telemetry: expect.objectContaining({
           type: TelemetryType.LOG,
           status: StatusType.error,
         }),
       }),
     ])
+  })
+
+  describe('addTelemetryError', () => {
+    ;[undefined, false, true].forEach((skipScrubbing) => {
+      it(`handles stack frame scrubbing with skipScrubbing=${skipScrubbing}`, async () => {
+        const { getTelemetryEvents } = startAndSpyTelemetry()
+
+        addTelemetryError(
+          {
+            message: 'message',
+            name: 'TypeError',
+            stack: '    at customer (https://customer.com/main.js:1:2)',
+          },
+          { foo: 'bar' },
+          skipScrubbing === undefined ? undefined : { skipScrubbing }
+        )
+
+        expect(await getTelemetryEvents()).toEqual([
+          expect.objectContaining({
+            telemetry: expect.objectContaining({
+              message: 'message',
+              foo: 'bar',
+              error: {
+                kind: 'TypeError',
+                stack: skipScrubbing
+                  ? 'TypeError: message\n  at customer @ https://customer.com/main.js:1:2'
+                  : 'TypeError: message',
+              },
+            }),
+          }),
+        ])
+      })
+    })
   })
 
   describe('addTelemetryConfiguration', () => {
@@ -96,10 +130,10 @@ describe('telemetry', () => {
       addTelemetryConfiguration({})
 
       expect(await getTelemetryEvents()).toEqual([
-        jasmine.objectContaining({
-          telemetry: jasmine.objectContaining({
+        expect.objectContaining({
+          telemetry: expect.objectContaining({
             type: TelemetryType.CONFIGURATION,
-            configuration: jasmine.anything(),
+            configuration: expect.anything(),
           }),
         }),
       ])
@@ -135,10 +169,10 @@ describe('telemetry', () => {
       addTelemetryUsage({ feature: 'set-tracking-consent', tracking_consent: 'granted' })
 
       expect(await getTelemetryEvents()).toEqual([
-        jasmine.objectContaining({
-          telemetry: jasmine.objectContaining({
+        expect.objectContaining({
+          telemetry: expect.objectContaining({
             type: TelemetryType.USAGE,
-            usage: jasmine.anything(),
+            usage: expect.anything(),
           }),
         }),
       ])
@@ -168,8 +202,8 @@ describe('telemetry', () => {
       addTelemetryMetrics(TelemetryMetrics.CUSTOMER_DATA_METRIC_NAME, { speed: 1000 })
 
       expect(await getTelemetryEvents()).toEqual([
-        jasmine.objectContaining({
-          telemetry: jasmine.objectContaining({
+        expect.objectContaining({
+          telemetry: expect.objectContaining({
             type: TelemetryType.LOG,
             message: TelemetryMetrics.CUSTOMER_DATA_METRIC_NAME,
             status: StatusType.debug,
@@ -212,8 +246,8 @@ describe('telemetry', () => {
     })
 
     expect((await getTelemetryEvents())[0].telemetry.runtime_env).toEqual({
-      is_local_file: jasmine.any(Boolean),
-      is_worker: jasmine.any(Boolean),
+      is_local_file: expect.any(Boolean),
+      is_worker: expect.any(Boolean),
     })
   })
 
@@ -327,7 +361,7 @@ describe('telemetry', () => {
 
   describe('sampling', () => {
     it('should notify when sampled', async () => {
-      spyOn(Math, 'random').and.callFake(() => 0)
+      vi.spyOn(Math, 'random').mockImplementation(() => 0)
       const { getTelemetryEvents } = startAndSpyTelemetry({ telemetrySampleRate: 50 })
 
       callMonitored(() => {
@@ -338,7 +372,7 @@ describe('telemetry', () => {
     })
 
     it('should not notify when not sampled', async () => {
-      spyOn(Math, 'random').and.callFake(() => 1)
+      vi.spyOn(Math, 'random').mockImplementation(() => 1)
       const { getTelemetryEvents } = startAndSpyTelemetry({ telemetrySampleRate: 50 })
 
       callMonitored(() => {
@@ -423,18 +457,18 @@ describe('telemetry', () => {
 
       expect((await getTelemetryEvents()).map((event) => event.telemetry)).toEqual([
         // Group 1.
-        jasmine.objectContaining({ message: 'debug 1' }),
-        jasmine.objectContaining({ message: 'error 1' }),
-        jasmine.objectContaining({ message: TelemetryMetrics.SEGMENT_METRICS_TELEMETRY_NAME, bandwidth: 500 }),
-        jasmine.objectContaining({ message: TelemetryMetrics.CUSTOMER_DATA_METRIC_NAME, speed: 1000 }),
-        jasmine.objectContaining({ usage: jasmine.objectContaining({ feature: 'stop-session' }) }),
+        expect.objectContaining({ message: 'debug 1' }),
+        expect.objectContaining({ message: 'error 1' }),
+        expect.objectContaining({ message: TelemetryMetrics.SEGMENT_METRICS_TELEMETRY_NAME, bandwidth: 500 }),
+        expect.objectContaining({ message: TelemetryMetrics.CUSTOMER_DATA_METRIC_NAME, speed: 1000 }),
+        expect.objectContaining({ usage: expect.objectContaining({ feature: 'stop-session' }) }),
 
         // Group 2.
-        jasmine.objectContaining({ message: 'debug 2' }),
-        jasmine.objectContaining({ message: 'error 2' }),
-        jasmine.objectContaining({ message: TelemetryMetrics.SEGMENT_METRICS_TELEMETRY_NAME, latency: 50 }),
-        jasmine.objectContaining({ message: TelemetryMetrics.CUSTOMER_DATA_METRIC_NAME, jank: 50 }),
-        jasmine.objectContaining({ usage: jasmine.objectContaining({ feature: 'start-session-replay-recording' }) }),
+        expect.objectContaining({ message: 'debug 2' }),
+        expect.objectContaining({ message: 'error 2' }),
+        expect.objectContaining({ message: TelemetryMetrics.SEGMENT_METRICS_TELEMETRY_NAME, latency: 50 }),
+        expect.objectContaining({ message: TelemetryMetrics.CUSTOMER_DATA_METRIC_NAME, jank: 50 }),
+        expect.objectContaining({ usage: expect.objectContaining({ feature: 'start-session-replay-recording' }) }),
       ])
     })
   })
@@ -506,16 +540,51 @@ describe('formatError', () => {
       message: 'message',
       error: {
         kind: 'Error',
-        stack: jasmine.stringMatching(/^Error: message(\n|$)/) as unknown as string,
+        stack: expect.stringMatching(/^Error: message(\n|$)/),
       },
     })
   })
+
+  it.each([false, true])(
+    'should preserve native error messages and kinds when the stack is not a string (skipScrubbing=%s)',
+    (skipScrubbing) => {
+      const error = new TypeError('message')
+      Object.defineProperty(error, 'stack', { value: [] })
+
+      expect(formatError(error, skipScrubbing)).toEqual({
+        message: 'message',
+        error: {
+          kind: 'TypeError',
+          stack: 'TypeError: message',
+        },
+      })
+    }
+  )
 
   it('formats strings', () => {
     expect(formatError('message')).toEqual({
       message: 'Uncaught "message"',
       error: {
         stack: NO_ERROR_STACK_PRESENT_MESSAGE,
+      },
+    })
+  })
+
+  it('formats error-like objects and scrubs customer frames', () => {
+    expect(
+      formatError({
+        message: 'message',
+        name: 'TypeError',
+        stack: [
+          '    at customer (https://customer.com/main.js:1:2)',
+          '    at foo (https://www.datadoghq-browser-agent.com/datadog-rum.js:3:4)',
+        ].join('\n'),
+      })
+    ).toEqual({
+      message: 'message',
+      error: {
+        kind: 'TypeError',
+        stack: 'TypeError: message\n  at foo @ https://www.datadoghq-browser-agent.com/datadog-rum.js:3:4',
       },
     })
   })
@@ -545,7 +614,7 @@ describe('scrubCustomerFrames', () => {
       const candidate: Partial<StackTrace> = {
         stack: [{ url }],
       }
-      expect(scrubCustomerFrames(candidate as StackTrace).stack.length).toBe(scrub ? 0 : 1, `for url: ${url!}`)
+      expect(scrubCustomerFrames(candidate as StackTrace).stack.length, `for url: ${url!}`).toBe(scrub ? 0 : 1)
     })
   })
 })

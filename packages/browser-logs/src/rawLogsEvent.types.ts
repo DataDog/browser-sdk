@@ -66,6 +66,11 @@ export interface RawAgentLogsEvent extends CommonRawLogsEvent {
   status: typeof StatusType.error
 }
 
+/**
+ * Page context attached to a log event, captured when the log is created.
+ *
+ * @experimental
+ */
 export interface CommonContext {
   view?: {
     referrer: string

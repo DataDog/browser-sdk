@@ -29,7 +29,7 @@ async function retrieveDockerVersion(): Promise<string> {
   const fileStream = fs.createReadStream(path.join(import.meta.dirname, '..', 'Dockerfile'))
   const rl = readline.createInterface({ input: fileStream })
   for await (const line of rl) {
-    if (/^FROM node:\S+$/.test(line)) {
+    if (/^FROM (?:registry\.ddbuild\.io\/images\/mirror\/)?node:\S+$/.test(line)) {
       return extractVersion(line)
     }
   }

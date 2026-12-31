@@ -699,9 +699,10 @@ test.describe('recorder', () => {
         await page.evaluate(() => {
           window.DD_RUM!.startSessionReplayRecording({ force: true })
         })
-        const cookies = await browserContext.cookies()
-        const sessionCookie = cookies.find((c) => c.name === SESSION_STORE_KEY)
-        expect(sessionCookie?.value).toContain('forcedReplay=1')
+        // The SDK stores the forced replay in the session cookie asynchronously
+        await expect
+          .poll(async () => (await browserContext.cookies()).find((c) => c.name === SESSION_STORE_KEY)?.value)
+          .toContain('forcedReplay=1')
 
         await flushEvents()
 

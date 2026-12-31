@@ -112,6 +112,11 @@ export interface RawRumErrorEvent {
     handling?: ErrorHandling
     causes?: RawErrorCause[]
     source_type: 'browser'
+    resource?: {
+      method?: string
+      url: string
+      status_code: number
+    }
     csp?: Csp
   }
   _dd?: {
