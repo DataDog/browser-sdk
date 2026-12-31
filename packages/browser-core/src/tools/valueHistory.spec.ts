@@ -233,6 +233,32 @@ describe('valueHistory', () => {
 
       maxEntriesOnlyHistory.stop()
     })
+
+    it('should clear expired entries even when an older entry is still open', () => {
+      const originalTime = performance.now() as RelativeTime
+      valueHistory.add('open-oldest', originalTime)
+      const closedStart = addDuration(originalTime, 10 as Duration)
+      valueHistory.add('closed-newer', closedStart).close(addDuration(originalTime, 20 as Duration))
+
+      clock.tick(20 + EXPIRE_DELAY + CLEAR_OLD_VALUES_INTERVAL)
+
+      expect(valueHistory.findAll(closedStart, 10 as Duration)).toEqual(['open-oldest'])
+      expect(valueHistory.getEntries(closedStart)).toEqual([])
+    })
+
+    it('should clear expired entries even when an older entry closed later', () => {
+      const originalTime = performance.now() as RelativeTime
+      const longStart = originalTime
+      const shortStart = addDuration(originalTime, 10 as Duration)
+      const longEntry = valueHistory.add('long-oldest', longStart)
+      valueHistory.add('short-newer', shortStart).close(addDuration(originalTime, 20 as Duration))
+
+      clock.tick(20 + EXPIRE_DELAY + CLEAR_OLD_VALUES_INTERVAL)
+      longEntry.close(performance.now() as RelativeTime)
+
+      expect(valueHistory.getEntries(shortStart)).toEqual([])
+      expect(valueHistory.getEntries(longStart)).toHaveLength(1)
+    })
   })
 
   it('should limit the number of entries', () => {
