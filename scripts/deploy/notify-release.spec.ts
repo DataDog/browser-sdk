@@ -101,9 +101,9 @@ describe('notify-release', () => {
       assert.equal(sendNotificationMock.mock.callCount(), 0)
       assert.equal(updateNotificationMock.mock.calls[0].arguments[0], 'uuid-1')
       assert.deepEqual(updatedLines().slice(0, 3), [
-        '✅ <https://gitlab.example/jobs/1|Minor DCs>',
-        '⚪ Private regions',
-        '⏳ <https://gitlab.example/jobs/3|EU1>',
+        '- ✅ [Minor DCs](https://gitlab.example/jobs/1)',
+        '- ⚪ Private regions',
+        '- ⏳ [EU1](https://gitlab.example/jobs/3)',
       ])
       assert.equal(replyToNotificationMock.mock.callCount(), 0)
     })
@@ -113,7 +113,7 @@ describe('notify-release', () => {
 
       await main('start')
 
-      assert.equal(updatedLines()[2], '⏳ <https://gitlab.example/jobs/3|EU1> · attempt 2')
+      assert.equal(updatedLines()[2], '- ⏳ [EU1](https://gitlab.example/jobs/3) · attempt 2')
       const [uuid, reply] = replyToNotificationMock.mock.calls[0].arguments
       assert.equal(uuid, 'uuid-1')
       assert.equal(reply.title, '🔁 EU1 restarted by jane.doe (attempt 2)')
@@ -140,7 +140,7 @@ describe('notify-release', () => {
 
         await main('end')
 
-        assert.ok(updatedLines()[2].startsWith(`${emoji} `))
+        assert.ok(updatedLines()[2].startsWith(`- ${emoji} `))
         assert.deepEqual(
           replyToNotificationMock.mock.calls.map((call) => call.arguments[1].title),
           reply ? [reply] : []

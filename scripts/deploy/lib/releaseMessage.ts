@@ -1,4 +1,4 @@
-import { slackLink, type CindyMessage } from '../../lib/cindy.ts'
+import type { CindyMessage } from '../../lib/cindy.ts'
 import type { GitlabJob } from '../../lib/gitlabJobs.ts'
 import { formatCordonLines } from './canaryMessage.ts'
 import type { CordonSkip } from './checkCordons.ts'
@@ -87,8 +87,8 @@ export function renderReleaseMessage(version: string, steps: ReleaseStep[]): Cin
     descriptions: [
       steps.map(renderStepLine).join('\n'),
       [
-        slackLink(`${REPOSITORY_URL}/blob/v${version}/CHANGELOG.md`, 'Changelog'),
-        slackLink(`${REPOSITORY_URL}/releases/tag/v${version}`, 'GitHub release'),
+        `[Changelog](${REPOSITORY_URL}/blob/v${version}/CHANGELOG.md)`,
+        `[GitHub release](${REPOSITORY_URL}/releases/tag/v${version})`,
       ].join(' · '),
     ],
   }
@@ -117,7 +117,7 @@ function renderTitle(version: string, steps: ReleaseStep[]): string {
 
 function renderStepLine({ label, status, attempt, jobUrl }: ReleaseStep): string {
   return [
-    `${STATUS_EMOJIS[status]} ${jobUrl ? slackLink(jobUrl, label) : label}`,
+    `- ${STATUS_EMOJIS[status]} ${jobUrl ? `[${label}](${jobUrl})` : label}`,
     status === 'cordoned' && 'cordon, see thread',
     attempt > 1 && `attempt ${attempt}`,
   ]
@@ -128,7 +128,7 @@ function renderStepLine({ label, status, attempt, jobUrl }: ReleaseStep): string
 export function renderStepFailedReply(label: string, jobUrl: string): CindyMessage {
   return {
     title: `❌ ${label} failed`,
-    descriptions: [`Please check the failed job: ${slackLink(jobUrl, label)}`],
+    descriptions: [`Please check the failed job: [${label}](${jobUrl})`],
   }
 }
 
@@ -138,13 +138,13 @@ export function renderStepCordonedReply(label: string, skip: CordonSkip, pipelin
     title: `⚠️ ${label} ${deployedDatacenters.length > 0 ? 'partly skipped' : 'skipped'} by a cordon`,
     descriptions: [
       [
-        `Skipped: ${skippedDatacenters.join(', ')}`,
-        deployedDatacenters.length > 0 && `Deployed: ${deployedDatacenters.join(', ')}`,
+        `- Skipped: ${skippedDatacenters.join(', ')}`,
+        deployedDatacenters.length > 0 && `- Deployed: ${deployedDatacenters.join(', ')}`,
         ...formatCordonLines(cordons),
       ]
         .filter(Boolean)
         .join('\n'),
-      `After the freeze, run the same step from the deploy-manual pipeline of the latest release: ${slackLink(pipelinesUrl, 'release pipelines')}. The release message does not show the manual runs.`,
+      `After the freeze, run the same step from the deploy-manual pipeline of the latest release: [release pipelines](${pipelinesUrl}). The release message does not show the manual runs.`,
     ],
   }
 }
@@ -152,6 +152,6 @@ export function renderStepCordonedReply(label: string, skip: CordonSkip, pipelin
 export function renderStepRerunReply({ label, attempt, jobUrl }: ReleaseStep, user: string | undefined): CindyMessage {
   return {
     title: `🔁 ${label} restarted${user ? ` by ${user}` : ''} (attempt ${attempt})`,
-    descriptions: jobUrl ? [slackLink(jobUrl, 'Job')] : [],
+    descriptions: jobUrl ? [`[Job](${jobUrl})`] : [],
   }
 }

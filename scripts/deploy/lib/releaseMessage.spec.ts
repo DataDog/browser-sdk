@@ -100,12 +100,12 @@ describe('renderReleaseMessage', () => {
     assert.equal(message.title, '🚀 Release v7.23.0 in progress')
     assert.deepEqual(message.descriptions, [
       [
-        `✅ <${JOB_URL}|Minor DCs>`,
-        `⚠️ <${JOB_URL}|Private regions> · cordon, see thread`,
-        `⏳ <${JOB_URL}|EU1> · attempt 2`,
-        '⚪ US1',
+        `- ✅ [Minor DCs](${JOB_URL})`,
+        `- ⚠️ [Private regions](${JOB_URL}) · cordon, see thread`,
+        `- ⏳ [EU1](${JOB_URL}) · attempt 2`,
+        '- ⚪ US1',
       ].join('\n'),
-      '<https://github.com/DataDog/browser-sdk/blob/v7.23.0/CHANGELOG.md|Changelog> · <https://github.com/DataDog/browser-sdk/releases/tag/v7.23.0|GitHub release>',
+      '[Changelog](https://github.com/DataDog/browser-sdk/blob/v7.23.0/CHANGELOG.md) · [GitHub release](https://github.com/DataDog/browser-sdk/releases/tag/v7.23.0)',
     ])
   })
 
@@ -134,9 +134,9 @@ describe('release replies', () => {
     assert.equal(reply.title, '⚠️ EU1 skipped by a cordon')
     assert.equal(
       reply.descriptions[0],
-      'Skipped: eu1\n• *EU1 freeze* (cordon `eu1-freeze`, created by jane.doe@datadoghq.com)'
+      '- Skipped: eu1\n- **EU1 freeze** (cordon `eu1-freeze`, created by jane.doe@datadoghq.com)'
     )
-    assert.ok(reply.descriptions[1].includes(`<${PIPELINES_URL}|release pipelines>`))
+    assert.ok(reply.descriptions[1].includes(`[release pipelines](${PIPELINES_URL})`))
   })
 
   it('should report the deployed datacenters of a partly skipped step', () => {
@@ -147,13 +147,13 @@ describe('release replies', () => {
     )
 
     assert.equal(reply.title, '⚠️ Minor DCs partly skipped by a cordon')
-    assert.match(reply.descriptions[0], /^Skipped: ap1\nDeployed: us3, us5\n/)
+    assert.match(reply.descriptions[0], /^- Skipped: ap1\n- Deployed: us3, us5\n/)
   })
 
   it('should name who restarted a step', () => {
     const reply = renderStepRerunReply(step('EU1', 'running', 2), 'jane.doe')
 
     assert.equal(reply.title, '🔁 EU1 restarted by jane.doe (attempt 2)')
-    assert.deepEqual(reply.descriptions, [`<${JOB_URL}|Job>`])
+    assert.deepEqual(reply.descriptions, [`[Job](${JOB_URL})`])
   })
 })
