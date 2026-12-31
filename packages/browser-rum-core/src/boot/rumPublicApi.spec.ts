@@ -1450,9 +1450,11 @@ describe('rum public api', () => {
 
     it('should sanitize startResource and stopResource inputs', async () => {
       const startResourceSpy = vi.fn()
+      const stopResourceSpy = vi.fn()
       const { rumPublicApi } = makeRumPublicApiWithDefaults({
         startRumResult: {
           startResource: startResourceSpy,
+          stopResource: stopResourceSpy,
         },
       })
 
@@ -1461,9 +1463,10 @@ describe('rum public api', () => {
         type: ResourceType.XHR,
         method: 'GET',
         context: { count: 123, nested: { foo: 'bar' } },
-        resourceKey: 'resource_key',
+        key: 'resource_key',
       })
-      await collectAsyncCalls(startResourceSpy, 1)
+      rumPublicApi.stopResource('https://api.example.com/data', { key: 'resource_key' })
+      await collectAsyncCalls(stopResourceSpy, 1)
 
       expect(startResourceSpy.mock.calls[0][1]).toEqual(
         expect.objectContaining({
@@ -1474,6 +1477,26 @@ describe('rum public api', () => {
           includeInActivity: undefined,
         })
       )
+      expect(stopResourceSpy.mock.calls[0][1]).toEqual(expect.objectContaining({ resourceKey: 'resource_key' }))
+    })
+
+    it('should support the deprecated resourceKey option', async () => {
+      const startResourceSpy = vi.fn()
+      const stopResourceSpy = vi.fn()
+      const { rumPublicApi } = makeRumPublicApiWithDefaults({
+        startRumResult: {
+          startResource: startResourceSpy,
+          stopResource: stopResourceSpy,
+        },
+      })
+
+      rumPublicApi.init(DEFAULT_INIT_CONFIGURATION)
+      rumPublicApi.startResource('https://api.example.com/data', { resourceKey: 'resource_key' })
+      rumPublicApi.stopResource('https://api.example.com/data', { resourceKey: 'resource_key' })
+      await collectAsyncCalls(stopResourceSpy, 1)
+
+      expect(startResourceSpy.mock.calls[0][1]).toEqual(expect.objectContaining({ resourceKey: 'resource_key' }))
+      expect(stopResourceSpy.mock.calls[0][1]).toEqual(expect.objectContaining({ resourceKey: 'resource_key' }))
     })
   })
 
