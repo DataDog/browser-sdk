@@ -255,9 +255,9 @@ describe('checkCordons', () => {
     it('should read back the cordons written by writeCordonSkip', async () => {
       const { readCordonSkip, writeCordonSkip } = await import('./checkCordons.ts')
 
-      writeCordonSkip([US1_DATACENTER_CORDON])
+      writeCordonSkip({ cordons: [US1_DATACENTER_CORDON] })
 
-      assert.deepEqual(readCordonSkip(), [US1_DATACENTER_CORDON])
+      assert.deepEqual(readCordonSkip(), { cordons: [US1_DATACENTER_CORDON] })
     })
 
     it('should return undefined when the job was not skipped', async () => {

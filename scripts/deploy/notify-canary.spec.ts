@@ -6,7 +6,7 @@ import { afterEach, before, beforeEach, describe, it, mock } from 'node:test'
 import { browserSdkVersion } from '../lib/browserSdkVersion.ts'
 import type { CindyMessage, SendNotificationOptions } from '../lib/cindy.ts'
 import { createMockResponse, mockCommandImplementation, mockModule } from './lib/testHelpers.ts'
-import type { Cordon } from './lib/checkCordons.ts'
+import type { Cordon, CordonSkip } from './lib/checkCordons.ts'
 
 const LIVE_SHA = 'a'.repeat(40)
 const HEAD_SHA = 'b'.repeat(40)
@@ -21,7 +21,7 @@ describe('notify-canary', () => {
   const sendNotificationMock = mock.fn((_message: CindyMessage, _options: SendNotificationOptions) =>
     Promise.resolve('uuid-1')
   )
-  const readCordonSkipMock = mock.fn((): Cordon[] | undefined => undefined)
+  const readCordonSkipMock = mock.fn((): CordonSkip | undefined => undefined)
   let isLiveShaAncestor: boolean
   let main: (action?: string) => Promise<void>
   let previousCwd: string
@@ -105,7 +105,7 @@ describe('notify-canary', () => {
   }
 
   it('should report a cordon skip without tagging anybody', async () => {
-    readCordonSkipMock.mock.mockImplementation(() => [CORDON])
+    readCordonSkipMock.mock.mockImplementation(() => ({ cordons: [CORDON] }))
 
     const { message, options } = await runJob('failed')
 

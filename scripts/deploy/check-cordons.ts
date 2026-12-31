@@ -52,6 +52,6 @@ export async function main(...args: string[]): Promise<{ skipped: boolean }> {
   }
 
   printWarning(formatSkippedTargets(targets, cordons))
-  writeCordonSkip(cordons)
+  writeCordonSkip({ cordons })
   return { skipped: true }
 }

@@ -1,7 +1,5 @@
 stages:
-  - pre-notify
   - deploy
-  - post-notify
 
 .base-configuration:
   tags:
@@ -11,22 +9,37 @@ stages:
     DDOCTOSTS_ID_TOKEN:
       aud: dd-octo-sts
 
+# Each release step updates the live release message in Slack, sent through CINDY
+# (scripts/deploy/notify-release.ts). after_script also runs when the job fails, times out or is canceled:
+# RUNNER_SCRIPT_TIMEOUT stops the script before the job timeout, so after_script has time to run.
+# A notification error never fails the job.
+.release-step:
+  timeout: 1h
+  variables:
+    RUNNER_SCRIPT_TIMEOUT: 50m
+    RUNNER_AFTER_SCRIPT_TIMEOUT: 5m
+  before_script:
+    - yarn
+    - node ./scripts/deploy/notify-release.ts start || true
+  after_script:
+    - node ./scripts/deploy/notify-release.ts end || true
+
 # CDN deploys skip the datacenters that have an active cordon (infra freeze) and deploy the others.
 # A step that skipped a datacenter exits with code 75 (CORDON_SKIP_EXIT_CODE in
 # scripts/deploy/lib/checkCordons.ts): the job is allowed to fail with this code only, so it shows
 # orange and the release goes on. Any other failure (e.g. the telemetry errors gate) stops the release.
-# After the freeze, run the skipped step from the deploy-manual pipeline of the release tag.
+# After the freeze, run the skipped step from the deploy-manual pipeline of the latest release tag.
 # For an approved freeze exception, start the job manually with the variable
 # OVERRIDE_CORDON=<incident or exception link>. Retries can't set variables, so for a deploy-auto
 # step, run the same step from the deploy-manual pipeline instead.
 .deploy-prod:
+  extends: .release-step
   stage: deploy
   allow_failure:
     exit_codes: 75
   script:
     - export BUILD_MODE=release
     - VERSION=$(node -p -e "require('./package.json').version")
-    - yarn
     - yarn build:bundle
     - node ./scripts/deploy/deploy-prod-dc.ts v${VERSION%%.*} $DATACENTER --check-telemetry-errors
 
@@ -87,9 +100,9 @@ step-6_publish-npm:
   stage: deploy
   extends:
     - .base-configuration
+    - .release-step
   allow_failure: false
   script:
-    - yarn
     - BUILD_MODE=release node ./scripts/deploy/mark-deployment.ts --env prod --datacenter npm
     - node ./scripts/deploy/publish-npm-on-github.ts
 
@@ -99,9 +112,9 @@ step-7_publish-developer-extension:
   stage: deploy
   extends:
     - .base-configuration
+    - .release-step
   allow_failure: false
   script:
-    - yarn
     - node ./scripts/deploy/publish-developer-extension.ts
 
 step-8_publish-github-release:
@@ -110,48 +123,7 @@ step-8_publish-github-release:
   stage: deploy
   extends:
     - .base-configuration
+    - .release-step
   allow_failure: false
   script:
-    - yarn
     - node scripts/release/publish-github-release.ts
-
-########################################################################################################################
-# Notify
-########################################################################################################################
-
-include: 'https://gitlab-templates.ddbuild.io/slack-notifier/v3-sdm/template.yml'
-
-.prepare_notification:
-  extends: .slack-notifier-base
-  before_script:
-    - COMMIT_MESSAGE=`git show-branch --no-name HEAD`
-    - BUILD_URL="$CI_PROJECT_URL/pipelines/$CI_PIPELINE_ID"
-    - COMMIT_URL="$CI_PROJECT_URL/commits/$CI_COMMIT_SHA"
-
-notify-deploy-ready:
-  stage: pre-notify
-  extends:
-    - .prepare_notification
-  script:
-    - 'MESSAGE_TEXT=":i: $CI_PROJECT_NAME <$BUILD_URL|$COMMIT_MESSAGE> ready to be deployed *automatically* to :datadog:"'
-    - postmessage "#browser-sdk-deploy" "$MESSAGE_TEXT"
-
-notify-deploy-success:
-  stage: post-notify
-  needs:
-    - step-8_publish-github-release
-  extends:
-    - .prepare_notification
-  script:
-    - 'MESSAGE_TEXT=":rocket: $CI_PROJECT_NAME <$COMMIT_URL|$COMMIT_MESSAGE> *automatically* deployed to :earth_americas:."'
-    - postmessage "#browser-sdk-deploy" "$MESSAGE_TEXT"
-    - postmessage "#rum-browser-sdk-ops" "$MESSAGE_TEXT"
-
-notify-deploy-failure:
-  stage: post-notify
-  extends:
-    - .prepare_notification
-  when: on_failure
-  script:
-    - 'MESSAGE_TEXT=":host-red: $CI_PROJECT_NAME *automatic* deployment of <$BUILD_URL|$COMMIT_MESSAGE> failed."'
-    - postmessage "#browser-sdk-deploy" "$MESSAGE_TEXT"
