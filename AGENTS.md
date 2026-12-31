@@ -101,6 +101,11 @@ Task-specific instructions live in `.agents/skills/<name>/SKILL.md` (`.claude/sk
 
 ## Critical Patterns
 
+### Validation Criteria
+
+- Before you change behavior, define how to validate the change end to end: an e2e test (preferred), or manual steps with the expected result. Check your work against these criteria before you say it is done
+- Put these criteria in the "Test instructions" section of the PR (see the `writing-commits-and-prs` skill)
+
 ### Naming Conventions
 
 - Use **camelCase** for all internal variables and object properties

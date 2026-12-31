@@ -37,9 +37,15 @@ Every commit must be signed. `main` has a `required_signatures` ruleset, so a si
 ## Opening the PR
 
 - Branch `<username>/<JIRA-KEY>-<feature>` from `main` (or `<username>/<feature>` without a ticket), target `main`.
-- Fill every section of `.github/PULL_REQUEST_TEMPLATE.md`: Motivation (with the `Refs:` line), Changes, Test instructions, Checklist. The `manual-testing` skill produces Test instructions.
+- Fill every section of `.github/PULL_REQUEST_TEMPLATE.md`: Motivation (with the `Refs:` line), Changes, Test instructions, Checklist.
 - Write the description in [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/): short sentences, active voice, one idea per sentence, simple verbs (use, remove, keep, make sure).
 - In Changes, give a **Before** / **After** for each significant change. Describe the behavior, not the files: never list the changed files.
+- In Test instructions, give explicit **validation criteria**: what a reviewer can observe that shows the problem from Motivation is solved.
+  - Prefer an e2e test: name the scenario and the behavior it checks. See the `writing-tests` skill for when to add one.
+  - Otherwise, give manual steps, each check with its expected result. For a bug, include the result without the change. The `manual-testing` skill produces these steps.
+  - Do not give only a unit test command: the CI already runs the unit tests.
+  - If the change can only run in CI or in a release, say what you ran and what you observed, what is not tested, and what to check after the merge with the expected result.
+  - If there is no behavior to validate (refactor, dependency update), say why in one line, and what shows that the change is safe. For a flaky test, give the steps to reproduce it and the failure rate before and after.
 - If a flow or a structure is easier to understand as a picture, add a [Mermaid](https://mermaid.js.org/) diagram in a ` ```mermaid ` code block (GitHub renders it). Most PRs do not need one.
 - Don't touch `CHANGELOG.md`, it's generated at release.
 
@@ -54,3 +60,4 @@ Every commit must be signed. `main` has a `required_signatures` ruleset, so a si
 | Keeping GitHub's `Revert "feat(rum): …"` title | Retitle `revert(rum): …`                                            |
 | Adding a `CHANGELOG.md` entry                  | Remove it, the release process generates it from PR titles          |
 | Changes section lists the changed files        | Give a Before / After of the behavior for each significant change   |
+| Test instructions only say `yarn test:unit …`  | Name the e2e scenario, or manual steps with the expected result     |
