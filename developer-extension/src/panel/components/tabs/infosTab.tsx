@@ -1,14 +1,15 @@
-import { Anchor, Button, Divider, Group, JsonInput, Space, Text } from '@mantine/core'
+import { Anchor, Button, Divider, Group, JsonInput, Select, Space, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
 import React, { useState } from 'react'
 import { evalInWindow } from '../../evalInWindow'
-import { useSdkInfos } from '../../hooks/useSdkInfos'
+import { computeTrackingTypes, getSdkSessionIds, useSdkInfos } from '../../hooks/useSdkInfos'
 import { Columns } from '../columns'
 import type { JsonValueDescriptor } from '../json'
 import { Json } from '../json'
 import { TabBase } from '../tabBase'
 import { createLogger } from '../../../common/logger'
 import { formatDate } from '../../formatNumber'
+import { formatSessionCookieLabel } from '../../sessionCookies'
 import { useSettings } from '../../hooks/useSettings'
 
 const logger = createLogger('infosTab')
@@ -71,21 +72,41 @@ function createRevealFunctionLocation(sdkType: 'rum' | 'logs') {
 export function InfosTab() {
   const infos = useSdkInfos()
   const [settings, setSetting] = useSettings()
+  // When undefined, follow the active cookie
+  const [selectedCookieKey, setSelectedCookieKey] = useState<string>()
 
   if (!infos) {
     return null
   }
 
-  const sessionId = infos.cookie?.id
-  const { rumTrackingType, logsTrackingType } = infos
+  const { cookies = [] } = infos
+  const activeCookie = cookies.at(0)
+  const sessionId = activeCookie?.state.id
+  const displayedCookie = cookies.find(({ key }) => key === selectedCookieKey) ?? activeCookie
+  const cookie = displayedCookie?.state
+  const { rumTrackingType, logsTrackingType } = computeTrackingTypes(cookie, infos)
 
   return (
     <TabBase>
       <Columns>
         <Columns.Column title="Session">
-          {infos.cookie && (
+          {cookie && (
             <>
-              <Entry name="Id" value={infos.cookie.id} />
+              {cookies.length > 1 && (
+                <Select
+                  label="Cookie"
+                  size="xs"
+                  mb="xs"
+                  allowDeselect={false}
+                  data={cookies.map((item) => ({
+                    value: item.key,
+                    label: formatSessionCookieLabel(item, cookies, getSdkSessionIds(infos)),
+                  }))}
+                  value={displayedCookie.key}
+                  onChange={(key) => setSelectedCookieKey(key && key !== activeCookie?.key ? key : undefined)}
+                />
+              )}
+              <Entry name="Id" value={cookie.id} />
               <Entry
                 name="Logs"
                 value={logsTrackingType && formatSessionType(logsTrackingType, 'Not tracked', 'Tracked')}
@@ -102,9 +123,9 @@ export function InfosTab() {
                   )
                 }
               />
-              {infos.cookie.forcedReplay && <Entry name="Is Replay Forced" value={'True'} />}
-              <Entry name="Created" value={infos.cookie.created && formatDate(Number(infos.cookie.created))} />
-              <Entry name="Expire" value={infos.cookie.expire && formatDate(Number(infos.cookie.expire))} />
+              {cookie.forcedReplay && <Entry name="Is Replay Forced" value={'True'} />}
+              <Entry name="Created" value={cookie.created && formatDate(Number(cookie.created))} />
+              <Entry name="Expire" value={cookie.expire && formatDate(Number(cookie.expire))} />
               <Button color="violet" variant="light" onClick={endSession} className="dd-privacy-allow">
                 End current session
               </Button>

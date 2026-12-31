@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { RumInternalContext } from '@datadog/browser-core'
+import type { RumInternalContext, SessionState } from '@datadog/browser-core'
 import type { Context } from '@datadog/js-core/util'
-import type { LogsInitConfiguration } from '@datadog/browser-logs'
+import type { InternalContext as LogsInternalContext, LogsInitConfiguration } from '@datadog/browser-logs'
 import type { RumInitConfiguration } from '@datadog/browser-rum'
 import { createLogger } from '../../common/logger'
 import { evalInWindow } from '../evalInWindow'
+import type { SessionCookie } from '../sessionCookies'
+import { parseSessionCookies, sortSessionCookies } from '../sessionCookies'
 import { computeLogsTrackingType, computeRumTrackingType } from '../sampler'
 
 const logger = createLogger('useSdkInfos')
@@ -22,17 +24,12 @@ export interface SdkInfos {
   logs?: {
     version?: string
     config?: LogsInitConfiguration
+    internalContext?: LogsInternalContext
     globalContext?: Context
     user: Context
   }
-  cookie?: {
-    id?: string
-    created?: string
-    expire?: string
-    logs?: string
-    rum?: string
-    forcedReplay?: '1'
-  }
+  /** The first one is the active cookie */
+  cookies?: SessionCookie[]
   rumTrackingType?: string
   logsTrackingType?: string
 }
@@ -55,7 +52,7 @@ export function useSdkInfos() {
 }
 
 async function getInfos(): Promise<SdkInfos> {
-  let raw: SdkInfos
+  let raw: Pick<SdkInfos, 'rum' | 'logs'> & { sessionCookies: string }
   try {
     raw = (await evalInWindow(
       `
@@ -77,17 +74,6 @@ async function getInfos(): Promise<SdkInfos> {
           return JSON.parse(stringified)
         }
 
-        const cookies = new Map(
-          document.cookie
-            .split(';')
-            .map(cookie => cookie.match(/(\\S*?)=(.*)/)?.slice(1))
-            .filter(cookie => cookie !== undefined)
-        );
-        const cookieRawValue = cookies.get('_dd_s_v2') ?? cookies.get('_dd_s');
-        const cookie = cookieRawValue && Object.fromEntries(
-          cookieRawValue.split('&').map(value => value.split('='))
-        )
-
         const rum = window.DD_RUM && {
           version: window.DD_RUM?.version,
           config: serializeWithFunctions(window.DD_RUM?.getInitConfiguration?.()),
@@ -99,27 +85,46 @@ async function getInfos(): Promise<SdkInfos> {
         const logs = window.DD_LOGS && {
           version: window.DD_LOGS?.version,
           config: serializeWithFunctions(window.DD_LOGS?.getInitConfiguration?.()),
+          internalContext: window.DD_LOGS?.getInternalContext?.(),
           globalContext: window.DD_LOGS?.getGlobalContext?.(),
           user: window.DD_LOGS?.getUser?.(),
         }
 
-        return { rum, logs, cookie }
+        // Don't send the other cookies to the extension, they can contain sensitive values
+        const sessionCookies = document.cookie.split(';').filter(cookie => /^_dd_s(_v2)?=/.test(cookie.trim())).join(';')
+
+        return { rum, logs, sessionCookies }
       `
-    )) as SdkInfos
+    )) as typeof raw
   } catch (error) {
     logger.error('Error while getting SDK infos:', error)
     return {}
   }
 
-  const sessionId = raw.cookie?.id
+  const { rum, logs, sessionCookies } = raw
+  const cookies = sortSessionCookies(parseSessionCookies(sessionCookies), getSdkSessionIds({ rum, logs }))
   return {
-    ...raw,
+    rum,
+    logs,
+    cookies,
+    ...computeTrackingTypes(cookies[0]?.state, { rum, logs }),
+  }
+}
+
+export function getSdkSessionIds({ rum, logs }: Pick<SdkInfos, 'rum' | 'logs'>) {
+  return { rum: rum?.internalContext?.session_id, logs: logs?.internalContext?.session_id }
+}
+
+export function computeTrackingTypes(
+  cookie: SessionState | undefined,
+  { rum, logs }: Pick<SdkInfos, 'rum' | 'logs'>
+): Pick<SdkInfos, 'rumTrackingType' | 'logsTrackingType'> {
+  const sessionId = cookie?.id
+  return {
     rumTrackingType:
-      (raw.cookie?.rum ?? (sessionId && raw.rum?.config && computeRumTrackingType(sessionId, raw.rum.config))) ||
-      undefined,
+      (cookie?.rum ?? (sessionId && rum?.config && computeRumTrackingType(sessionId, rum.config))) || undefined,
     logsTrackingType:
-      (raw.cookie?.logs ?? (sessionId && raw.logs?.config && computeLogsTrackingType(sessionId, raw.logs.config))) ||
-      undefined,
+      (cookie?.logs ?? (sessionId && logs?.config && computeLogsTrackingType(sessionId, logs.config))) || undefined,
   }
 }
 
