@@ -38,10 +38,20 @@ export interface DurationVitalOptions extends VitalOptions {
 
 export interface OperationOptions extends VitalOptions {
   operationKey?: string
+
+  /**
+   * UNIX timestamp in milliseconds when this step occurred: the operation's start for startOperation,
+   * or its end for succeedOperation and failOperation.
+   * Defaults to the time of the call.
+   * Must be after the navigation start of the current page, otherwise the step is not collected.
+   */
+  stepTime?: number
 }
 
 /** @deprecated Use {@link OperationOptions} instead. */
 export type FeatureOperationOptions = OperationOptions
+
+export type AddOperationStepVitalOptions = Omit<OperationOptions, 'stepTime'> & { handlingStack?: string }
 
 export type FailureReason = 'error' | 'abandoned' | 'other'
 
@@ -111,10 +121,14 @@ export function startVitalCollection(lifeCycle: LifeCycle, pageStateHistory: Pag
   function addOperationStepVital(
     name: string,
     stepType: 'start' | 'end',
-    options?: OperationOptions & { handlingStack?: string },
+    options?: AddOperationStepVitalOptions,
     failureReason?: FailureReason,
     startClocks = clocksNow()
   ) {
+    if (startClocks.relative < 0) {
+      return
+    }
+
     const { operationKey, context, description, handlingStack } = options || {}
 
     const vital: OperationStepVital = {

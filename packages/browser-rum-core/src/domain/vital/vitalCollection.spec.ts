@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import type { Duration, TimeStamp } from '@datadog/js-core/time'
+import type { Duration, RelativeTime, TimeStamp } from '@datadog/js-core/time'
 import { mockClock, type Clock } from '@datadog/browser-core/test'
-import { clocksNow } from '@datadog/js-core/time'
+import { clocksNow, relativeToClocks } from '@datadog/js-core/time'
 import { generateUUID } from '@datadog/js-core/util'
 import { collectAndValidateRawRumEvents, mockPageStateHistory } from '../../../test'
 import type { RawRumEvent, RawRumVitalEvent } from '../../rawRumEvent.types'
@@ -287,6 +287,12 @@ describe('vitalCollection', () => {
 
       expect(rawRumEvents[0].startClocks).toEqual(clocksNow())
       expect(rawRumEvents[0].rawRumEvent).toEqual(expect.objectContaining({ date: clocksNow().timeStamp }))
+    })
+
+    it('should not collect an operation step vital that starts before the navigation start', () => {
+      vitalCollection.addOperationStepVital('foo', 'start', undefined, undefined, relativeToClocks(-1 as RelativeTime))
+
+      expect(rawRumEvents.length).toBe(0)
     })
 
     it('should create operation step vital with handling stack in domainContext', () => {
