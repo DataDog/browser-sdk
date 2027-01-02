@@ -12,7 +12,7 @@
     "@types/react-dom": "19.3.0",
     "@wxt-dev/module-react": "1.2.2",
     "typescript": "6.0.3",
-    "vite": "8.4.4",
+    "vite": "8.4.6",
     "vitest": "5.1.2"
   },
   "dependencies": {
@@ -21,9 +21,9 @@
     "@datadog/browser-rum": "workspace:*",
     "@datadog/browser-rum-core": "workspace:*",
     "@datadog/js-core": "workspace:*",
-    "@mantine/core": "9.9.1",
-    "@mantine/hooks": "9.9.1",
-    "@tabler/icons-react": "3.60.0",
+    "@mantine/core": "9.9.2",
+    "@mantine/hooks": "9.9.2",
+    "@tabler/icons-react": "3.62.0",
     "clsx": "2.1.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
